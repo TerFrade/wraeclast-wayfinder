@@ -1,0 +1,486 @@
+{
+  "sourceId": "pob-data-poe2",
+  "commit": "275a1631b48f146f6361b61f148588f482b6627a",
+  "recordVersion": 1,
+  "patch": null,
+  "patchSource": null,
+  "validation": {
+    "checkedAt": "2026-12-15T15:11:29.536Z",
+    "checkerVersion": "1.0.0",
+    "summary": {
+      "ok": 84,
+      "fail": 0,
+      "quarantined": 9,
+      "noSchema": 815
+    },
+    "files": [
+      {
+        "path": "pob-data/poe2/Bases/amulet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/axe.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/belt.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/body.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/boots.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/bow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/claw.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/crossbow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/dagger.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/fishing.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/flail.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/flask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/focus.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/gloves.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/helmet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/incursionlimb.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/jewel.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/mace.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/quiver.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/ring.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/sceptre.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/shield.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/soulcore.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/spear.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/staff.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/sword.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/talisman.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/tincture.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/traptool.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Bases/wand.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ClusterJewels.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Costs.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Crucible.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/EnchantmentHelmet.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Essence.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Gems.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Minions.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModCharm.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModCorrupted.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModFlask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModItemExclusive.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModJewel.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModNecropolis.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModTincture.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/ModVeiled.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Pantheons.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/QuestRewards.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/act_dex.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/act_int.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/act_str.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/glove.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/minion.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/other.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/spectre.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/sup_dex.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/sup_int.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Skills/sup_str.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/TattooPassives.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/TimelessJewelData/LegionPassives.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/TimelessJewelData/LegionTradeIds.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/TimelessJewelData/NodeIndexMapping.json",
+        "status": "quarantined",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/amulet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/axe.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/belt.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/body.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/boots.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/bow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/claw.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/crossbow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/dagger.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/fishing.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/flail.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/flask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/focus.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/gloves.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/helmet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/incursionlimb.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/jewel.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/mace.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/quiver.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/ring.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/sceptre.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/shield.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/soulcore.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/spear.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/staff.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/sword.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/talisman.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/tincture.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/traptool.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/Uniques/wand.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "pob-data/poe2/WorldAreas.json",
+        "status": "ok",
+        "issueCount": 0
+      }
+    ]
+  },
+  "reviewer": null,
+  "notes": ""
+}
