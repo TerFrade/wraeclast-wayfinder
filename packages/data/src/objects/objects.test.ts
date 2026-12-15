@@ -1,7 +1,9 @@
 // Tests of the phase 2A object layer. They read the real snapshot set in data/ (all three sources have patchVerified false).
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadSnapshotSet, readSnapshotSetFile, SnapshotSetError } from "../set.js";
+import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile, SnapshotSetError } from "../set.js";
 import { buildObjects, loadObjects, serializeObjects, WEAPON_TYPE_IDS } from "./build.js";
+import { formatReport } from "./report.js";
+import { WEAPON_FLAGS } from "./weapon-flags.js";
 import { objectSet, OBJECTS_SCHEMA_VERSION, type ObjectSet } from "./schemas.js";
 
 let loaded: ReturnType<typeof loadSnapshotSet>;
@@ -139,6 +141,73 @@ describe("objects: classes, ascendancies, weapon types", () => {
     expect(objs.weaponTypes.map((w) => w.id).sort()).toEqual(WEAPON_TYPE_IDS.filter((i) => !missing.includes(i)).sort());
     expect(objs.weaponTypes.find((w) => w.id === "Warstaff")?.name).toBe("Quarterstaves");
     expect(objs.weaponTypes.find((w) => w.id === "Bow")?.name).toBe("Bows");
+  });
+  it("has 19 weapon types and no weapon-type gap", () => {
+    expect(objs.weaponTypes).toHaveLength(19);
+    expect(WEAPON_TYPE_IDS).toHaveLength(19);
+    expect(objs.gaps.filter((g) => g.kind === "weapon-type-missing")).toEqual([]);
+  });
+  it("builds TrapTool from item_classes.json: name Traps, category [Trap], keyword Trap", () => {
+    const t = objs.weaponTypes.find((w) => w.id === "TrapTool")!;
+    expect(t.name).toBe("Traps");
+    expect(t.rawName).toBe("Traps");
+    expect(t.category).toBe("[Trap]");
+    expect(t.categoryId).toBe("TrapTool");
+    expect(t.keywordId).toBe("Trap");
+    const kw = objs.keywords.find((k) => k.id === "Trap")!;
+    expect(kw.definition).toContain("Traps cannot be used to [Attack] directly");
+    expect(kw.definition).toContain("[Two-Handed] ranged weapons");
+    expect(objs.keywords.find((k) => k.id === "MartialWeapon")!.definition).toContain("[Trap|Traps]");
+  });
+  it("has 22 TrapTool base items with a real drop level", () => {
+    const bi = readSnapshotJson(loaded, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; drop_level: number }>;
+    const traps = Object.values(bi).filter((b) => b.item_class === "TrapTool");
+    expect(traps).toHaveLength(22);
+    expect(traps.every((b) => b.drop_level > 0)).toBe(true);
+  });
+});
+
+describe("objects: weapon type in-game flag (D-043)", () => {
+  it("gives every weapon type exactly one flag, and the flag table has no extra id", () => {
+    expect(Object.keys(WEAPON_FLAGS).sort()).toEqual([...WEAPON_TYPE_IDS].sort());
+    for (const w of objs.weaponTypes) {
+      expect(["in-game", "not-in-game", "unknown"]).toContain(w.inGame.state);
+      expect(w.inGame.evidence.length).toBeGreaterThan(0);
+      expect(w.inGame.source.length).toBeGreaterThan(0);
+    }
+  });
+  it("rejects a weapon type with no flag or a bad state", () => {
+    const noFlag = structuredClone(objs) as unknown as { weaponTypes: Record<string, unknown>[] };
+    delete noFlag.weaponTypes[0]!["inGame"];
+    expect(objectSet.safeParse(noFlag).success).toBe(false);
+    const bad = structuredClone(objs);
+    (bad.weaponTypes[0]!.inGame as { state: string }).state = "maybe";
+    expect(objectSet.safeParse(bad).success).toBe(false);
+  });
+  it("marks Axe (both), Claw and Flail not-in-game (owner-verified), Crossbow in-game (owner-verified), and keeps them in the objects", () => {
+    for (const id of ["One Hand Axe", "Two Hand Axe", "Claw", "Flail"]) {
+      const w = objs.weaponTypes.find((x) => x.id === id)!;
+      expect(w.inGame.state).toBe("not-in-game");
+      expect(w.inGame.evidence.split("\n")[0]).toBe("owner-verified in game (2026-12-16)");
+      expect(w.inGame.evidence).toContain("local data marks every base item released");
+    }
+    const c = objs.weaponTypes.find((x) => x.id === "Crossbow")!;
+    expect(c.inGame.state).toBe("in-game");
+    expect(c.inGame.evidence.split("\n")[0]).toContain("owner-verified in game (2026-12-16)");
+  });
+  it("marks the other types in-game only with evidence, and Unarmed unknown", () => {
+    const states = Object.fromEntries(objs.weaponTypes.map((w) => [w.id, w.inGame.state]));
+    expect(states["Crossbow"]).toBe("in-game");
+    expect(states["TrapTool"]).toBe("in-game");
+    expect(states["Unarmed"]).toBe("unknown");
+    expect(objs.weaponTypes.filter((w) => w.inGame.state === "not-in-game").map((w) => w.id).sort()).toEqual(["Claw", "Flail", "One Hand Axe", "Two Hand Axe"]);
+    for (const w of objs.weaponTypes) if (w.inGame.state === "in-game") expect(w.inGame.evidence).toMatch(/community sources/);
+  });
+  it("shows the flags in the report", () => {
+    const text = formatReport(objs);
+    expect(text).toContain("Weapon types: in-game flag");
+    expect(text).toContain("Claw (");
+    expect(text).toContain("TrapTool (Traps): in-game");
   });
 });
 

@@ -13,7 +13,9 @@
     "data:record": "pnpm --filter @wayfinder/data record",
     "data:set": "pnpm --filter @wayfinder/data run set",
     "data:check": "pnpm --filter @wayfinder/data check",
-    "data:refresh": "pnpm --filter @wayfinder/data refresh"
+    "data:refresh": "pnpm --filter @wayfinder/data refresh",
+    "intent": "pnpm --filter @wayfinder/data intent",
+    "objects": "pnpm --filter @wayfinder/data objects"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

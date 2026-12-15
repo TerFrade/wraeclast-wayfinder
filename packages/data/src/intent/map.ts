@@ -1,0 +1,581 @@
+// The Build Intent mapper (phase 2B). It resolves each requested name to a 2A object ID.
+// Rules, in this order: exact name, case-insensitive unique match, tag display names (keywords only), the 2A link-mark rules (keywords only), the synonym table.
+// The keyword index holds only keywords of class mechanic (D-041).
+// A rule that fits no object, or more than one object, does not apply. The mapper never guesses.
+// The mapper never changes a mode. A hard requirement stays a hard requirement, also when its name does not resolve.
+// The output is a pure function of the Build Intent, the object set and the synonym table. It has no timestamp.
+
+import { makeMarkResolver, type MarkResolver } from "../objects/marks.js";
+import type { ObjectSet } from "../objects/schemas.js";
+import { tagDisplayInfo } from "./tag-display.js";
+import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
+import { INTENT_SCHEMA_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
+import { KNOWN_UNRESOLVED, SYNONYMS, type EvidenceLevel, type Synonym, type SynonymTargetType } from "./synonyms.js";
+
+export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym";
+export type MapStatus = "resolved" | "unresolved" | "ambiguous" | "not-requested" | "not-checkable";
+export type ReportStatus = MapStatus | "conflict";
+export type ReportSection = "hard" | "preference" | "inspiration";
+export type SourceCheck = "gem-found" | "gem-not-found" | "gem-ambiguous" | "not-checkable-yet" | "not-requested";
+
+export interface Mapped {
+  requestedName: string | null;
+  status: MapStatus;
+  resolvedId: string | null;
+  resolvedName: string | null;
+  rule: NameRule | null;
+  /** The IDs that fit, when status is ambiguous. Sorted. */
+  candidates: string[];
+  reason: string | null;
+  /** true when a family name (a keyword that more than one weapon type shares, such as Sword) gave the candidates. Absent otherwise. */
+  familyMatch?: true;
+}
+
+export interface ReportEntry {
+  /** The path of the requested name in the Build Intent. */
+  path: string;
+  section: ReportSection;
+  /** null for preferences and inspiration. */
+  mode: IntentMode | null;
+  requestedName: string;
+  status: ReportStatus;
+  rule: NameRule | null;
+  resolvedType: SynonymTargetType | null;
+  resolvedId: string | null;
+  candidates: string[];
+  reason: string | null;
+  /** The synonym evidence, when the rule is synonym. */
+  evidence: string | null;
+  evidenceLevel: EvidenceLevel | null;
+  /** true when a hard requirement is not resolved. The build cannot use it yet. */
+  blocking: boolean;
+  /** true when a family name gave the candidates. Absent otherwise. */
+  familyMatch?: true;
+  /** true when the resolved weapon type has the in-game state not-in-game (D-043). Absent otherwise. */
+  notInGame?: true;
+  /** A note on the entry, for example the in-game flag text. Absent otherwise. */
+  note?: string;
+}
+
+export interface MappedMechanicRule extends Mapped {
+  mode: "must_use" | "must_not_use";
+  scope: string[];
+  semanticMatchRequired: boolean;
+}
+
+export interface MappedIntent {
+  schemaVersion: typeof INTENT_SCHEMA_VERSION;
+  snapshot: {
+    snapshotId: string;
+    objectsSchemaVersion: string;
+    patch: string;
+    hasUnverifiedPatch: boolean;
+    sources: { sourceId: string; commit: string }[];
+  };
+  gamePatch: string | null;
+  acquisitionMode: string;
+  /** Hard requirements and hard constraints. */
+  hard: {
+    class: Mapped & { mode: IntentMode };
+    ascendancy: Mapped & { mode: IntentMode };
+    weapon: Mapped & { mode: IntentMode; weaponClass: WeaponClass | null };
+    /** Unarmed state (D-038). definition is the text of the keyword Unarmed. */
+    unarmed: { mode: IntentMode; status: "resolved" | "unresolved"; keywordId: string | null; definition: string | null };
+    mainSkill: Mapped & { mode: "must_use" | "engine_select"; sourceType: SourceType; sourceCheck: SourceCheck };
+    requiredMechanics: MappedMechanicRule[];
+    excludedMechanics: MappedMechanicRule[];
+    manualCombatActionLimit: number | null;
+  };
+  preferences: {
+    mechanics: (Mapped & { weight: WeightLevel })[];
+    playstyle: Omit<BuildIntent["playstyle"], "manualCombatActionLimit">;
+  };
+  inspiration: { skills: Mapped[] };
+  campaign: BuildIntent["campaign"];
+  /** Stored as the player wrote it. The code never reads it. */
+  playerDescription: string;
+  report: ReportEntry[];
+  /** Report lines that are not errors, for example the game patch check. */
+  notes: string[];
+  summary: {
+    byStatus: Record<ReportStatus, number>;
+    byRule: Record<string, number>;
+    blocking: number;
+    /** Hard requirements that the code cannot check yet (a main skill source other than a gem). They are not blocking. */
+    hardNotCheckedYet: number;
+    /** Hard (must_use) weapon requirements whose weapon type is not in the game (D-043). They are also blocking. */
+    hardNotInGame: number;
+  };
+}
+
+// ---- Name index ----
+
+interface IndexEntry {
+  id: string;
+  display: string;
+  names: (string | null)[];
+}
+
+interface NameIndex {
+  type: SynonymTargetType;
+  label: string;
+  display: Map<string, string>;
+  exact: Map<string, Set<string>>;
+  lower: Map<string, Set<string>>;
+  /** Lower-case tag display name to keyword IDs (keywords only). */
+  tagDisplay: Map<string, Set<string>> | null;
+  /** Lower-case name to the keywords that the index leaves out, with their class (keywords only). */
+  leftOut: Map<string, string[]> | null;
+  /** Lower-case family name (a keyword key that more than one weapon type shares) to the weapon type IDs (weapon types only). */
+  family: Map<string, Set<string>> | null;
+}
+
+function add(m: Map<string, Set<string>>, key: string, id: string): void {
+  const s = m.get(key) ?? new Set<string>();
+  s.add(id);
+  m.set(key, s);
+}
+
+function makeIndex(type: SynonymTargetType, label: string, entries: readonly IndexEntry[]): NameIndex {
+  const idx: NameIndex = { type, label, display: new Map(), exact: new Map(), lower: new Map(), tagDisplay: null, leftOut: null, family: null };
+  for (const e of entries) {
+    idx.display.set(e.id, e.display);
+    for (const n of e.names) {
+      // An empty name never matches.
+      if (n === null || n === "") continue;
+      add(idx.exact, n, e.id);
+      add(idx.lower, n.toLowerCase(), e.id);
+    }
+  }
+  return idx;
+}
+
+function cmp(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+type Outcome =
+  | { status: "resolved"; id: string; rule: NameRule; synonym: Synonym | null }
+  | { status: "ambiguous"; candidates: string[]; rule: NameRule; family?: true }
+  | { status: "unresolved"; reason: string };
+
+function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, synonyms: readonly Synonym[]): Outcome {
+  const pick = (set: Set<string> | undefined, rule: NameRule): Outcome | null => {
+    if (set === undefined || set.size === 0) return null;
+    if (set.size === 1) return { status: "resolved", id: [...set][0]!, rule, synonym: null };
+    return { status: "ambiguous", candidates: [...set].sort(cmp), rule };
+  };
+  const exact = pick(idx.exact.get(name), "exact");
+  if (exact !== null) return exact;
+  const ci = pick(idx.lower.get(name.toLowerCase()), "case-insensitive");
+  if (ci !== null) return ci;
+
+  if (idx.family !== null) {
+    // A family name: the plain key or its plural, for example Sword or Swords.
+    const l = name.toLowerCase();
+    const set = idx.family.get(l) ?? idx.family.get(l.replace(/s$/, ""));
+    if (set !== undefined) return { status: "ambiguous", candidates: [...set].sort(cmp), rule: "weapon-family", family: true };
+  }
+
+  if (idx.tagDisplay !== null) {
+    const td = pick(idx.tagDisplay.get(name.toLowerCase()), "tag-display");
+    if (td !== null) return td;
+  }
+
+  if (marks !== null) {
+    // Only the plural and alias rules add to the name rules above. The exact and case rules ran already.
+    const r = marks.resolve(name);
+    if (r !== null && (r.rule === "plural-s" || r.rule === "alias") && idx.display.has(r.key)) {
+      return { status: "resolved", id: r.key, rule: `link-mark:${r.rule}`, synonym: null };
+    }
+  }
+
+  const hits = synonyms.filter((s) => s.from.toLowerCase() === name.toLowerCase());
+  if (hits.length > 0) {
+    const ofType = hits.filter((s) => s.toType === idx.type);
+    if (ofType.length === 0) {
+      return { status: "unresolved", reason: `A synonym names this word, but its target type is ${hits.map((s) => s.toType).join(", ")}. This field needs type ${idx.type}. The mapper does not use it.` };
+    }
+    const targets = [...new Set(ofType.map((s) => s.toId))].sort(cmp);
+    if (targets.length > 1) return { status: "ambiguous", candidates: targets, rule: "synonym" };
+    if (!idx.display.has(targets[0]!)) {
+      return { status: "unresolved", reason: `A synonym names the ID "${targets[0]}", which is not a ${idx.label} object.` };
+    }
+    return { status: "resolved", id: targets[0]!, rule: "synonym", synonym: ofType[0]! };
+  }
+  const left = idx.leftOut?.get(name.toLowerCase());
+  if (left !== undefined) {
+    return { status: "unresolved", reason: `Not a mechanic: the name fits ${left.join(", ")}, which the data does not class as a mechanic. The mapper does not use it.` };
+  }
+  const gap = idx.type === "keyword" ? KNOWN_UNRESOLVED.find((g) => g.from.toLowerCase() === name.toLowerCase()) : undefined;
+  if (gap !== undefined) return { status: "unresolved", reason: `${gap.reason} No mechanic keyword fits this name.` };
+  const tried = ["exact name", "case-insensitive match", ...(idx.tagDisplay !== null ? ["tag display name"] : []), ...(marks !== null ? ["link-mark rules"] : []), "synonym table"].join(", ");
+  return { status: "unresolved", reason: `No ${idx.label} object fits this name. Rules tried: ${tried}.` };
+}
+
+// ---- Mapping ----
+
+export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS): MappedIntent {
+  const classIdx = makeIndex("class", "class", objects.classes.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
+  const ascIdx = makeIndex("ascendancy", "ascendancy", objects.ascendancies.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
+  // A weapon type has a display name (often a plural) and a key such as "Bow". Both are names.
+  const weaponIdx = makeIndex("weaponType", "weapon type", objects.weaponTypes.map((x) => ({ id: x.id, display: x.name ?? x.id, names: [x.name, x.id] })));
+  const familyIds = new Map<string, Set<string>>();
+  for (const w of objects.weaponTypes) if (w.keywordId !== null) add(familyIds, w.keywordId.toLowerCase(), w.id);
+  weaponIdx.family = new Map([...familyIds].filter(([, ids]) => ids.size > 1));
+  const skillIdx = makeIndex("skill", "gem skill", objects.skills.map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
+  // The keyword index holds only keywords of class mechanic (D-041). The other keywords are named in the reason when a name fits only them.
+  const keywordIdx = makeIndex("keyword", "mechanic keyword", objects.keywords.filter((x) => x.class === "mechanic").map((x) => ({ id: x.id, display: x.term === "" ? x.id : x.term, names: [x.id, x.term] })));
+  const leftOut = new Map<string, string[]>();
+  for (const x of objects.keywords) {
+    if (x.class === "mechanic") continue;
+    for (const n of new Set([x.id, x.term])) {
+      if (n === "") continue;
+      const l = n.toLowerCase();
+      leftOut.set(l, [...(leftOut.get(l) ?? []), `${x.id} (class ${x.class})`]);
+    }
+  }
+  for (const [k, v] of leftOut) leftOut.set(k, [...new Set(v)].sort(cmp));
+  keywordIdx.leftOut = leftOut;
+  keywordIdx.tagDisplay = tagDisplayInfo(objects, keywordIdx.lower).names;
+  const marks = makeMarkResolver(objects.keywords.map((k) => k.id), []);
+
+  const report: ReportEntry[] = [];
+
+  const run = (idx: NameIndex, section: ReportSection, mode: IntentMode | null, path: string, name: string, useMarks: boolean): Mapped => {
+    const o = resolveName(idx, name, useMarks ? marks : null, synonyms);
+    const hard = section === "hard";
+    const base = { path, section, mode, requestedName: name, evidence: null, evidenceLevel: null } as const;
+    if (o.status === "resolved") {
+      const syn = o.synonym;
+      report.push({
+        ...base,
+        status: "resolved",
+        rule: o.rule,
+        resolvedType: idx.type,
+        resolvedId: o.id,
+        candidates: [],
+        reason: null,
+        evidence: syn?.evidence ?? null,
+        evidenceLevel: syn?.evidenceLevel ?? null,
+        blocking: false,
+      });
+      return { requestedName: name, status: "resolved", resolvedId: o.id, resolvedName: idx.display.get(o.id)!, rule: o.rule, candidates: [], reason: null };
+    }
+    if (o.status === "ambiguous") {
+      let reason = `${o.candidates.length} ${idx.label} objects fit this name (rule ${o.rule}). The mapper does not pick one.`;
+      if (o.family === true) {
+        const flags = o.candidates.map((c) => `${c} ${objects.weaponTypes.find((w) => w.id === c)?.inGame.state ?? "unknown"}`).join(", ");
+        reason += ` Family name: all references in the game data use the family, not the hand (keywords Sword, Axe, Mace; item class marks [Sword|One Hand Sword]). In-game flags: ${flags}.`;
+      }
+      const fam = o.family === true ? ({ familyMatch: true } as const) : {};
+      report.push({ ...base, ...fam, status: "ambiguous", rule: o.rule, resolvedType: null, resolvedId: null, candidates: o.candidates, reason, blocking: hard });
+      return { requestedName: name, status: "ambiguous", resolvedId: null, resolvedName: null, rule: null, candidates: o.candidates, reason, ...fam };
+    }
+    report.push({ ...base, status: "unresolved", rule: null, resolvedType: null, resolvedId: null, candidates: [], reason: o.reason, blocking: hard });
+    return { requestedName: name, status: "unresolved", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason: o.reason };
+  };
+
+  const notRequested: Mapped = { requestedName: null, status: "not-requested", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason: null };
+
+  const choice = (idx: NameIndex, path: string, c: { mode: IntentMode; requestedName: string | null }): Mapped & { mode: IntentMode } =>
+    c.requestedName === null ? { ...notRequested, mode: c.mode } : { ...run(idx, "hard", c.mode, `${path}.requestedName`, c.requestedName, false), mode: c.mode };
+
+  const cls = choice(classIdx, "character.class", intent.character.class);
+  const asc = choice(ascIdx, "character.ascendancy", intent.character.ascendancy);
+  const weaponBase = choice(weaponIdx, "weapon", intent.weapon);
+  const classes = weaponClassTable(objects);
+  const weaponClass: WeaponClass | null = weaponBase.resolvedId === null ? null : (classes.byId.get(weaponBase.resolvedId) ?? "unknown");
+  const weapon = { ...weaponBase, weaponClass };
+  const notes: string[] = [];
+
+  // An ascendancy that belongs to another class makes the two requirements impossible together.
+  if (intent.character.class.mode === "must_use" && intent.character.ascendancy.mode === "must_use" && cls.resolvedId !== null && asc.resolvedId !== null) {
+    const a = objects.ascendancies.find((x) => x.id === asc.resolvedId)!;
+    if (a.classId !== cls.resolvedId) {
+      report.push({
+        path: "character.ascendancy",
+        section: "hard",
+        mode: "must_use",
+        requestedName: intent.character.ascendancy.requestedName!,
+        status: "conflict",
+        rule: null,
+        resolvedType: null,
+        resolvedId: null,
+        candidates: [],
+        reason: `The ascendancy "${a.name}" belongs to the class "${a.className}", not to "${cls.resolvedName}".`,
+        evidence: null,
+        evidenceLevel: null,
+        blocking: true,
+      });
+    }
+  }
+
+  // Weapon in-game flag (D-043). The ID does not change. A must_use weapon that is not in the game blocks. Another mode gets a note only.
+  let hardNotInGame = 0;
+  if (weaponBase.resolvedId !== null) {
+    const wt = objects.weaponTypes.find((w) => w.id === weaponBase.resolvedId);
+    if (wt !== undefined && wt.inGame.state === "not-in-game") {
+      const [first, ...rest] = wt.inGame.evidence.split("\n");
+      const note = `weapon type ${wt.id} is not in the game (${first}). ${rest.length > 0 ? `More evidence: ${rest.join("; ")}. ` : ""}Source: ${wt.inGame.source}.`;
+      const entry = report.find((e) => e.path === "weapon.requestedName" && e.status === "resolved")!;
+      entry.notInGame = true;
+      entry.note = note;
+      if (intent.weapon.mode === "must_use") {
+        entry.blocking = true;
+        hardNotInGame++;
+      } else notes.push(`Weapon: ${note}`);
+    }
+  }
+
+  // A family name with every candidate not in the game (for example Axe). The status stays ambiguous. A mixed family does not count.
+  if (weaponBase.status === "ambiguous" && weaponBase.familyMatch === true && weaponBase.candidates.length > 0) {
+    const states = weaponBase.candidates.map((c) => objects.weaponTypes.find((w) => w.id === c)?.inGame.state);
+    if (states.every((x) => x === "not-in-game")) {
+      const note = `every candidate is not in the game (${weaponBase.candidates.join(", ")}; owner-verified 2026-12-16 in the flag evidence)`;
+      const entry = report.find((e) => e.path === "weapon.requestedName" && e.status === "ambiguous")!;
+      entry.notInGame = true;
+      entry.note = note;
+      if (intent.weapon.mode === "must_use") hardNotInGame++;
+      else notes.push(`Weapon: ${note}`);
+    }
+  }
+
+  // Weapon and Unarmed check (D-041). Unarmed must_use and a Martial or Caster weapon must_use cannot both hold.
+  // A family name (for example Sword) has more than one candidate. When every candidate is Martial or Caster, the conflict holds for all of them.
+  if (intent.unarmed.mode === "must_use" && intent.weapon.mode === "must_use" && weaponBase.status === "ambiguous" && weaponBase.candidates.length > 0) {
+    const cs = weaponBase.candidates.map((c) => classes.byId.get(c) ?? "unknown");
+    if (cs.every((c) => c === "martial" || c === "caster")) {
+      report.push({
+        path: "weapon.requestedName",
+        section: "hard",
+        mode: "must_use",
+        requestedName: intent.weapon.requestedName!,
+        status: "conflict",
+        rule: null,
+        resolvedType: "weaponType",
+        resolvedId: null,
+        candidates: weaponBase.candidates,
+        reason: `Conflict between weapon.requestedName and unarmed.mode. The build must be Unarmed (no equipped Martial or Caster Weapon). The name "${intent.weapon.requestedName}" is ambiguous. All ${weaponBase.candidates.length} candidates are Martial or Caster Weapons (${weaponBase.candidates.map((c, i) => `${c} ${cs[i]}`).join(", ")}), so every candidate conflicts.`,
+        evidence: null,
+        evidenceLevel: null,
+        blocking: true,
+      });
+    }
+  }
+  if (intent.unarmed.mode === "must_use" && intent.weapon.mode === "must_use" && weaponClass !== null) {
+    if (weaponClass === "martial" || weaponClass === "caster") {
+      report.push({
+        path: "weapon.requestedName",
+        section: "hard",
+        mode: "must_use",
+        requestedName: intent.weapon.requestedName!,
+        status: "conflict",
+        rule: null,
+        resolvedType: "weaponType",
+        resolvedId: weapon.resolvedId,
+        candidates: [],
+        reason: `Conflict between weapon.requestedName and unarmed.mode. The build must be Unarmed (no equipped Martial or Caster Weapon). The required weapon "${weapon.resolvedName}" is a ${weaponClass === "martial" ? "Martial" : "Caster"} Weapon.`,
+        evidence: null,
+        evidenceLevel: null,
+        blocking: true,
+      });
+    } else if (weaponClass === "unknown") {
+      notes.push(`Weapon and Unarmed not checked: the weapon type "${weapon.resolvedName}" is in neither the Martial list nor the Caster list. The code does not take it as Martial. Check it by hand.`);
+    }
+  }
+
+  // Unarmed state (D-038). The keyword Unarmed holds the rule text.
+  const unarmedKw = objects.keywords.find((k) => k.id === "Unarmed");
+  const unarmed: MappedIntent["hard"]["unarmed"] = {
+    mode: intent.unarmed.mode,
+    status: unarmedKw === undefined ? "unresolved" : "resolved",
+    keywordId: unarmedKw?.id ?? null,
+    definition: unarmedKw?.definition ?? null,
+  };
+
+  // Main skill and its source (D-036).
+  const ms = intent.target.mainSkill;
+  const sourceType: SourceType = ms.sourceType ?? "unspecified";
+  let mainMapped: Mapped;
+  let sourceCheck: SourceCheck;
+  if (ms.requestedName === null) {
+    mainMapped = notRequested;
+    sourceCheck = "not-requested";
+  } else if (sourceType !== "gem" && sourceType !== "unspecified") {
+    const reason = `Source not checkable yet. Phase 2B checks only the source types gem and unspecified. This source type is ${sourceType}.`;
+    report.push({
+      path: "target.mainSkill.requestedName",
+      section: "hard",
+      mode: ms.mode,
+      requestedName: ms.requestedName,
+      status: "not-checkable",
+      rule: null,
+      resolvedType: null,
+      resolvedId: null,
+      candidates: [],
+      reason,
+      evidence: null,
+      evidenceLevel: null,
+      blocking: false,
+    });
+    mainMapped = { requestedName: ms.requestedName, status: "not-checkable", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason };
+    sourceCheck = "not-checkable-yet";
+  } else {
+    mainMapped = run(skillIdx, "hard", ms.mode, "target.mainSkill.requestedName", ms.requestedName, false);
+    sourceCheck = mainMapped.status === "resolved" ? "gem-found" : mainMapped.status === "ambiguous" ? "gem-ambiguous" : "gem-not-found";
+    if (mainMapped.status === "unresolved" && sourceType === "unspecified") {
+      // The source is open, so another source can still hold the skill. Say so.
+      const e = report[report.length - 1]!;
+      e.reason = `${e.reason ?? ""} The source type is unspecified, so a source other than a gem can still exist.`;
+      mainMapped = { ...mainMapped, reason: e.reason };
+    }
+  }
+
+  const rules = (list: BuildIntent["hardRequirements"], listName: string, mode: "must_use" | "must_not_use"): MappedMechanicRule[] =>
+    list.map((r, i) => ({
+      ...run(keywordIdx, "hard", mode, `${listName}[${i}].requestedMechanic`, r.requestedMechanic, true),
+      mode,
+      scope: [...r.scope],
+      semanticMatchRequired: r.semanticMatchRequired,
+    }));
+  const requiredMechanics = rules(intent.hardRequirements, "hardRequirements", "must_use");
+  const excludedMechanics = rules(intent.exclusions, "exclusions", "must_not_use");
+
+  const prefMechanics = intent.preferences.map((p, i) => ({
+    ...run(keywordIdx, "preference", null, `preferences[${i}].mechanic`, p.mechanic, true),
+    weight: p.weight,
+  }));
+
+  // After resolution, the same ID must not be in two conflicting lists. Names can differ ("Projectile" and "Projectiles").
+  const conflict = (path: string, name: string, mode: IntentMode | null, section: ReportSection, id: string, otherPath: string): void => {
+    report.push({
+      path,
+      section,
+      mode,
+      requestedName: name,
+      status: "conflict",
+      rule: null,
+      resolvedType: "keyword",
+      resolvedId: id,
+      candidates: [],
+      reason: `This name resolves to the keyword "${id}", which ${otherPath} also names. A mechanic cannot be required and excluded, or excluded and preferred.`,
+      evidence: null,
+      evidenceLevel: null,
+      blocking: true,
+    });
+  };
+  excludedMechanics.forEach((x, i) => {
+    if (x.resolvedId === null) return;
+    const path = `exclusions[${i}].requestedMechanic`;
+    requiredMechanics.forEach((r, j) => {
+      if (r.resolvedId === x.resolvedId) conflict(path, x.requestedName!, "must_not_use", "hard", x.resolvedId!, `hardRequirements[${j}].requestedMechanic`);
+    });
+    prefMechanics.forEach((p, j) => {
+      if (p.resolvedId === x.resolvedId) conflict(`preferences[${j}].mechanic`, p.requestedName!, null, "preference", p.resolvedId!, path);
+    });
+  });
+
+  // Twin note: an exact name reaches one keyword, and a tag display with the same name points to another keyword. Exact wins (owner, D-041). The note shows the other keyword.
+  const twinsByName = new Map<string, string[]>();
+  for (const t of tagDisplayInfo(objects, keywordIdx.lower).twins) if (t.kind === "other-keyword-name") twinsByName.set(t.display.toLowerCase(), t.keywordIds);
+  const twinNote = (path: string, m: Mapped): void => {
+    if (m.status !== "resolved" || m.rule !== "exact" || m.requestedName === null || m.resolvedId === null) return;
+    const ids = twinsByName.get(m.requestedName.toLowerCase());
+    if (ids === undefined || !ids.includes(m.resolvedId)) return;
+    const others = ids.filter((id) => id !== m.resolvedId);
+    if (others.length > 0) notes.push(`Twin name at ${path}: "${m.requestedName}" resolves by the exact rule to the keyword "${m.resolvedId}". A tag display with the same name also points to "${others.join('", "')}". The exact rule wins.`);
+  };
+  requiredMechanics.forEach((m, i) => twinNote(`hardRequirements[${i}].requestedMechanic`, m));
+  excludedMechanics.forEach((m, i) => twinNote(`exclusions[${i}].requestedMechanic`, m));
+  prefMechanics.forEach((m, i) => twinNote(`preferences[${i}].mechanic`, m));
+
+  const inspirationSkills = intent.inspirationSkills.map((s, i) => run(skillIdx, "inspiration", null, `inspirationSkills[${i}].requestedName`, s.requestedName, false));
+
+  const { manualCombatActionLimit, ...softPlaystyle } = intent.playstyle;
+
+  const byStatus: Record<ReportStatus, number> = { resolved: 0, unresolved: 0, ambiguous: 0, "not-requested": 0, "not-checkable": 0, conflict: 0 };
+  const byRule: Record<string, number> = {};
+  for (const e of report) {
+    byStatus[e.status]++;
+    if (e.status === "resolved" && e.rule !== null) byRule[e.rule] = (byRule[e.rule] ?? 0) + 1;
+  }
+
+  const gp = intent.gamePatch;
+  if (gp === null || gp === undefined) notes.push("gamePatch not checked: the Build Intent gives no game patch.");
+  else if (/^<.*>$/.test(gp.trim())) notes.push(`gamePatch not checked: the value "${gp}" is a placeholder.`);
+  else if (gp.trim() !== objects.patch) notes.push(`gamePatch differs: the Build Intent says "${gp}". The snapshot patch label is "${objects.patch}".`);
+
+  const result: MappedIntent = {
+    schemaVersion: INTENT_SCHEMA_VERSION,
+    snapshot: {
+      snapshotId: [objects.patch, ...objects.sources.map((s) => `${s.sourceId}@${s.commit}`)].join("|"),
+      objectsSchemaVersion: objects.schemaVersion,
+      patch: objects.patch,
+      hasUnverifiedPatch: objects.hasUnverifiedPatch,
+      sources: objects.sources.map((s) => ({ sourceId: s.sourceId, commit: s.commit })),
+    },
+    gamePatch: intent.gamePatch ?? null,
+    acquisitionMode: intent.acquisitionMode,
+    hard: {
+      class: cls,
+      ascendancy: asc,
+      weapon,
+      unarmed,
+      mainSkill: { ...mainMapped, mode: ms.mode, sourceType, sourceCheck },
+      requiredMechanics,
+      excludedMechanics,
+      manualCombatActionLimit,
+    },
+    preferences: { mechanics: prefMechanics, playstyle: softPlaystyle },
+    inspiration: { skills: inspirationSkills },
+    campaign: intent.campaign,
+    playerDescription: intent.playerDescription,
+    report,
+    notes,
+    summary: {
+      byStatus,
+      byRule,
+      blocking: report.filter((e) => e.blocking).length,
+      hardNotCheckedYet: report.filter((e) => e.section === "hard" && e.status === "not-checkable").length,
+      hardNotInGame,
+    },
+  };
+  assertHardPreserved(intent, result);
+  return result;
+}
+
+/** A hard requirement must keep its mode and its list. A preference must not take one. This check stops a bug from hiding a downgrade. */
+export function assertHardPreserved(intent: BuildIntent, out: MappedIntent): void {
+  const fail = (what: string): never => {
+    throw new Error(`Internal error: a hard requirement changed (${what}).`);
+  };
+  if (out.hard.class.mode !== intent.character.class.mode) fail("character.class");
+  if (out.hard.ascendancy.mode !== intent.character.ascendancy.mode) fail("character.ascendancy");
+  if (out.hard.weapon.mode !== intent.weapon.mode) fail("weapon");
+  if (out.hard.unarmed.mode !== intent.unarmed.mode) fail("unarmed");
+  if (out.hard.mainSkill.mode !== intent.target.mainSkill.mode) fail("target.mainSkill");
+  if (out.hard.manualCombatActionLimit !== intent.playstyle.manualCombatActionLimit) fail("playstyle.manualCombatActionLimit");
+  const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!same(out.hard.requiredMechanics.map((x) => `${x.mode}:${x.requestedName}`), intent.hardRequirements.map((x) => `must_use:${x.requestedMechanic}`))) fail("hardRequirements");
+  if (!same(out.hard.excludedMechanics.map((x) => `${x.mode}:${x.requestedName}`), intent.exclusions.map((x) => `must_not_use:${x.requestedMechanic}`))) fail("exclusions");
+  if (!same(out.preferences.mechanics.map((x) => `${x.weight}:${x.requestedName}`), intent.preferences.map((x) => `${x.weight}:${x.mechanic}`))) fail("preferences");
+}
+
+// ---- Output ----
+
+/** Sort object keys, deep. Arrays keep their order. (Same rule as serializeObjects in the objects layer.) */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (typeof v === "object" && v !== null) {
+    const o: Record<string, unknown> = {};
+    for (const k of Object.keys(v).sort(cmp)) o[k] = canonical((v as Record<string, unknown>)[k]);
+    return o;
+  }
+  return v;
+}
+
+/** Stable JSON text of a mapped intent: sorted keys, 2-space indent, final newline. */
+export function serializeMappedIntent(m: MappedIntent): string {
+  return JSON.stringify(canonical(m), null, 2) + "\n";
+}

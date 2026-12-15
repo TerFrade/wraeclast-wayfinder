@@ -16,7 +16,8 @@
     "set": "tsx src/cli.ts set",
     "check": "tsx src/check-cli.ts",
     "refresh": "tsx src/refresh-cli.ts",
-    "objects": "tsx src/objects/objects-cli.ts"
+    "objects": "tsx src/objects/objects-cli.ts",
+    "intent": "tsx src/intent/intent-cli.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

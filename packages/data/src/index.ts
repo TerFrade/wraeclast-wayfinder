@@ -24,3 +24,6 @@ export type { Manifest, ManifestFile, Problem } from "./snapshot.js";
 
 // Phase 2A object layer.
 export * from "./objects/index.js";
+
+// Phase 2B Build Intent layer.
+export * from "./intent/index.js";

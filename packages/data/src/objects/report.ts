@@ -1,12 +1,12 @@
 // Human-readable output of the phase 2A object set: the gap report and the one-skill view.
 // Both are pure functions of the object set. They print the same text for the same set.
 
-import type { GapEntry, KeywordObject, ObjectSet, SkillObject, SupportObject } from "./schemas.js";
+import type { GapEntry, KeywordObject, ObjectSet, QualityObject, QualityStat, SkillObject, SupportObject } from "./schemas.js";
 
 /** Gap kinds that are lists of weak or empty data, not problems to fix. */
-export const NOISE_GAP_KINDS: readonly string[] = ["keyword-empty", "keyword-class-uncertain"];
+export const NOISE_GAP_KINDS: readonly string[] = ["keyword-empty", "keyword-class-uncertain", "quality-missing-support"];
 
-/** The gaps that are not noise: every gap except keyword-empty and keyword-class-uncertain. */
+/** The gaps that are not noise: every gap except the kinds in NOISE_GAP_KINDS. */
 export function realGaps(set: ObjectSet): GapEntry[] {
   return set.gaps.filter((g) => !NOISE_GAP_KINDS.includes(g.kind));
 }
@@ -39,7 +39,7 @@ export function formatReport(set: ObjectSet): string {
   L.push(`Objects report. schemaVersion ${set.schemaVersion}, patch ${set.patch}${set.hasUnverifiedPatch ? " (UNVERIFIED)" : ""}`);
   for (const x of set.sources) L.push(`  ${x.sourceId} ${x.commit}`);
   const real = realGaps(set);
-  L.push("", `Real gaps: ${real.length} (all ${set.gaps.length} gaps, without keyword-empty and keyword-class-uncertain)`);
+  L.push("", `Real gaps: ${real.length} (all ${set.gaps.length} gaps, without keyword-empty, keyword-class-uncertain and quality-missing-support)`);
 
   L.push("", "Counts per type");
   const c = s.counts;
@@ -78,6 +78,18 @@ export function formatReport(set: ObjectSet): string {
 
   L.push("", "Gems without keywords", `  skills ${s.skillsWithoutKeywords} of ${c.skills}, supports ${s.supportsWithoutKeywords} of ${c.supports}`);
 
+  const qs = s.qualityStates;
+  L.push("", "Quality (2B)");
+  L.push(`  skills: known ${qs.skills.known}, none-in-source ${qs.skills.noneInSource}, unknown ${qs.skills.unknown} (of ${c.skills})`);
+  L.push(`  supports: known ${qs.supports.known}, none-in-source ${qs.supports.noneInSource}, unknown ${qs.supports.unknown} (of ${c.supports})`);
+  L.push(`  Gaps: quality-missing (skills) ${gapsOf("quality-missing").length}, quality-missing-support ${gapsOf("quality-missing-support").length}, quality-source-disagreement ${gapsOf("quality-source-disagreement").length}`);
+
+  const altDis = gapsOf("quality-source-disagreement").filter((g) => g.reason.includes(": alternate quality stat IDs")).length;
+  L.push(`  quality-source-disagreement: base lists ${gapsOf("quality-source-disagreement").length - altDis}, alternate lists ${altDis}`);
+
+  L.push("", "Weapon types: in-game flag (hand-written, D-043; a flag never removes a type)");
+  for (const w of set.weaponTypes) L.push(`  ${w.id} (${w.name ?? "no name"}): ${w.inGame.state}. Evidence: ${w.inGame.evidence}. Source: ${w.inGame.source}.`);
+
   const rec = gapsOf("dangling-recommended-support");
   const toExcluded = rec.filter((g) => g.reason.includes("excluded")).length;
   const toGem = rec.filter((g) => !g.reason.includes("excluded") && g.reason.includes("gem_type")).length;
@@ -105,6 +117,35 @@ export function findGems(set: ObjectSet, query: string): (SkillObject | SupportO
   return hit;
 }
 
+function qualityStatLine(q: QualityStat): string {
+  return `"${q.text}"  ${Object.keys(q.stats).sort(cmp).map((k) => `${k} = ${q.stats[k]}`).join(", ")}`;
+}
+
+/** The quality lines of one gem. Raw numbers, as in the source. A missing key shows "unknown", never 0. */
+export function formatQuality(q: QualityObject): string[] {
+  const L: string[] = [];
+  if (q.state === "unknown") L.push("  quality: unknown (a key is missing in the source; this is not zero)");
+  else if (q.state === "none-in-source") L.push("  quality: none in source (the lists are empty in the source)");
+  else L.push("  quality: known");
+  L.push("    raw numbers as in the source; unit unverified; alt meaning: owner-confirmed for Arc; poe2db labels it Advanced Thaumaturgy; unverified in game for other skills");
+  for (const ss of q.statSets) {
+    L.push(`    stat set ${ss.statSetId} (skill ${ss.skillId})`);
+    for (const [label, list] of [["base", ss.base], ["alternate", ss.alternate]] as const) {
+      if (list === null) L.push(`      ${label}: unknown (key missing)`);
+      else if (list.length === 0) L.push(`      ${label}: none in source`);
+      else for (const x of list) L.push(`      ${label}: ${qualityStatLine(x)}`);
+    }
+  }
+  if (q.pobQualityStats === null) L.push("    PoB: no entry");
+  else {
+    for (const p of q.pobQualityStats) {
+      const fmt = (l: typeof p.qualityStats): string => (l === null ? "unknown (key missing)" : l.length === 0 ? "none in source" : l.map((x) => `${x.statId} = ${x.value}`).join(", "));
+      L.push(`    PoB ${p.skillId} (${p.file}): qualityStats ${fmt(p.qualityStats)}; altQualityStats ${fmt(p.altQualityStats)}`);
+    }
+  }
+  return L;
+}
+
 export function formatGem(set: ObjectSet, g: SkillObject | SupportObject): string {
   const kw = new Map<string, KeywordObject>(set.keywords.map((k) => [k.id, k]));
   const tags = new Map(set.tags.map((t) => [t.id, t]));
@@ -116,6 +157,7 @@ export function formatGem(set: ObjectSet, g: SkillObject | SupportObject): strin
     const t = tags.get(id);
     L.push(t === undefined ? `    ${id}  (class: none, no tag object)` : `    ${id}  class ${t.class ?? "none"}  display ${t.display === null ? "none" : `"${t.display}"`}${t.keywordId !== null ? `  keyword ${t.keywordId}` : ""}`);
   }
+  L.push(...formatQuality(g.quality));
   L.push(`  keywords (${g.keywords.length}):`);
   for (const u of g.keywords) {
     const k = kw.get(u.id);
