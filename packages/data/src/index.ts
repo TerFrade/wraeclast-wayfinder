@@ -21,3 +21,6 @@ export { isQuarantined, QUARANTINE, quarantineReason } from "./quarantine.js";
 export type { QuarantineEntry } from "./quarantine.js";
 
 export type { Manifest, ManifestFile, Problem } from "./snapshot.js";
+
+// Phase 2A object layer.
+export * from "./objects/index.js";

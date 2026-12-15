@@ -15,7 +15,8 @@
     "record": "tsx src/cli.ts record",
     "set": "tsx src/cli.ts set",
     "check": "tsx src/check-cli.ts",
-    "refresh": "tsx src/refresh-cli.ts"
+    "refresh": "tsx src/refresh-cli.ts",
+    "objects": "tsx src/objects/objects-cli.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
