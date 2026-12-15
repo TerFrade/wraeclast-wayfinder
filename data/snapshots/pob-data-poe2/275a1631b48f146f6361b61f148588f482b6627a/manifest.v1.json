@@ -1,0 +1,4555 @@
+{
+  "sourceId": "pob-data-poe2",
+  "name": "PoB data for PoE2 (repoe-fork/pob-data)",
+  "repoUrl": "https://github.com/repoe-fork/pob-data",
+  "commitSha": "275a1631b48f146f6361b61f148588f482b6627a",
+  "commitDate": "2026-12-12T15:14:11Z",
+  "retrievedAt": "2026-12-15T14:09:48.398Z",
+  "includedPath": "pob-data/poe2/",
+  "toolVersion": "1.0.0",
+  "license": "not stated upstream",
+  "patch": null,
+  "knownGaps": [],
+  "files": [
+    {
+      "path": "pob-data/poe2/Assets.json",
+      "bytes": 258,
+      "sha256": "d1e4e6e36797c042a62a5a8aa52116b7f0411caf7ef7ee5d99422a4f0123bf70"
+    },
+    {
+      "path": "pob-data/poe2/Bases/amulet.json",
+      "bytes": 9234,
+      "sha256": "80a42f3ec3932c81977672080528c1ccc0e450e0e9eb164656f2dd4044195ab2"
+    },
+    {
+      "path": "pob-data/poe2/Bases/axe.json",
+      "bytes": 12724,
+      "sha256": "2c0cb914ff21eddff3c518d8d7bdbfb505e3608bab307670096b2aa8bfe8d2c9"
+    },
+    {
+      "path": "pob-data/poe2/Bases/belt.json",
+      "bytes": 6095,
+      "sha256": "9dc509d6dacd0d4dc10dfc792901d684390bff97a9925e0aa913a34d9b119e8e"
+    },
+    {
+      "path": "pob-data/poe2/Bases/body.json",
+      "bytes": 163435,
+      "sha256": "27e61c541a0699a8ae9638df73dd2006efd7add56429622e4bfb205cc49be58e"
+    },
+    {
+      "path": "pob-data/poe2/Bases/boots.json",
+      "bytes": 78502,
+      "sha256": "0a11f4af29f53442589a6178537afb0c5fe598dcd57f10653f83d740563280ef"
+    },
+    {
+      "path": "pob-data/poe2/Bases/bow.json",
+      "bytes": 16585,
+      "sha256": "aaa0f8215d689124e96fdb4b17508de7b6c6e685d2361b24bf5ff506e404a7f6"
+    },
+    {
+      "path": "pob-data/poe2/Bases/claw.json",
+      "bytes": 5983,
+      "sha256": "2b4917b01420d2625e1601ab17016d955e1f23334a0fdb6964ad3359c28182f1"
+    },
+    {
+      "path": "pob-data/poe2/Bases/crossbow.json",
+      "bytes": 19022,
+      "sha256": "76f1e0f659e8c788cd5ce94ceb9f3e04c52d456c824094a9177c5a4dc93128d3"
+    },
+    {
+      "path": "pob-data/poe2/Bases/dagger.json",
+      "bytes": 6792,
+      "sha256": "2ad40f5dfe8d0669892b6295eae248eb62c415f881479e244d332d72d44653c4"
+    },
+    {
+      "path": "pob-data/poe2/Bases/fishing.json",
+      "bytes": 387,
+      "sha256": "4b3c32ec9e4381ad8eecd33be5961ce98e6c9e5600c3912b5188adb3cdfd1cfa"
+    },
+    {
+      "path": "pob-data/poe2/Bases/flail.json",
+      "bytes": 6146,
+      "sha256": "80d95fc28c71f4edc224ccfcac56916631bccd4381de7b692f39194ba555d7fa"
+    },
+    {
+      "path": "pob-data/poe2/Bases/flask.json",
+      "bytes": 11287,
+      "sha256": "b881a84e14e5f88849934c720fb38bffbca2c876c19aa6bc82e6318170c6724b"
+    },
+    {
+      "path": "pob-data/poe2/Bases/focus.json",
+      "bytes": 18449,
+      "sha256": "5fd7477643934c1c0893e3380e302f6a23baf398b688f50189eb9eb9d21da941"
+    },
+    {
+      "path": "pob-data/poe2/Bases/gloves.json",
+      "bytes": 82374,
+      "sha256": "4760cb860dca946ded6fe22db6bf1ebfca38f055041b38f4e7826d794d707558"
+    },
+    {
+      "path": "pob-data/poe2/Bases/helmet.json",
+      "bytes": 105932,
+      "sha256": "0c405c610cf4759c557030c1704f1a0b7be1846526d40f38f749b4da8bf8355c"
+    },
+    {
+      "path": "pob-data/poe2/Bases/incursionlimb.json",
+      "bytes": 2950,
+      "sha256": "b0859f13f482fd32447d05e763a22bc2ba608e508dc4eb264393def6aab19d91"
+    },
+    {
+      "path": "pob-data/poe2/Bases/jewel.json",
+      "bytes": 2109,
+      "sha256": "fc36bb5c9656b127605ae71935c0ae5fbc0bcfcdcd321988fdaad41d1a2cb571"
+    },
+    {
+      "path": "pob-data/poe2/Bases/mace.json",
+      "bytes": 38474,
+      "sha256": "aa27ac502bdbd3f1c810d61bfd2beb80ac87a79ef47b5b09c294afd79b88b1c1"
+    },
+    {
+      "path": "pob-data/poe2/Bases/quiver.json",
+      "bytes": 2759,
+      "sha256": "1d1a6f3b1b8cdfde749f5cdfe31cde7d1ed36fe32c7d51d37558c19fcdbd88b3"
+    },
+    {
+      "path": "pob-data/poe2/Bases/ring.json",
+      "bytes": 8379,
+      "sha256": "e5f08ed765953e6cff88ffb98b68572258a4740afa74a23d633114c8ca879fc8"
+    },
+    {
+      "path": "pob-data/poe2/Bases/sceptre.json",
+      "bytes": 5455,
+      "sha256": "a907c40d0719c4bcb83894f40141037f01ac37edaaed145443d52c3616849c5a"
+    },
+    {
+      "path": "pob-data/poe2/Bases/shield.json",
+      "bytes": 102470,
+      "sha256": "9f421d1021d4cd6156fdc7ca82c9f03cb823ee1ad4d2f4b69e490eb42653ed87"
+    },
+    {
+      "path": "pob-data/poe2/Bases/soulcore.json",
+      "bytes": 23807,
+      "sha256": "f4f289d49bd5929ca2aa24eb8a8316d1c2a2a80699d3ff0b5793121d15175a20"
+    },
+    {
+      "path": "pob-data/poe2/Bases/spear.json",
+      "bytes": 20044,
+      "sha256": "77e0116c6d50470ab94d7cd16dbdc7c85d7ec2661925914899c0c40a2ea70078"
+    },
+    {
+      "path": "pob-data/poe2/Bases/staff.json",
+      "bytes": 21557,
+      "sha256": "a7d8913b8fce6d30b4ebdeabf9321d73b0c33b60c44804856cd351b0804d5b73"
+    },
+    {
+      "path": "pob-data/poe2/Bases/sword.json",
+      "bytes": 14236,
+      "sha256": "31efa0f6472fdc44752736358b5eda42ce352de906cc84d0a93ff0bdbfd77562"
+    },
+    {
+      "path": "pob-data/poe2/Bases/talisman.json",
+      "bytes": 16758,
+      "sha256": "4e45fe0bf32de5d522edd0608d494a0296a2e9be3d97c098c880386d3125d419"
+    },
+    {
+      "path": "pob-data/poe2/Bases/tincture.json",
+      "bytes": 4056,
+      "sha256": "d33458460d8bdb4704b1e431453b8e1386e57efaff1858f2527196abfecaaac0"
+    },
+    {
+      "path": "pob-data/poe2/Bases/traptool.json",
+      "bytes": 2503,
+      "sha256": "02589c58796802670cff0fe2e5411dc1f9a80ef0e6eedcfce4cdb3ced829638b"
+    },
+    {
+      "path": "pob-data/poe2/Bases/wand.json",
+      "bytes": 5692,
+      "sha256": "9f0e42bb6e5b3edfecd0656ebb050fc1f781197f89198f3900064bda4862a985"
+    },
+    {
+      "path": "pob-data/poe2/BossSkills.json",
+      "bytes": 6003,
+      "sha256": "c44e5c0a4512e5852737c4c8e8bac2ab3dc4232a641bed79975949e69768ce70"
+    },
+    {
+      "path": "pob-data/poe2/Bosses.json",
+      "bytes": 1788,
+      "sha256": "1cb9e52fa76a5540d7f280b85921875df80ab61089d7834bf92f9c60298d0890"
+    },
+    {
+      "path": "pob-data/poe2/CharacterMeleeSkills.json",
+      "bytes": 3052,
+      "sha256": "dada7b4150e3f7e3281a258233c1429e1e280da2367d176a2d99dda41d610ef0"
+    },
+    {
+      "path": "pob-data/poe2/ClusterJewels.json",
+      "bytes": 35700,
+      "sha256": "a69846ee4acd17b0b7ecedf7c4ac80155a61b50bab932945dc353f0ddbb13958"
+    },
+    {
+      "path": "pob-data/poe2/Costs.json",
+      "bytes": 2437,
+      "sha256": "c958bc3bd0e9286aff51c51e11fcad1033312b7a695e356471e5b3608d397337"
+    },
+    {
+      "path": "pob-data/poe2/Crucible.json",
+      "bytes": 1183870,
+      "sha256": "b1a428603128750f522778c5b941ba72e08cf7bbcf46fa343ac860b1f9031c52"
+    },
+    {
+      "path": "pob-data/poe2/CurrencyNames.json",
+      "bytes": 35655,
+      "sha256": "27565eef89a17f6f1027a5cf86e0cf320dd775e87370cd03de6e9768b692a1fb"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentBelt.json",
+      "bytes": 956,
+      "sha256": "42ebe20ebcf1f2e38a706cfa344e4415759dfd2c2ad0c663ffa51fc0bfa0f673"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentBody.json",
+      "bytes": 6355,
+      "sha256": "7b11e11354cce6c85257041872a8a78f1d68b87910ad22b2302335a7a4d98c8d"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentBoots.json",
+      "bytes": 3310,
+      "sha256": "e6078fe6f30d084e9e4b17eed4d9bc2ba21c49cd233949a4c90ecf62b039135e"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentFlask.json",
+      "bytes": 919,
+      "sha256": "c08b8cf6a841dc2d2a9df4ac5e4ef6377728a982e0238c4962af874b6248200b"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentGloves.json",
+      "bytes": 2391,
+      "sha256": "d454fa154bd5a99511995cb0f494ae1971ff8e36b9d25d0611a3c60998e08aaa"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentHelmet.json",
+      "bytes": 80497,
+      "sha256": "455f3e139856febfecf698bad611c2f0e783434ccc688f2e6335d51ee9a5a045"
+    },
+    {
+      "path": "pob-data/poe2/EnchantmentWeapon.json",
+      "bytes": 67508,
+      "sha256": "b24e2248c22f09701d9fff013cad4999a481dbd93315093af8b0669fed7b2c32"
+    },
+    {
+      "path": "pob-data/poe2/Essence.json",
+      "bytes": 43429,
+      "sha256": "1f94a8414d4f0cdcaeb3f59d338d0ecdf8519695fdaaa979948ed143ea9dd6e6"
+    },
+    {
+      "path": "pob-data/poe2/FlavourText.json",
+      "bytes": 78987,
+      "sha256": "39294b752881bfc46d52c675420e08004594f839792fd30189f598ac4926a0ac"
+    },
+    {
+      "path": "pob-data/poe2/Gems.json",
+      "bytes": 553142,
+      "sha256": "86177fc7493552015d5694978eac34938fa5548cd52647a2aaea24a48d607a12"
+    },
+    {
+      "path": "pob-data/poe2/InventorySlots.json",
+      "bytes": 1149,
+      "sha256": "ae723dee2c62b194fc4cfe2c3841cf1a3ba7429534153433e9f59cb342293f80"
+    },
+    {
+      "path": "pob-data/poe2/LiquidEmotions.json",
+      "bytes": 11185,
+      "sha256": "6cc92c49503fdd9394268f361c06971e49a481491549c773f1f6222793e45872"
+    },
+    {
+      "path": "pob-data/poe2/Minions.json",
+      "bytes": 36250,
+      "sha256": "190918a5ed7832b90622349ca8ed6faa152f3ab95d5d2a163a156889b4a2d1d8"
+    },
+    {
+      "path": "pob-data/poe2/Misc.json",
+      "bytes": 20695,
+      "sha256": "ae5ce291e65a9d0b07855dd8ddf3a3795407f95ef82ab3d6445e12e97394740e"
+    },
+    {
+      "path": "pob-data/poe2/ModCache.json",
+      "bytes": 2345541,
+      "sha256": "4032de734a75b6ea73215abe403de32ad9eab590aa82dc8e9bdfc4fc85b7969d"
+    },
+    {
+      "path": "pob-data/poe2/ModCharm.json",
+      "bytes": 18999,
+      "sha256": "4a47973bf718c7d5cc9536f2f2dde2f2bea1a9af29f65f4a287dcba72865ce25"
+    },
+    {
+      "path": "pob-data/poe2/ModCorrupted.json",
+      "bytes": 51952,
+      "sha256": "c9bc1c9e66fc9b535b1d31a98c1ab458812db9c0f21c3730b437f9591d85a6c2"
+    },
+    {
+      "path": "pob-data/poe2/ModFlask.json",
+      "bytes": 33291,
+      "sha256": "dd189d1be2c1735087670e6ca3503028d6978068ef217ba1fd2177a88f34f817"
+    },
+    {
+      "path": "pob-data/poe2/ModIncursionLimb.json",
+      "bytes": 3995,
+      "sha256": "dc00f32f70cf11f8f7c3d9ba3845890d10be8224b32aa444be020cc93d5372b8"
+    },
+    {
+      "path": "pob-data/poe2/ModItem.json",
+      "bytes": 1151859,
+      "sha256": "954b8367a3631e352a544aa646daff7b8162a374626185d3610a1b913d8dd5d5"
+    },
+    {
+      "path": "pob-data/poe2/ModItemExclusive.json",
+      "bytes": 2062645,
+      "sha256": "13bb5e1e1d9a0a6b02e46cbf3ed7f3eca69a62b515be3d9729c0c2d619788489"
+    },
+    {
+      "path": "pob-data/poe2/ModJewel.json",
+      "bytes": 164518,
+      "sha256": "2fe7285f9f529d1f7132bbc13bb68efc0af8f0f18e4bc3069f9dad8da1539265"
+    },
+    {
+      "path": "pob-data/poe2/ModJewelAbyss.json",
+      "bytes": 316527,
+      "sha256": "cc3d970f2b5f96ba5a57de9dd6f4cd0ff82400efad1f7b6957b534cf22aedb86"
+    },
+    {
+      "path": "pob-data/poe2/ModJewelCharm.json",
+      "bytes": 95129,
+      "sha256": "569429dddce23fead15589467ea2d60dffbddbad938e01b4473539e53ef7c9a5"
+    },
+    {
+      "path": "pob-data/poe2/ModJewelCluster.json",
+      "bytes": 304722,
+      "sha256": "b12ba7ed44a89941bd9d0d34ecf662b4fac73a9731b686203b7b09b56a4d44a8"
+    },
+    {
+      "path": "pob-data/poe2/ModMap.json",
+      "bytes": 12614,
+      "sha256": "f4faa72063eaf5074c3544aa0d1a318fb9d06eefdd141e4943ab743f4f83ec9f"
+    },
+    {
+      "path": "pob-data/poe2/ModMaster.json",
+      "bytes": 305990,
+      "sha256": "bbccd703bb4d9188b25fdf71878ea60bb0e764ce6248e75936ba55a792586779"
+    },
+    {
+      "path": "pob-data/poe2/ModNecropolis.json",
+      "bytes": 19987,
+      "sha256": "c7e675c9cab0ae39292ccabb2ee2b5f7ba206cbbc77c3baefdacb18da2797582"
+    },
+    {
+      "path": "pob-data/poe2/ModRunes.json",
+      "bytes": 328860,
+      "sha256": "6c54b09042d3a94b9ccb30c8e9ced50d354bb30aafeb90e20de12b52dc40ed51"
+    },
+    {
+      "path": "pob-data/poe2/ModScalability.json",
+      "bytes": 1408067,
+      "sha256": "3bcacd26a8d53202dcc0726304ae2494083d6769170409f5114b190fa047dbef"
+    },
+    {
+      "path": "pob-data/poe2/ModTincture.json",
+      "bytes": 24233,
+      "sha256": "1110a88ce89f430102734e9d3d47aefe41c420c18d84385ad2ed5b78531cdfa5"
+    },
+    {
+      "path": "pob-data/poe2/ModVeiled.json",
+      "bytes": 197878,
+      "sha256": "2dc3a5b8052e40431513068d02dcfeab7ff2f10539cc9700e991cb105684c383"
+    },
+    {
+      "path": "pob-data/poe2/Pantheons.json",
+      "bytes": 7526,
+      "sha256": "2a9cb5dcbd877f983cdb51d9abd7b9a8a83ab9c654a7ddbe0ba765a206014a03"
+    },
+    {
+      "path": "pob-data/poe2/QueryMods.json",
+      "bytes": 696425,
+      "sha256": "05048c2dcb3ede9c12862eaa9ce4ac876b062e54324c31ab8f3639925f2cef40"
+    },
+    {
+      "path": "pob-data/poe2/QuestRewards.json",
+      "bytes": 6594,
+      "sha256": "86f374079570110ab9e3a833e4ae67a653f3de735fff203c56ec3cd196ce3881"
+    },
+    {
+      "path": "pob-data/poe2/Rares.json",
+      "bytes": 24381,
+      "sha256": "a7965b9b0c2fd2e31d64862bdead791eb9ae343bd8b7bd1c5cb1a6001369ac6d"
+    },
+    {
+      "path": "pob-data/poe2/SkillStatMap.json",
+      "bytes": 196804,
+      "sha256": "2b31e672cd86aef51cef0ef87d5ea5df573004e5537695fbdc7c19b31bf621b1"
+    },
+    {
+      "path": "pob-data/poe2/Skills/SkillAssets.json",
+      "bytes": 40353,
+      "sha256": "99cf4622fd91f6f897cca2aa33763effb3c85bee32fc08908b081a9a52072d96"
+    },
+    {
+      "path": "pob-data/poe2/Skills/act_dex.json",
+      "bytes": 906386,
+      "sha256": "3ad5e2774f70862e1d5df9b192e79de6593e00e3b9f6215fa5fb950205fe7dd1"
+    },
+    {
+      "path": "pob-data/poe2/Skills/act_int.json",
+      "bytes": 1929365,
+      "sha256": "8c09179acca1c465718d399976f0acb74d2376928d29d9ec6b854e3ab6726979"
+    },
+    {
+      "path": "pob-data/poe2/Skills/act_str.json",
+      "bytes": 1634577,
+      "sha256": "fe227b3882f7584eac94bb456a3545751fce048180409f405627554243623c56"
+    },
+    {
+      "path": "pob-data/poe2/Skills/glove.json",
+      "bytes": 74373,
+      "sha256": "bfb403dc4da224952f20364ecbef29af8484db1399457d2e4d029c3af97496bd"
+    },
+    {
+      "path": "pob-data/poe2/Skills/minion.json",
+      "bytes": 110239,
+      "sha256": "06d02b5f9ec29ede0b080bdd19900b3a1778852b4dae93c8fe782cade2877994"
+    },
+    {
+      "path": "pob-data/poe2/Skills/other.json",
+      "bytes": 1533177,
+      "sha256": "0e58ec59b6df5413469dad6f12a5df15fb0913ef7f1b9cb028f8ca41885d0062"
+    },
+    {
+      "path": "pob-data/poe2/Skills/spectre.json",
+      "bytes": 306582,
+      "sha256": "0b2dfe86f3cd20b70e981030035e7080b6709fd57d150fe404382008a6f321cc"
+    },
+    {
+      "path": "pob-data/poe2/Skills/sup_dex.json",
+      "bytes": 214620,
+      "sha256": "73a134a328ff7dae11811bc3b5896cf58d982173e198f0372fc5cd7de3c89d15"
+    },
+    {
+      "path": "pob-data/poe2/Skills/sup_int.json",
+      "bytes": 435765,
+      "sha256": "d8f5187ebb8aa524c7cc5f381f2471a9cbd825dc96ecb023db39566e367e5ce8"
+    },
+    {
+      "path": "pob-data/poe2/Skills/sup_str.json",
+      "bytes": 313596,
+      "sha256": "754dfe9133e19c8bf37c233750852ca820b64805e5d24406bb50f16750614e72"
+    },
+    {
+      "path": "pob-data/poe2/Spectres.json",
+      "bytes": 727400,
+      "sha256": "bfc425b88630030e3b4982757fd3e2c01e3b4d293018c22af7bba7209755d8d1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/abyssal_living_bomb.json",
+      "bytes": 1875,
+      "sha256": "274b7391d0103b836966bfe6ff8a49cc73068643e7a111c83a2d966203db02cf"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/abyssal_pact.json",
+      "bytes": 925,
+      "sha256": "2dc3932893dfd8c39434574c28c5ba30a7c0267cfbafeb494ea64216fa5d4d38"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/acidic_concoction.json",
+      "bytes": 2235,
+      "sha256": "563f191f63f382be4e6ca33d05a51312325219172eadc4a45952468798073fee"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/add_buff_to_target.json",
+      "bytes": 488,
+      "sha256": "1d1c97c1cfed9ac00296158200709957ab5b539950059903b1ad4f1ca06d5b0e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/advancing_strike.json",
+      "bytes": 1977,
+      "sha256": "eaf7b011a394fe95db6ee19cc77fad76e56d517509fe94fda54552d7f170a2ec"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ailment_bearer.json",
+      "bytes": 606,
+      "sha256": "16569e3c63127ae6e4c31bd9330941331391ec645d028c512d059be836f998af"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/alchemist_boon.json",
+      "bytes": 701,
+      "sha256": "7bfb6271af58d45feec6b5e686d174c000811fccf26c87bd89da5fd383ad1f0f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/alchemists_boon.json",
+      "bytes": 701,
+      "sha256": "7bfb6271af58d45feec6b5e686d174c000811fccf26c87bd89da5fd383ad1f0f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/align_fate.json",
+      "bytes": 1668,
+      "sha256": "074b5698fe5484925b9695d33b80b933a05fd6361bb35c2e4d44e1e56f25abdb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancestral_cry_projectile.json",
+      "bytes": 1882,
+      "sha256": "13b9b0229f800a3f33d64cb63c2f8ff3ae567e6bf0032dece5a915655324f1d9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancestral_cry_shockwave.json",
+      "bytes": 1277,
+      "sha256": "73bdf6bbccc18a30c378abfd379d00972160a2781a0e16497a4ed3d501f52f4e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancestral_cry_statset_0.json",
+      "bytes": 3163,
+      "sha256": "393bc92446ae3ba09dba926a01d4a3b19c2f5b09452ce07c1db46e5901c6980f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancestral_cry_statset_1.json",
+      "bytes": 1082,
+      "sha256": "fd1720e511a4804b9e128a2132ea1183bc81746e5c376776ba140cb16c772801"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancestral_warrior_totem.json",
+      "bytes": 487,
+      "sha256": "26c774c0aa25e113e4c6fc129c0724cbf462bd913f5ef5c5fc00d501c488156d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ancient_gifts.json",
+      "bytes": 1639,
+      "sha256": "2ca4a4adc8db21c97c7a326d46876b055f42892eef22846e31a83cf54310b9b9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/animus_exchange.json",
+      "bytes": 2258,
+      "sha256": "36d88c6137c0e4b5832faffc6f5c217ff7390b5cfac1517f8c6f2ec53577b5d3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/annihilation.json",
+      "bytes": 1410,
+      "sha256": "c5aca24c276cb11acc906f3833e3c457606daa10c59ba4e9553fe40889a94dca"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apocalypse.json",
+      "bytes": 2378,
+      "sha256": "97be3e66f3666ee247071e2bf4d8aec5ec06ae22b8c5c4f5a4f771fb9543025d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apocalypse_cold.json",
+      "bytes": 2153,
+      "sha256": "d6a48fd9d5cc48e95c25e27185f8bd835206f208f1a2327053d350923f03d76a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apocalypse_fire.json",
+      "bytes": 1601,
+      "sha256": "1de55ccc6f1e4ad4a6274ff18aec796e0e4059fb97c8006e753707941a8843fe"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apocalypse_lightning.json",
+      "bytes": 1955,
+      "sha256": "c428ae42cb033d68f0292301df73f41a38dd24b3f7274e00112c2fdd8f69f30f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apply_rimeshield.json",
+      "bytes": 1892,
+      "sha256": "d622808d9545c11d986047ca277b91d6c40fe57d668ed6c43b708ea466d21a9d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/apply_tangmazu_swarm_aura.json",
+      "bytes": 1168,
+      "sha256": "f80790685a0c55381c38e634855047a2807cd49815743adcffdb5279e725be40"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/arc.json",
+      "bytes": 684,
+      "sha256": "d3e23f2137bc4edb52ebe58e839da4aa4197f10d20a09e384278bada271c8ef0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/archmage.json",
+      "bytes": 1178,
+      "sha256": "8f0ffe119f34c3da105f04c33d76ccb0eec405935908887ab1cc87512d603a0e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/archon_of_chayula_tornado.json",
+      "bytes": 1629,
+      "sha256": "aefe27c7e1adcb7686068db20eb62b5152f6a6125c38e6a88a6b2b98561f8b9c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/arctic_howl.json",
+      "bytes": 3018,
+      "sha256": "43d48dedc301174d68b98517ec0b1ec5c3a91011e0b77f49f31bb192e06b16ea"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/armour_breaker.json",
+      "bytes": 457,
+      "sha256": "8210efc741443b52bc3e37eddf14e396adb6934d3b89fb7f9f215542ea773f38"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/armour_explosion.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/armour_piercing_rounds.json",
+      "bytes": 490,
+      "sha256": "320568a90c868ce1a212594a744e05f2045b876441db533db822f04ee5ac753f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/artillery_ballista_projectile.json",
+      "bytes": 682,
+      "sha256": "87120b54b18381ef82fdd88759e5e52b1221b9d8623e06e34ddabd817d4999e3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/attrition.json",
+      "bytes": 1103,
+      "sha256": "252c64bd9a651aecd29e6302f0848e7a261cee8319472710071740b8784db31c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/atziri_herald.json",
+      "bytes": 1515,
+      "sha256": "2b646bd9d57cdfc47f5a43abf119ec7c05b0c4f5195feac2fdf15c7c76a19a19"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/aura_crit_against_enemy.json",
+      "bytes": 1200,
+      "sha256": "a3003e0ae01a599cceafac06313e087b0dbcfb2ad886b8953506458102df5f72"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/awakened_forest.json",
+      "bytes": 1873,
+      "sha256": "1c1fd17a5d28e1bfe908337e581ba51c2d6a86635abeb01460f5ffce7524275d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/azmerian_swarm_statset_0.json",
+      "bytes": 2941,
+      "sha256": "653e4525a25bbda853ff5197e24ecd987014e5a7d6858d6506bf55e5a6abd814"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ball_lightning.json",
+      "bytes": 1362,
+      "sha256": "5bdaa62e5e682e89b76c462ba61ed4667f9685ad7fe835273b8c15b18f4e3615"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ball_lightning_statset_0.json",
+      "bytes": 1335,
+      "sha256": "04b2acbf0520edaa4e34c4bea614fd59433e0bcd5a365cee73e56a80999315a0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ball_lightning_statset_1.json",
+      "bytes": 1396,
+      "sha256": "2f7e61721e8d7d9c337e247b5b5d29d2871c8ca4705d4b7806d0aeda15b05109"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ball_lightning_statset_2.json",
+      "bytes": 2142,
+      "sha256": "7522d2a3bd8001922ca89d2a23dc969c6b02c90f11f59ec728f9da0eaeae142d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ballistic_ice_projectile.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/barkskin.json",
+      "bytes": 904,
+      "sha256": "181247600dbf5a56d7bf0adde88b64ce12cf97eb1cb80fc08977e535132ced62"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bear_fury_of_the_mountain.json",
+      "bytes": 1506,
+      "sha256": "1afe20ac47032555ffc7dca185cfbab0d2f2b9100cb0a0929eb82cab61963cde"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bear_rampage.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bear_slam.json",
+      "bytes": 1723,
+      "sha256": "35fef6e68ad8a94268c63bc490bfbb44ac0e7955ef4608c2a16d6cc0c404d534"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/berserk.json",
+      "bytes": 1226,
+      "sha256": "1f72070233187b5135e8312b203edeec79114609f27ad9e544f5d04e7608e287"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bind_spectre.json",
+      "bytes": 399,
+      "sha256": "b2cf01af3d74ee81f415125ab5e819cb426eae572d34ecea323c5e65fa6215eb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bitter_dead_statset_0.json",
+      "bytes": 1828,
+      "sha256": "932ecf6155ce899aba8c472110dc9e0a1ad7f0c3a447577d430addcdf30377bb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bitter_dead_statset_1.json",
+      "bytes": 1039,
+      "sha256": "be4e12c57991eb6138f1b3cb56d102b0a42cb29ecaccfd967bb1e804de7d7e63"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bitter_dead_statset_2.json",
+      "bytes": 902,
+      "sha256": "8744f41d78354f1e8640cfaa4dda0a7d3e564bbc432e3a6d82a4fe2b2db0be90"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bitter_dead_statset_3.json",
+      "bytes": 1603,
+      "sha256": "6850b6c6b5d2846ef99cb76860b8b4ff89d0dc59239bf59c0e830163f098c35a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/black_powder_blitz.json",
+      "bytes": 246,
+      "sha256": "718cf766f51c6572b954ed69c81a8f241de403d4861e3dee6effd32b0b559071"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/blazing_cluster_statset_0.json",
+      "bytes": 1374,
+      "sha256": "b0aa72c674559c2063c8a5a1973ff73748beabd40324017f252b83162535b8b4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/blazing_cluster_statset_1.json",
+      "bytes": 1049,
+      "sha256": "22f05d6c436255768d37e41a0e373fa65b53b2ff462b48eb4bdbcfe802f409f8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/blazing_cluster_statset_2.json",
+      "bytes": 148,
+      "sha256": "5c226463be1e44d8ac554f1318d0cc2ea8efb960a13320665a308d9be62f54f9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bleeding_concoction.json",
+      "bytes": 949,
+      "sha256": "3bfa359e6269ab5bd2859dc93ddafaecf1b1d6adac927ad22e03d9153f2ff98f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/blood_boil.json",
+      "bytes": 2064,
+      "sha256": "802f35ece9e16df5e58e9482b5837696c42d816f3932e7a3cf8df3d64fe08131"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/blood_hunt.json",
+      "bytes": 2117,
+      "sha256": "1c73417f851356d16f548c5157b84331706a7c9b854075797e22278a282d7c30"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bloodhounds_mark.json",
+      "bytes": 1396,
+      "sha256": "bc2683f0a967b6884bf9fa4e9864ab357c8eda6d56429fc45c0bdfd8aa69aa98"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bloodhounds_mark_explosion.json",
+      "bytes": 1204,
+      "sha256": "30e2eeb7b6864a0ece64fe49dc95ae73055bf30c94de5b3f92b777e6c0711d81"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bombadier_destructive_link.json",
+      "bytes": 797,
+      "sha256": "6db5a36f76a2cdd51af72f9f9e66f12a43ebdcf46befeac7d461cc8240938449"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_blast.json",
+      "bytes": 1352,
+      "sha256": "8e076003d28c40af736d054f4c72d43609dee3575cd084e61da1699408293810"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_cage.json",
+      "bytes": 1814,
+      "sha256": "63361ca8e22cabdf1045b9c789c21daabc9e8888cd62c6eb45e8ae1f4fb87999"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_cone.json",
+      "bytes": 2619,
+      "sha256": "4540051729b9cd2876b53161e79eeae3b78cb963c7e3bc95e953d86a329dd2e7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_offering.json",
+      "bytes": 1367,
+      "sha256": "6ab6288c5108fe408fff74d4d8a42fef842ec55e5cc04b17be3e8ad578d163f2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_spike_statset_0.json",
+      "bytes": 1060,
+      "sha256": "b63a0704ba76f9ab35663a160a027559192f25bf0e861177e5562c504dfe3a01"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bone_spike_statset_1.json",
+      "bytes": 1985,
+      "sha256": "a3fc9f4f4758769235c97b45f84a4bd29cb9c588852e5d278c4fbd4d9a090c13"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/boneshatter.json",
+      "bytes": 1270,
+      "sha256": "0358369e018d88252ed4ee99ef136af4aeb24b7a1f54ed57823b44b0c89b6e29"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bonestorm_statset_0.json",
+      "bytes": 1082,
+      "sha256": "62c3c813b30e98b7f7d8a69c4e9e2ab440918ac11794b4cfab88cb3aecdda97e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/bonestorm_statset_1.json",
+      "bytes": 2006,
+      "sha256": "099df011e07624446ea3a619aad757783b118a30dea347298b6d664482540e3b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/breach_walk.json",
+      "bytes": 666,
+      "sha256": "e3a50e974870109135b7904bcee8eeb4ce5c3214b67280af10c0775f09561312"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/briarpatch.json",
+      "bytes": 2807,
+      "sha256": "fbe293101551b840fda2c775bb8ed9aa20555c59875eb310b301409c78a85390"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/brute_warcry.json",
+      "bytes": 1680,
+      "sha256": "be0705fc64f6956098fe7e4843024ddfd38566ae646f34f77de1992a7f1caa22"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burning_runes.json",
+      "bytes": 1222,
+      "sha256": "962df81fb09d63a03d7f844afddb8d11adf0b7a64a47bac7369329aae458eb87"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_incendiary.json",
+      "bytes": 1444,
+      "sha256": "887da3762527a2563db073e09a7e237ae3382202c82cd891f0682a451c4fc73f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_permafrost.json",
+      "bytes": 1127,
+      "sha256": "abb7dacc75f67d3479bb570c83c3815c8545b092a130c8b86b8292cc35d5aab0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_piercing.json",
+      "bytes": 1743,
+      "sha256": "c8a8f9cf69f15e91d6176245c4ddd19416527554a156c0eedee85f21a955b298"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_piercing_statset_0.json",
+      "bytes": 1019,
+      "sha256": "c98fb992da3c69111c83f1b3ef57b55b8630061def15390b7e604336ac62af13"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_piercing_statset_1.json",
+      "bytes": 1691,
+      "sha256": "da75ef390394e837b481877f39a695c932439c639c63cd80b2a08ead25de29a9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/burst_shot_stormblast.json",
+      "bytes": 926,
+      "sha256": "c9ffadb5db1922eb4b7d6a9039e72fa873041e2f57aef37aee2a5abb72be6e97"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cast_fire_spell_on_hit.json",
+      "bytes": 681,
+      "sha256": "e34f579e77b0819d1c817ca4a89142416ce90255151c7ba7ad90dae0c114a881"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cast_lightning_spell_on_hit.json",
+      "bytes": 686,
+      "sha256": "17ac631ebcf7f707a86ffe441adf888aa6cff47ce8a43aa489687dfd7a71264a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channel_shield_charge.json",
+      "bytes": 944,
+      "sha256": "039960d66a619cb1a44e42c55cdf603b6460f858c16b239f64d9e1083087694d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channel_stampede_statset_0.json",
+      "bytes": 664,
+      "sha256": "57d48dacefcd6cab3dbef11914d3b8c6ee264bc532a76e183218cc36464845bb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channel_stampede_statset_1.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channel_stampede_statset_2.json",
+      "bytes": 565,
+      "sha256": "cca71cd5980be660a7e07038d98a4e9f9f460534e9c527b3c11c802e8e8cac87"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_slam_statset_0.json",
+      "bytes": 1753,
+      "sha256": "1765256b95c5d5e98931b042c4f8951f8080e8c0c1c6fcb8f34faa4160988928"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_slam_statset_1.json",
+      "bytes": 1679,
+      "sha256": "711a839f2c0807725c1988e3a6ec9950460ef9842b8a0d8ff60a7cce5cbd8706"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_snipe.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_snipe_statset_0.json",
+      "bytes": 1006,
+      "sha256": "70df2de504304c43310f218f3ca33d8460d838f4e32b27e7f0654c7070b087f5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_snipe_statset_1.json",
+      "bytes": 884,
+      "sha256": "95a05ea631d022e391e5292af6ef45577d765d5b2adcf9751ab0194fef69407e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_snipe_statset_2.json",
+      "bytes": 884,
+      "sha256": "95a05ea631d022e391e5292af6ef45577d765d5b2adcf9751ab0194fef69407e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/channelled_snipe_statset_3.json",
+      "bytes": 1345,
+      "sha256": "4064847a0694307c7130182fc215c4952e6019e021db288484595ba0b343362c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/chaos_resist_aura.json",
+      "bytes": 453,
+      "sha256": "199b96a90534330ae4c26ae4a321321a0500a8f5019db7c084f6c72eeae65191"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/chaos_surge.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/charge_mastery.json",
+      "bytes": 1825,
+      "sha256": "42cecd07980cf46b5503eb85dad30e99c08f17590acd283233616596b72c2dfc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/charge_regulation.json",
+      "bytes": 2350,
+      "sha256": "e6b0ffdf2f87c2a1481de160df39f37875e08a727ff6b59fa3184c305c625f7a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/charged_staff.json",
+      "bytes": 874,
+      "sha256": "c14865ab30c4de7b2db53e75544922ee07fff9016f82b8671d07d0ec96e05ede"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/charged_staff_shockwave.json",
+      "bytes": 622,
+      "sha256": "32260437f1208ee1a11ddec51e8560c502949dccca213093535678e1ec9c092d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/charged_strike.json",
+      "bytes": 902,
+      "sha256": "32d0e5fe36c3cbba9ded0902f361b53fdd5c5707c699a15a49d7410d1ce67320"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/chilling_aura.json",
+      "bytes": 359,
+      "sha256": "b70b05b9d866529cb5ca784f733cea8daaf292318977a41da27f9281f4823a92"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/circle_of_power.json",
+      "bytes": 2286,
+      "sha256": "44f462001e5e7e53ac4eac2f8ade2170f0d75b604ea402ac3d48113c785e4753"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cluster_grenade.json",
+      "bytes": 2019,
+      "sha256": "b52162618f44ac473e1d4b878ffdf5eea87f0732eb0e185e5af18641dc4bba72"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cluster_grenade_mini.json",
+      "bytes": 1775,
+      "sha256": "f38fdb0cb2ffadef6d01da94ca2b8904ec2d0a7935540eb430f687f6d4d0d7e3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cold_resist_aura.json",
+      "bytes": 448,
+      "sha256": "0117a38004defe0444d1b09874425f969d3c9f61db76fe3967632747ba618a79"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/cold_weakness.json",
+      "bytes": 1591,
+      "sha256": "f39edae7ab64b69f85cc791753a5f10e99982d636870712b8dbf98782f030547"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/combat_frenzy.json",
+      "bytes": 796,
+      "sha256": "cd810f249dbe0ce9d7bd48a3ad606b7f92fe7dbe5fa4ec501ed46f8f849f54a8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/comet.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/concussive_runes.json",
+      "bytes": 797,
+      "sha256": "b0355f36eb9c4b55982298cc5c3d3ece376dd6f12f53863b86d8ddf789958cce"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/conductive_runes_statset_0.json",
+      "bytes": 3517,
+      "sha256": "8d8c21a79d61e0bab0e7ed8cb5f939c98847b8307a8d0b442a7dd8f86323788b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/conductive_runes_statset_1.json",
+      "bytes": 1281,
+      "sha256": "7631e83a5fb4577df55039fe13cae88579cc861a80b64dbfc6970e7cf1b8c258"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/conductivity.json",
+      "bytes": 1524,
+      "sha256": "8029b3e21879578a5eea6ab62e3e29656689e6677ca9dad675c9b5339aada942"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/consecrate.json",
+      "bytes": 1252,
+      "sha256": "05931251faa8d91669fa0c1b47453f1593780ce49d19931b77d572fda53ec93f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/contagion.json",
+      "bytes": 1190,
+      "sha256": "07209d3900fc6ed3e49063cffc6b90d85adc095d3c30a7d72946c3420b24b2be"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/convalescence_active.json",
+      "bytes": 1315,
+      "sha256": "16eb21f3044af946ee71fe5bc2930ae1c2e8e35e093c3154588928ecddfa0aa2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/corpse_beetle_explode.json",
+      "bytes": 1041,
+      "sha256": "2ef03279b8c5cf3ea1ea60544c9a546c75fbd03402e529efad0fc87cc283fae5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/corpse_beetles.json",
+      "bytes": 1268,
+      "sha256": "baed21b99a651b249084661647bbb875a85d3e490756d580beb43425884288ec"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/corpse_cloud_statset_0.json",
+      "bytes": 1886,
+      "sha256": "09374abc105153859f1d1fa4ceb42fb32561cb09d3413dfb7cd9f16c45dea655"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/corpse_cloud_statset_1.json",
+      "bytes": 291,
+      "sha256": "a06bb06856adf40b8e6ed842cc4e0c0d05de9fea0a742472bce82eb24e51c000"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/crackling_palm_statset_0.json",
+      "bytes": 179,
+      "sha256": "3ed7c929c9340776c340d3713984e86eb4a595729a63c3989ad38e99bb9efb71"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/crackling_palm_statset_1.json",
+      "bytes": 1986,
+      "sha256": "4d73d88b87de723d5f4dcbc737743b26dfebfae67073e0c6a45b276b8fb4afe2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/create_illusion.json",
+      "bytes": 1670,
+      "sha256": "fb0809294942fb278c3d888016cac751cab62f2a3ec3009b39e577c03b47ae3f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/create_mirage.json",
+      "bytes": 820,
+      "sha256": "986afc34f2709b28494982769b474fad1aef602d3816ecec6a4c7ec511b450a8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/create_mirage_deadeye.json",
+      "bytes": 820,
+      "sha256": "986afc34f2709b28494982769b474fad1aef602d3816ecec6a4c7ec511b450a8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/create_void_illusion.json",
+      "bytes": 1719,
+      "sha256": "cb5eb29e9b415d29c5fd3714cbce43b23d22895c3d449283df5c1af4eaeda8b6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/crushing_earth.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/crushing_fear_statset_0.json",
+      "bytes": 150,
+      "sha256": "00ba6d20fad8e1758b3bc8e71ae58211adcfdd99545880a8247e73d62ed4c4c6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/crushing_fear_statset_1.json",
+      "bytes": 1266,
+      "sha256": "725882419ab9bbc9945a5c8e9b38f3652bf5bfa53312636ff6a40d933eadc93f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dangerous_resolve.json",
+      "bytes": 624,
+      "sha256": "0cf12c845cfd700848f1af212f21f5ca908373041bdf92d4ba039ca67b07c6de"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dark_effigy_projectile.json",
+      "bytes": 1171,
+      "sha256": "d70f0964d25fa08cf8f5745d17de7f03b227926e66efcc53091b8a3f00de111a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dark_tempest.json",
+      "bytes": 2022,
+      "sha256": "3a793ac867c900125c50d0f24dcf2d787e10c200474bfd1e548e66006efcc34c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dark_tempest_statset_0.json",
+      "bytes": 783,
+      "sha256": "623c01e2c358d519535dff9677e95147a8b13d6a845b3eeaad66aedb6dad3497"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dark_tempest_statset_1.json",
+      "bytes": 1080,
+      "sha256": "b7ac06f673a330fc174d987c780e54e39b6443f5aab06fded40cc95180f8ab10"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dark_tempest_statset_2.json",
+      "bytes": 652,
+      "sha256": "a0eee41fe8d212808583bc9508ba2d58573f082ba19413bf4447876b6cdc087b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/death_from_above.json",
+      "bytes": 1854,
+      "sha256": "b7b6a65beccec4c63f5f16de548f0fbd7169594e793da9eb50dcd56bf6fa62c9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/death_storm.json",
+      "bytes": 1772,
+      "sha256": "a845136815b03766c3dc95a11b63b44a24cfaa6f8b98202a6c36b0270dcc7be2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/defiance_banner.json",
+      "bytes": 2579,
+      "sha256": "13225d46102da7a8deecb5c2c0dd25cbff6d2ef31e4f07744d68c4aec9a94aef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/demon_form.json",
+      "bytes": 1704,
+      "sha256": "3c3ba4ea4cf98fe682bc6a94d858526392399e97658bc48f1da47cbb31e6b700"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/demon_transformation.json",
+      "bytes": 1704,
+      "sha256": "3c3ba4ea4cf98fe682bc6a94d858526392399e97658bc48f1da47cbb31e6b700"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/despair.json",
+      "bytes": 1504,
+      "sha256": "fbf74f93c0eb64817c418a7e4458b5621b81a75f9afad9fe023cc3a19207f3be"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/detonate_dead.json",
+      "bytes": 1262,
+      "sha256": "66707383e8d65171ccc7fa1b74ca80210c433764d685d57a43b53452c1445a65"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/detonate_living_statset_0.json",
+      "bytes": 212,
+      "sha256": "ac74ff35eef04737ed29b880ac07b79ea7b0d6496dee34725fb7222fd98dde2c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/detonate_living_statset_1.json",
+      "bytes": 1041,
+      "sha256": "2ef03279b8c5cf3ea1ea60544c9a546c75fbd03402e529efad0fc87cc283fae5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/detonating_arrow.json",
+      "bytes": 812,
+      "sha256": "86c29a789e132cc287bf3f807977338d745a448d87af8fd89f40d283243f2ecb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/discipline.json",
+      "bytes": 1102,
+      "sha256": "7e73d69080bb4fa5f0b2bf8d89e6576632a7031a48650ab22713d6d37d5aca94"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/disengage.json",
+      "bytes": 1070,
+      "sha256": "dd721b19d3e64f8b462d28d71836d011b9cbf3252f9a7586e736b28cfac4bce2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_bubble.json",
+      "bytes": 2520,
+      "sha256": "9795d56e110199bcfea6670b5f98a9c0b03d9e7dd6cfb49fc6c4b94caa03a6a5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_explosive_teleport.json",
+      "bytes": 1381,
+      "sha256": "5178eb1c01a8938bda1a0b268b1d46df746bc542ee7b33851a47d1d2f998b559"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_fire_rune.json",
+      "bytes": 3997,
+      "sha256": "ec1fc6252544ebb292453867fc109138f2d428d5cf51ed930f638c90d48eb70e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_fire_rune_statset_0.json",
+      "bytes": 1308,
+      "sha256": "942144d5cea2de827b6437f1fc4b0bc348c4f3db0786ffe44a5e81fe31f3080d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_fire_rune_statset_1.json",
+      "bytes": 1578,
+      "sha256": "0913446eba4329d88f9d85b099548b6ecd9d39f9908ad6f802f1c965b5944cb8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_fire_rune_statset_2.json",
+      "bytes": 2070,
+      "sha256": "657a6416554749c1b53b077c642c486c55b74b79c5e3b19fecf0de2758257e22"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_fire_slice.json",
+      "bytes": 632,
+      "sha256": "5f6c1e8067ed3d25371096505db24c2a07d7f9a273ae1a1537fa77fa44b9c1c7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_force_recharge.json",
+      "bytes": 846,
+      "sha256": "2b3efb6095da70b7017a5d04731c4433eee21c5ba1b78a42b230226d45fa985b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_ground_burst.json",
+      "bytes": 656,
+      "sha256": "2ad09892386758edc983b8b971164ac03050e28fd57ee348f1a62aa8626eed8c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_hand_slam.json",
+      "bytes": 2071,
+      "sha256": "c661d65053b26de4e3a5d843889699b99d66009ecabece144567a0add3529520"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_knife_throw.json",
+      "bytes": 1699,
+      "sha256": "7d2d4901be854e9e0af7480fa294ec728dc2fa87e17bd2480de90ce61098b7e9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_knife_throw_statset_0.json",
+      "bytes": 1065,
+      "sha256": "11cd9cb77ee3237e2bd2e7909586786e3a39408a04bda8737f93f86e994050c2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_knife_throw_statset_1.json",
+      "bytes": 670,
+      "sha256": "fa0a4558f8aac8d4b4f6e2ec372ff3155b0f20f88800000f995a2a3c59fb1c1b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_living_bomb.json",
+      "bytes": 1035,
+      "sha256": "1b500e9b3aa96d7a576402cf5283bc9e03e8dd58163b735659b64386c1ce3e62"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_mass_fusillade.json",
+      "bytes": 815,
+      "sha256": "decea30b837f4e94702356987cba34de6e789834f73fcc526d331a0b6d39380b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_meteor.json",
+      "bytes": 794,
+      "sha256": "aab566d8202eee91d194e688a9b39d8133309d3c5249706ecaf7029aae25e3f7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_meteor_statset_0.json",
+      "bytes": 829,
+      "sha256": "5870af0a88b39fae1386604f001909b4898e779c6ac24b1792cad35897fa1a2e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_meteor_statset_1.json",
+      "bytes": 823,
+      "sha256": "53085e6343067c77c306303330d9b208fcdfa2591c1054fdc5be8dffc2c4108f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_oasis.json",
+      "bytes": 2014,
+      "sha256": "ee9332704cefad8b658398ed74ed0a6d0c495efbd494de1db7667cb4689b62d8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/djinn_triggered_wave.json",
+      "bytes": 1326,
+      "sha256": "af1cce106a3bb56857815bf46e3905fc13e916944a076c5c77d667b2b9c3bf80"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/doom_blast.json",
+      "bytes": 624,
+      "sha256": "188726e303bde425ca0c156de8ca8a752fba008a447c4dcde8be94d62505a6eb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/double_slam.json",
+      "bytes": 1252,
+      "sha256": "18c0af7559da1fd3662b8ca99940aa5e5e118d17b0fc40943561b5bfe3c7195e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/dread_banner.json",
+      "bytes": 3487,
+      "sha256": "c15f3327184889ba3b6a9ea1eee8ab1be37c06f9f5e610fdc0b40de485a83538"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/earthquake_statset_0.json",
+      "bytes": 2533,
+      "sha256": "af12d425c1e852dc2de049b3ccacb04abe14d503774f5ff8efb700eab152141f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/earthquake_statset_1.json",
+      "bytes": 634,
+      "sha256": "3aee4fba37b310a574c172b8e6729abd65e94352d7757a49c2fa61c207d7ca90"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/earthshatter_statset_0.json",
+      "bytes": 1685,
+      "sha256": "a2fdc2b2d7c56237ced93355ed8f46a3cfeddb05e8b4087eb8f869d72021b7f4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/earthshatter_statset_1.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/electrocuting_arrow.json",
+      "bytes": 2309,
+      "sha256": "37f99a4eba7fecacdc4423a111584d780c38d1daacf98c21944f1a8dbf140009"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_conflux.json",
+      "bytes": 879,
+      "sha256": "d0f5c2fae575cbbbe0c75cabecdb4ce882d83ff9bb7e10f8f023b941d2618895"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_expression_statset_0.json",
+      "bytes": 1134,
+      "sha256": "441b9d990dbfaa50d5d2e2997a18388fcb4e7569ea1baae8e2e32ff43a273bfb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_expression_statset_1.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_expression_statset_2.json",
+      "bytes": 428,
+      "sha256": "bd44989a8b1455aaae96bada034f148071cbe4d90416503baf3408b3017a3a40"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_expression_statset_3.json",
+      "bytes": 262,
+      "sha256": "39ed5cd72a409fcbf3f97c36360431aad9e9c00402a6821d880bfea54c032555"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_power.json",
+      "bytes": 1081,
+      "sha256": "65e4a5881a90a9816a8cc1ed8f1fb99be89074bc50b73fc95ff8fbf30f897809"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_siphon.json",
+      "bytes": 704,
+      "sha256": "b36203126e74472411a443b149263a6eb2883709502e44ecea51a08da63b1ecd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_storm.json",
+      "bytes": 1357,
+      "sha256": "f200413e9fa134908c8f6e6ef238b5d246b206d5bd0af0be45ef3a87d6c916d2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_strike_trigger_statset_0.json",
+      "bytes": 1134,
+      "sha256": "441b9d990dbfaa50d5d2e2997a18388fcb4e7569ea1baae8e2e32ff43a273bfb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_strike_trigger_statset_1.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_strike_trigger_statset_2.json",
+      "bytes": 428,
+      "sha256": "bd44989a8b1455aaae96bada034f148071cbe4d90416503baf3408b3017a3a40"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_strike_trigger_statset_3.json",
+      "bytes": 262,
+      "sha256": "39ed5cd72a409fcbf3f97c36360431aad9e9c00402a6821d880bfea54c032555"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_sundering_statset_0.json",
+      "bytes": 1436,
+      "sha256": "bd3a14a3c22586caefeaf1ffc437b3af57dd127ba4370ee968cbec321382cefe"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_sundering_statset_1.json",
+      "bytes": 1633,
+      "sha256": "be35a282e598bf03681bf53be5503b185fabb76a2e5c2fee9a948f6bacd9c788"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_sundering_statset_2.json",
+      "bytes": 1152,
+      "sha256": "0a2c0caf31e75f4862c7dd6df992bfedeb65d05590243496475f6ec2d5193a03"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_sundering_statset_3.json",
+      "bytes": 1152,
+      "sha256": "0a2c0caf31e75f4862c7dd6df992bfedeb65d05590243496475f6ec2d5193a03"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_surge.json",
+      "bytes": 1046,
+      "sha256": "f6ff4a35a8537c37b77c0396db6e440524f08c8d74c0701a634a4b475985f328"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/elemental_weakness.json",
+      "bytes": 1509,
+      "sha256": "9bc45ef8eee6767462dbbb823c0f2c440caaa97cc48fcaf48980f90719be3a9d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ember_fusillade_statset_0.json",
+      "bytes": 1396,
+      "sha256": "239039fb5728a16a5f12e59338835f31ebfff2937b5e14435e426547ff94d9d5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ember_fusillade_statset_1.json",
+      "bytes": 1071,
+      "sha256": "2bd5a7638fbd8a30faafce857f044c4e00e256976db0a2329587853b22e6abd1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ember_fusillade_statset_2.json",
+      "bytes": 170,
+      "sha256": "6a5cc10e313110677b09e4e18df1c131d594d1548a1cb5aa59dad5e2ba3bcc73"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/emergency_reload.json",
+      "bytes": 1319,
+      "sha256": "5386827bd1db05f2e569271e6a64c34cffafb6161100b1abaa0d11397ec2d6e3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/empower_barrage.json",
+      "bytes": 616,
+      "sha256": "828964ad8288a796e6b00137dc69165f63a70d6ad04f084a052ae65bbd666865"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/encase_in_jade.json",
+      "bytes": 602,
+      "sha256": "c76fa18bd56d8d69e30f4292dacb0efdf5014fc7053f723bf778ac64d9262852"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/enervating_nova.json",
+      "bytes": 2337,
+      "sha256": "aa0bdd08d46d0d6e1fc25afb030030daad5d2e787cf53f8d5617029f92f2ad3c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/enfeeble.json",
+      "bytes": 2358,
+      "sha256": "e133059e53bae1430a80aa258ee66d6066bfbc978e031fa098ef1ebce1e4ca3a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/entangle_statset_0.json",
+      "bytes": 3176,
+      "sha256": "fdd7d8f7e04a03b7e7e0c2bbf6006a16c06dd79d724cd316bfe783139054f28e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/entangle_statset_1.json",
+      "bytes": 2009,
+      "sha256": "9dc790680cb420b61e884d5689655edfc03d68c348f695a617e030d46f9391d7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/escape_shot.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/essence_drain.json",
+      "bytes": 1120,
+      "sha256": "f76067b749b285ba53f4070ddfb5a5bccb9fe2be7d0db145b22ceb9cc793d5ea"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/eternal_rage.json",
+      "bytes": 371,
+      "sha256": "64d97c444ed2fffb419d13e25ce604765764c649e5e940d3025dd31ee6818303"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/exploding_poison_toad.json",
+      "bytes": 1351,
+      "sha256": "1b3e2ca1285c41f444dce80b38f6b404fd65766e3aa0faf2780cefbbdb7cf7c2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_concoction.json",
+      "bytes": 1038,
+      "sha256": "9f209352ceabd0d8809773e38d75e159ec03b22c1c230b8f8d49c7c93fbfbd72"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_grenade.json",
+      "bytes": 1192,
+      "sha256": "0b298eb7c3daaad8bc6b89af3ec0e3f57d8592bd6265ca6396f87ffb8af7ae74"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_shot.json",
+      "bytes": 716,
+      "sha256": "80328ea3906fc1ba1cc69e1d00bde1671d95040ed8c626a2a0ae5cac5bc0a698"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_spear_statset_0.json",
+      "bytes": 1554,
+      "sha256": "c55cd113929112152359fcd1d87e6005075cbdea12dd51e75bebe4f504211fab"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_spear_statset_1.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_spear_statset_2.json",
+      "bytes": 3581,
+      "sha256": "137226e7d19e4217723550b3fb6112a7660f37ef057b6785cfd02135a44ad225"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_transmutation_statset_0.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_transmutation_statset_1.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_transmutation_statset_2.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_transmutation_statset_3.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/explosive_transmutation_statset_4.json",
+      "bytes": 1041,
+      "sha256": "f2d2a57ccadd2021b58ef49280da50269d52ee9f1c8a9292dabc680c4a817471"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/exsanguinate.json",
+      "bytes": 604,
+      "sha256": "62f8be10d4a31b17beb3cc43c6250389bd453612bf79b9460cb46d0aac904cec"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/extract_elements_statset_0.json",
+      "bytes": 1436,
+      "sha256": "bd3a14a3c22586caefeaf1ffc437b3af57dd127ba4370ee968cbec321382cefe"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/extract_elements_statset_1.json",
+      "bytes": 1633,
+      "sha256": "be35a282e598bf03681bf53be5503b185fabb76a2e5c2fee9a948f6bacd9c788"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/extract_elements_statset_2.json",
+      "bytes": 1152,
+      "sha256": "0a2c0caf31e75f4862c7dd6df992bfedeb65d05590243496475f6ec2d5193a03"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/extract_elements_statset_3.json",
+      "bytes": 1152,
+      "sha256": "0a2c0caf31e75f4862c7dd6df992bfedeb65d05590243496475f6ec2d5193a03"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/eye_of_winter_new.json",
+      "bytes": 1314,
+      "sha256": "cec578ea48f549a3a4e0b78a2a206f47d1075ec6022cb7a55b6797dfa42711a7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/falling_thunder.json",
+      "bytes": 1808,
+      "sha256": "61fcf435416e5fb52e0b4bc75f16664b4d8b6d5e3dba837f535b1684f7706d04"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fangs_of_frost.json",
+      "bytes": 672,
+      "sha256": "ea86c4b0a438dc1881f5a21c232a42f74e4d30e9e5dae58298226074a79ff01b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/feast_of_flesh.json",
+      "bytes": 1947,
+      "sha256": "819a6038d5a483fff7f9853d28d669a37f7de435cd43eb27b9d518e7e6ebbacb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ferocious_roar.json",
+      "bytes": 1257,
+      "sha256": "e244677460817f110b9fbc5ce5467f74a9e6359532e2432898fd5ae3abfb5688"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_mortar.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_resist_aura.json",
+      "bytes": 450,
+      "sha256": "697e70c45507abe71e4eaa264b035bc75bfb26ad1f6dd3aa7b9c9dce4dd4a431"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_storm.json",
+      "bytes": 3599,
+      "sha256": "02481c868ad3f8ba2b9d1f43b7784108e1ab716a7640131adcafdb9fc9b8ee11"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_storm_statset_0.json",
+      "bytes": 4189,
+      "sha256": "a040ee87b525a2ee002452cf4be0672757375e3be7abca0d16d4fd16006aaad3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_storm_statset_1.json",
+      "bytes": 1569,
+      "sha256": "c2a8fbc7124dd6568d2c8c4583bf1033c8563855073dbd9d5948461ddb51c88f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_storm_statset_2.json",
+      "bytes": 1569,
+      "sha256": "c2a8fbc7124dd6568d2c8c4583bf1033c8563855073dbd9d5948461ddb51c88f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fire_weakness.json",
+      "bytes": 1591,
+      "sha256": "93f06f913b1dc1123c17d43b2a6b2a68c7f80087a3b49b0e54b51217e720dda4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fireball.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/firebolt.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/firestorm_statset_0.json",
+      "bytes": 4588,
+      "sha256": "9178f5332a8ee9927a8d878402725d0128280e41808f6b6eefdedf79278c09d9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/firestorm_statset_1.json",
+      "bytes": 1569,
+      "sha256": "c2a8fbc7124dd6568d2c8c4583bf1033c8563855073dbd9d5948461ddb51c88f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/firestorm_statset_2.json",
+      "bytes": 1569,
+      "sha256": "c2a8fbc7124dd6568d2c8c4583bf1033c8563855073dbd9d5948461ddb51c88f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/firewall.json",
+      "bytes": 3572,
+      "sha256": "76738eeb55b3b9920d505a9411d02270c90c068063c24b48492711e18f04219e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/flame_wall.json",
+      "bytes": 4030,
+      "sha256": "0b005176668ced6602343e03f6e4b6da406f1e1916fb17c018040f97e5b89394"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/flammability.json",
+      "bytes": 1499,
+      "sha256": "48c42fb5b9c2640e67957581816cfb94fcd35fa6d137c79014a5a58b2126d415"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/flash_grenade.json",
+      "bytes": 1192,
+      "sha256": "0b298eb7c3daaad8bc6b89af3ec0e3f57d8592bd6265ca6396f87ffb8af7ae74"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/foresight.json",
+      "bytes": 1362,
+      "sha256": "a94c8bfb19efaec3c585e6ff4f9223ec01d5eca013a9f678c43e8c6073c41f20"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/forge_hammer_statset_0.json",
+      "bytes": 1460,
+      "sha256": "c672b1e3dfe82f6ac59642d6ed687900d457067b2dc089ae909f9c58fbddf3cf"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/forge_hammer_statset_1.json",
+      "bytes": 1014,
+      "sha256": "96b8834a79857fcedb64643cf5378b1348974ae743133180a608ffa16d54f0dc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/forge_hammer_statset_2.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fortifying_cry.json",
+      "bytes": 2169,
+      "sha256": "63b24f70d74622744484ae97bc3aedd67ecb4cb3363b1e35c7a2fe89abce9f57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fortifying_cry_shockwave.json",
+      "bytes": 1225,
+      "sha256": "79aaa410132395a3348c40371d1028f6d4dd832020c799bff91428238f3da4ad"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fragmentation_rounds_statset_0.json",
+      "bytes": 1185,
+      "sha256": "a8fb3cf26e7aff9967a2e85b73a21fa4a12dfc279b19f4c9036654732ff0a008"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fragmentation_rounds_statset_1.json",
+      "bytes": 1691,
+      "sha256": "da75ef390394e837b481877f39a695c932439c639c63cd80b2a08ead25de29a9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fragments_of_the_past_statset_0.json",
+      "bytes": 2898,
+      "sha256": "fc8455f426f68ba70aec39f81d9d0484288745faf57cdeafa023dfebbde323ab"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fragments_of_the_past_statset_1.json",
+      "bytes": 1029,
+      "sha256": "89598b9f9b599948e2a5831a0f051e8551edc558ea3ae0cfd209b4af0a43dc0c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/freezing_mark.json",
+      "bytes": 2445,
+      "sha256": "43702c9074199cfa156f2b343928cb858e6d42c789bc43911a6e874b5faf87bb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/freezing_mark_nova.json",
+      "bytes": 742,
+      "sha256": "196677254e5c3db6172fff3425dc71f6d540bfd80df4c2c59bf9e2b72a69531a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/freezing_salvo.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/freezing_word.json",
+      "bytes": 592,
+      "sha256": "2fecf0ddcd102fbc70911a12ada1a996875c64901fedc1b0dd8ecbc919088914"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_bolt.json",
+      "bytes": 1274,
+      "sha256": "29d9438d122057d88e0986ea3628ab2e16879491051f8a228f7d5908866dbe36"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_bomb.json",
+      "bytes": 3229,
+      "sha256": "1ba1048558e8fe7c1fca3daa825bfa455e6d8e361281843e292d39417c6d787a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_darts_statset_0.json",
+      "bytes": 527,
+      "sha256": "030c5dc1df28791e81f97f9e2f2a8510eb7cd5a4a08e79df0cf9cc8004df9ce6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_darts_statset_1.json",
+      "bytes": 935,
+      "sha256": "28f0d402f83a340518720a13c0868bb85262c0413caab65ecfbe66c31584d63f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_darts_statset_2.json",
+      "bytes": 1084,
+      "sha256": "8150135dcef967495d2e9a5bcb179018a6f7339ac2f151aa05522475183d161f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_wall_new.json",
+      "bytes": 1988,
+      "sha256": "2ecb4286ae3602d1061817cf635be003dd139bad02eae71e8a88618057a7f95c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_wall_new_statset_0.json",
+      "bytes": 1988,
+      "sha256": "2ecb4286ae3602d1061817cf635be003dd139bad02eae71e8a88618057a7f95c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frost_wall_new_statset_1.json",
+      "bytes": 1226,
+      "sha256": "145241cefa2fa68b2861e15109de240e4d59c5f0077a0454e51323a4eefa954e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frostflame_nova.json",
+      "bytes": 1816,
+      "sha256": "b8382d01c2ddd99038c605a165da75df6bd67550997512c2c5a815141d704dd6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frostwhirl.json",
+      "bytes": 1078,
+      "sha256": "d9f8812ebfa306be6c04cde633f4470f29be2efbbc8e6b12ac99a482e2e798a3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frozen_locus_statset_0.json",
+      "bytes": 1372,
+      "sha256": "3c680236c9b14908412476a71eee539c597ea3fc87bcc40a1ac518155cb55d06"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/frozen_locus_statset_1.json",
+      "bytes": 1040,
+      "sha256": "0f09604d5b326d9325baac9c43485a5bda981f31c38db6223d01ca006c810d91"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fulminating_concoction.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fulmination.json",
+      "bytes": 933,
+      "sha256": "2e061fe61412507ac43cc7c71c1fe7220eba2a026f481dd30b9657e991de938f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fungal_terrain_statset_0.json",
+      "bytes": 947,
+      "sha256": "cc8ffba7bdf71bf38795dd84c3ce9b78e069684cb782c60693eeb8344cc7d243"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/fungal_terrain_statset_1.json",
+      "bytes": 866,
+      "sha256": "ffb91ebdb7d4e696fe5ab4d5953e12cf5b876971a450a709eee98f553012684c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/furious_slam.json",
+      "bytes": 1626,
+      "sha256": "e4613156bca4fa9d71be4959f5d826c8ce9e65aa35f4ebc8094b1a8167b11c7e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/future_past.json",
+      "bytes": 1362,
+      "sha256": "a94c8bfb19efaec3c585e6ff4f9223ec01d5eca013a9f678c43e8c6073c41f20"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gale_strike.json",
+      "bytes": 865,
+      "sha256": "da10f9ec1bba4ff58170586480d3415a6150afc29d79b031b676c58f764dd35a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/galvanic_field.json",
+      "bytes": 2665,
+      "sha256": "07268a96c39c28cb238873502e6e1d4db7895b1071d6159d6e3dd8220e3b4c64"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/galvanic_shards.json",
+      "bytes": 926,
+      "sha256": "c9ffadb5db1922eb4b7d6a9039e72fa873041e2f57aef37aee2a5abb72be6e97"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_arrow_statset_0.json",
+      "bytes": 1140,
+      "sha256": "33d362ab35eb5c687c6761b2de3b5ba2b6762402f979eda40114e9ce97b7d243"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_arrow_statset_1.json",
+      "bytes": 1857,
+      "sha256": "bdf38913559a6453832cea160f3c283b30394fa430775d3e122d27caf994e2c3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_arrow_statset_2.json",
+      "bytes": 547,
+      "sha256": "d0bf9d82fed680360553e648e1a07914c38ff4d89ab31971feab1b39a8051d0b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_cloud_arrow_statset_0.json",
+      "bytes": 1140,
+      "sha256": "33d362ab35eb5c687c6761b2de3b5ba2b6762402f979eda40114e9ce97b7d243"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_cloud_arrow_statset_1.json",
+      "bytes": 1831,
+      "sha256": "1de0b00702d6ef22da90754afc6101f8223dfdf9e1b47435e5079101b13ffb3f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gas_cloud_arrow_statset_2.json",
+      "bytes": 521,
+      "sha256": "3b5e2ed3350b0d90d9cbd440aaa45d3f1a4afe3c9f05a580f9d1d899172e6a21"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gathering_storm_statset_0.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gathering_storm_statset_1.json",
+      "bytes": 122,
+      "sha256": "863099cfbca5adb8c8bd50b588186db063687000f6c6d7e111ec128be9be0b53"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gathering_storm_statset_2.json",
+      "bytes": 714,
+      "sha256": "d301e38041539b54f031ef98b559e290c34b74777e7445c31d8fcfbbe836a6bb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gathering_storm_statset_3.json",
+      "bytes": 787,
+      "sha256": "5a33b4662dde5ebd889681951a42e4e180f0f562cdcfe3151a63028ea8fa68a2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gelid_palm_statset_0.json",
+      "bytes": 179,
+      "sha256": "3ed7c929c9340776c340d3713984e86eb4a595729a63c3989ad38e99bb9efb71"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/gelid_palm_statset_1.json",
+      "bytes": 1688,
+      "sha256": "d933de47223c29288444fe274eb4b02fca522531fd1cde25964379194e2dda86"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/geometry_spell.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ghost_dance.json",
+      "bytes": 1851,
+      "sha256": "c119189ee76ab9665308e4bb52e23f80657d18bdaa5da5be51a57d9e7a85e5d0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ghostfuse_arrow.json",
+      "bytes": 1194,
+      "sha256": "640aad80276aa1124bd40dfd34d7681f9c8754991a3543d901f93cb36e6dcc60"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/glacial_bolt.json",
+      "bytes": 1512,
+      "sha256": "4f1553a02446f2fabad59ae6f920387d044b67e0d4c8921ad56ceedb98d8ca8a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/glacial_cascade_attack.json",
+      "bytes": 1531,
+      "sha256": "3c654babfd06bb8d6fd77da2a7539374e9eb9a1358827ef076360c092622275b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/glacial_lance_statset_0.json",
+      "bytes": 2479,
+      "sha256": "174aff7e8a0feb37cbb637c52ae2f303f62b4cd6a8aa40d48174c3aad400d390"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/glacial_lance_statset_1.json",
+      "bytes": 1152,
+      "sha256": "4cbf7d6d01635b05fa4d881d3846eef2dd43031c43431acae118fa6645b5cb1e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/grave_command.json",
+      "bytes": 1347,
+      "sha256": "212504c2213ebec819861e213f818b91b445e10866ed077388ff335d026d7978"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/greater_fireball.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/grim_feast.json",
+      "bytes": 473,
+      "sha256": "a1e8ed416b52f1c15cee7c3e5b1683e16e04ffda98da76f9104f0c745f4208fb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/grim_pillars_statset_0.json",
+      "bytes": 3911,
+      "sha256": "dda263fbcf38c0b57a67130be69fced4420c06d97539d763f05c1daf43a78a19"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/grim_pillars_statset_1.json",
+      "bytes": 1158,
+      "sha256": "109a52066d0429707149e8d25704c7671bc9c0a061b80919afebcfaf56e96f29"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hailstorm_rounds.json",
+      "bytes": 1248,
+      "sha256": "45bff25d6d855b4c6cca20aad603d2307b0dd0e0e0c4fee7f7aa3746fb3a0020"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hailstorm_rounds_ammo.json",
+      "bytes": 533,
+      "sha256": "b7cbae70894a2298a17d067275e6d40c8b347f5256c75bb9249da6aaab7006c9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hammer_of_ngamahu_statset_0.json",
+      "bytes": 1311,
+      "sha256": "fd5105eee94e268ff490c3e5ab45b9bd7deaaf1222ec9d57048e28f334886f9a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hammer_of_ngamahu_statset_1.json",
+      "bytes": 368,
+      "sha256": "e32da4a67ccd19bffbf7545e0b1d2e3d481ddfbcf45e9f00a79e9f3dfd60b172"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hammer_of_ngamahu_statset_2.json",
+      "bytes": 1712,
+      "sha256": "1657c226d60ee303bec8c5c9686f51d08c270ef3d7d2cb0886888dc20bf741cb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hammer_of_the_gods.json",
+      "bytes": 1712,
+      "sha256": "1657c226d60ee303bec8c5c9686f51d08c270ef3d7d2cb0886888dc20bf741cb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hand_of_chayula.json",
+      "bytes": 1422,
+      "sha256": "e5e0d172ebc02e583dd16af6528c114a5d862e1b6622bed90556947f1b844faa"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/harbinger_of_madness.json",
+      "bytes": 2995,
+      "sha256": "d7bb498061cff588eaee336b59b39044914c836c1d71d68d5cf94972f80c2586"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/harvester.json",
+      "bytes": 477,
+      "sha256": "c95351b4b56273e344b2048d91e1a35835f142caf0e2f1029faed5fe09852406"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/heart_of_ice.json",
+      "bytes": 359,
+      "sha256": "b70b05b9d866529cb5ca784f733cea8daaf292318977a41da27f9281f4823a92"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/heavy_strike.json",
+      "bytes": 457,
+      "sha256": "8210efc741443b52bc3e37eddf14e396adb6934d3b89fb7f9f215542ea773f38"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_agony.json",
+      "bytes": 679,
+      "sha256": "5d4b07d48774842e8b9f3b6b054bd3f1045d2968b302d89a47c0fa9f42dc86cd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_ash.json",
+      "bytes": 2207,
+      "sha256": "c7295f0dd2d2c510f799cd1d048d314f3fdded217a5c88cabfe869aad01b38d7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_blood.json",
+      "bytes": 1777,
+      "sha256": "caa12a7ebaa79a1cf171af0eff7b069496426f33ca867bd7648073aa21b14456"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_ice.json",
+      "bytes": 1305,
+      "sha256": "6a371c333ecc5193e09f7605d3d1be3efeb1ccc0cceaafd8c557afb67eb7fbf7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_plague.json",
+      "bytes": 679,
+      "sha256": "5d4b07d48774842e8b9f3b6b054bd3f1045d2968b302d89a47c0fa9f42dc86cd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_thunder_statset_0.json",
+      "bytes": 323,
+      "sha256": "6fd3ae1e2412ec3fecc9e7326dbc10f581a31585d1fc0ec5a7a80cc0ac09b3b8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_thunder_statset_1.json",
+      "bytes": 1116,
+      "sha256": "4af1124f17ee58c62e3d2d4b14e53f29fae5952a7ddfc01f94c9ab3d37959491"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hexblast.json",
+      "bytes": 1320,
+      "sha256": "32ff7c8bfba0588a26ff0178f639c69b1949c668bf3a052dd289069813accc54"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/high_velocity_rounds.json",
+      "bytes": 1499,
+      "sha256": "98186e8c66a72a7e332b7cb308373e004ee40232f7a258ab9dcb5745c4f52bc5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/his_foul_emergence.json",
+      "bytes": 1669,
+      "sha256": "d5b98402e596843deca5807b376ccd01c7503a1ed3352f540d8fda2601df3eea"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/his_winnowing_flame.json",
+      "bytes": 102,
+      "sha256": "5c3efd87e610558a478a3345ced6587d3cd9589b940a94334dab8a1a4b312ec6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hollow_focus.json",
+      "bytes": 3171,
+      "sha256": "ce01d2c0e5d3a7be8a04eea08004ce31ce44bb1e4bc9e03e44d6a7a674e87450"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hollow_form.json",
+      "bytes": 1225,
+      "sha256": "4f7de2500ca30ecbfbbd4a58f154c5f8187f9465ece98cf9d330a9113ea670c1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hollow_resonance.json",
+      "bytes": 632,
+      "sha256": "0234a95d737b22aee61f4f9ca26a75374a556a4d67508f354b5a9c2fa55dfc73"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hollow_shell.json",
+      "bytes": 2299,
+      "sha256": "1fb4da513780b9c47d517445a9a7801b08413e78f14ac604fa4730ed9da73ba7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hunters_mark.json",
+      "bytes": 1387,
+      "sha256": "6605f01b880cdaf572bdffb4bd1382650514b0595f4c52af384d994cf6097832"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hunters_mark_explosion.json",
+      "bytes": 1204,
+      "sha256": "30e2eeb7b6864a0ece64fe49dc95ae73055bf30c94de5b3f92b777e6c0711d81"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/hypothermia.json",
+      "bytes": 1499,
+      "sha256": "ab818c7a71749332b6200adc30d56808e052add5abb0ba3fa08facc68f1c03b3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_ambush_explode.json",
+      "bytes": 943,
+      "sha256": "7f5e5b2757a2638eb7c4e557df12392168452a011436c590d611c7716b0ef3ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_ambush_statset_0.json",
+      "bytes": 992,
+      "sha256": "7452a6caf2b083b5ac7d2ebc08d1177a510a9cd049ffd1016b3d852514450948"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_ambush_statset_1.json",
+      "bytes": 1048,
+      "sha256": "26166978130f5f15621c36cc46867ce0ca574a0ab833651fab3b90b7a566a6d7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_ambush_statset_2.json",
+      "bytes": 1038,
+      "sha256": "70d13b22eac0b1a93f300ddfda9a12f18e6ea4dbcbf30c9f21b90560de1f3009"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_ambush_statset_3.json",
+      "bytes": 1048,
+      "sha256": "26166978130f5f15621c36cc46867ce0ca574a0ab833651fab3b90b7a566a6d7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_bomb.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_fragments.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_nova.json",
+      "bytes": 622,
+      "sha256": "9d3fdf37c26c6fff193329f044f31ed42c8402b18f2f8f9b4b58c1af18bc616b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_nova_statset_0.json",
+      "bytes": 622,
+      "sha256": "9d3fdf37c26c6fff193329f044f31ed42c8402b18f2f8f9b4b58c1af18bc616b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_nova_statset_1.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_nova_statset_2.json",
+      "bytes": 1565,
+      "sha256": "451de2ce1a6ac78d739914a17200e2c18f64923ea2059d629f89f7e0c3a6bff6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_shards.json",
+      "bytes": 2768,
+      "sha256": "5db64c37e2fe9a993de06a20837abe98e8d295731df45d90cc1827de7f75729b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_shot.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_storm.json",
+      "bytes": 4099,
+      "sha256": "6dfafe123db96e8d8ade1a0d3abab7c23c8760545b5c76f21d7b9abb355a5762"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ice_tipped_arrows.json",
+      "bytes": 1134,
+      "sha256": "998803fcfc10cf589437e6045a612610eb7a00c467d4798721191787eb46749d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/icestorm.json",
+      "bytes": 4095,
+      "sha256": "2c1aeb83b5244d7ba0f628492b6e8edf3f187c1eae8d34cbd164d10c900afbca"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/icewalker.json",
+      "bytes": 404,
+      "sha256": "687a2d09f571e457921be07bcd54f44ce8ddea55c8db6de0c3376951a65e1c72"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/igneous_shield.json",
+      "bytes": 1739,
+      "sha256": "57ea761925e7e5e012ed681b066df031025c3fe8763cd1fdbcb4d174659e00f2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/igneous_shield_explosion.json",
+      "bytes": 636,
+      "sha256": "0b12c7f5123746ec1f37207f5dc27041b6ecb06a6b866f7d655844572d70bedc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/impurity.json",
+      "bytes": 453,
+      "sha256": "199b96a90534330ae4c26ae4a321321a0500a8f5019db7c084f6c72eeae65191"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/incendiary_shot.json",
+      "bytes": 1444,
+      "sha256": "887da3762527a2563db073e09a7e237ae3382202c82cd891f0682a451c4fc73f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/incinerate_player_statset_0.json",
+      "bytes": 3696,
+      "sha256": "0c7c49fa446e73fe71f4050543ccf0203e95a0a5db63776c1363d62c3e938bcb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/incinerate_player_statset_1.json",
+      "bytes": 951,
+      "sha256": "0f4b9e378c007e938cd779bac7c200a9011ee66d309fedd3d5c9f849e6687cdf"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/inevitable_agony.json",
+      "bytes": 1855,
+      "sha256": "f99f658083bac73060ef317b1b5003cd7f8cbb2643c6e2660fbc050edaaf6c48"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/infernal_cry.json",
+      "bytes": 1446,
+      "sha256": "0e2e1506ec4541531e9a0dff89e0ae2ae90e5ec5dd0f6c8909ddfcd4e8423c32"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/infernal_cry_corpse_explosion.json",
+      "bytes": 722,
+      "sha256": "4e07eecf49eae2dd02a9b93180c57c0e417d3889b4669969130d2965fa330843"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/infusing_strike.json",
+      "bytes": 704,
+      "sha256": "b36203126e74472411a443b149263a6eb2883709502e44ecea51a08da63b1ecd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/into_the_breach.json",
+      "bytes": 1213,
+      "sha256": "1ba4c0f0c34cc60948983bd6d5b0f70e6c7f898c56e7ad8eb6f3bb056d583749"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/killing_palm.json",
+      "bytes": 1936,
+      "sha256": "f0c7fc3e8835596553254f1a05aab2b7a9656b94ad84d4f470365a70854c3348"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/knockback_wave.json",
+      "bytes": 622,
+      "sha256": "7afb85f584d6db23a489e62de9467c1223ab7e0c225142dfd513df204794ec6b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/leap_slam.json",
+      "bytes": 1237,
+      "sha256": "1b8b08e47855108c133b3a589790cf48ab235f81a5c81fed41f3aedd954c673f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/leylines.json",
+      "bytes": 1746,
+      "sha256": "8a6a929dfaab40ab87edfdd6726955355614f6380aff013debe4be6b16c32cb6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/life_remnants.json",
+      "bytes": 1739,
+      "sha256": "7e7dab5cd8e27e77194a547ee5b3ca98002c9b00e9285e41a76f7ba63170246a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_arrow_statset_0.json",
+      "bytes": 1362,
+      "sha256": "4cc245f8d32fb6bd3acab756b407cca3ccc2bbc2793d366becf5bcd9168452ca"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_arrow_statset_1.json",
+      "bytes": 156,
+      "sha256": "da22f2fdfd459d7f6d8a098ac2d52125b8f9e730287f47e78d51cf1037ce7072"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_bolt.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_burst_statset_0.json",
+      "bytes": 1206,
+      "sha256": "06630b7049bd80cde1017e5bdc003c8797b34728f4ab95b98c7d99d5eb3097c6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_burst_statset_1.json",
+      "bytes": 1334,
+      "sha256": "97786ef559cae312bbc1bf0a7e03e6e900281062c12c50f02810431bceffa889"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_conduit.json",
+      "bytes": 1076,
+      "sha256": "5b0632a18e3049e24cd79696942ece8a8c7d41a23efcaddb770b9525209ff5dd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_resist_aura.json",
+      "bytes": 473,
+      "sha256": "6714e462f3909e0eb1bdcc99ee824f85f9c42b53ec03675715e0f64b6219fe9c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_rod.json",
+      "bytes": 2944,
+      "sha256": "a03ba4f504b9b5d9f99976da2a774542b3dc99ed2524fee74bf2b6debb86cca4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_rod_rain.json",
+      "bytes": 2944,
+      "sha256": "a03ba4f504b9b5d9f99976da2a774542b3dc99ed2524fee74bf2b6debb86cca4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_spear_statset_0.json",
+      "bytes": 1228,
+      "sha256": "6de93b27e395623fd40f0bba282b2e1781f8da9dfbb4b4ac6f8de608dad5a695"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_spear_statset_1.json",
+      "bytes": 1334,
+      "sha256": "97786ef559cae312bbc1bf0a7e03e6e900281062c12c50f02810431bceffa889"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_warp.json",
+      "bytes": 1797,
+      "sha256": "daf503dea5720ef274a3dadee63c3b106c73e25dcb2df8877e124460490e1107"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lightning_weakness.json",
+      "bytes": 1616,
+      "sha256": "e33ef9bc21ae941093483d3aa7d69c95c4635d47190893086617b11ca72a21c2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/lingering_mirage.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/living_bomb_player.json",
+      "bytes": 1875,
+      "sha256": "274b7391d0103b836966bfe6ff8a49cc73068643e7a111c83a2d966203db02cf"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/magma_barrier.json",
+      "bytes": 1739,
+      "sha256": "57ea761925e7e5e012ed681b066df031025c3fe8763cd1fdbcb4d174659e00f2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/magma_barrier_explosion.json",
+      "bytes": 636,
+      "sha256": "0b12c7f5123746ec1f37207f5dc27041b6ecb06a6b866f7d655844572d70bedc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/magnetic_salvo_statset_0.json",
+      "bytes": 1402,
+      "sha256": "f366bd0912ac099afa25309bf3d5fa2296631e51ca94947b590067390c0c1a30"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/magnetic_salvo_statset_1.json",
+      "bytes": 852,
+      "sha256": "2acc9ba08b6f48006fdcd2db0e5c9e9bcf52383dcfe03e16dc95282c12b3ad52"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/malice.json",
+      "bytes": 1200,
+      "sha256": "a3003e0ae01a599cceafac06313e087b0dbcfb2ad886b8953506458102df5f72"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mana_drain.json",
+      "bytes": 427,
+      "sha256": "31dcc111b9134a767289985815d1faf6f89ad43f9e46a9b126911aa7699ed568"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mana_remnants.json",
+      "bytes": 1463,
+      "sha256": "bf912bc5922fc977dbe047293668aca7a94ad7f9b9d396615aa882e8c94b810d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mana_tempest.json",
+      "bytes": 2022,
+      "sha256": "3a793ac867c900125c50d0f24dcf2d787e10c200474bfd1e548e66006efcc34c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/manifest_rune.json",
+      "bytes": 1261,
+      "sha256": "abb6d35b5e6516f07e0f702e3493277c9579627dadeac755349c993bab6bef70"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mantra_of_destruction.json",
+      "bytes": 1414,
+      "sha256": "0fdbfaf6de70b5a5830bbeba7813b299c72393a0188c5d324d678ffdfb164751"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_arcane_archery.json",
+      "bytes": 438,
+      "sha256": "8b134f6724e25766e1d7f13a9fe3b7d3e43eb3454b3efb2b004fc3ba0c89c76b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_deadeye_marks.json",
+      "bytes": 1031,
+      "sha256": "942e40b214426ab9f1f051b4f3c5a7a5cd1917973cc78b5cb6cf026f6e25247a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_mantra_of_illusions.json",
+      "bytes": 680,
+      "sha256": "ad0ac7b31e0202e5df624e3ec94c8a29678e84faf0dbf04a2e6cf48b677a0258"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_ranged_attack_on_freeze.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_ranged_attack_on_ignite.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/meta_ranged_attack_on_shock.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/midnight_star_statset_0.json",
+      "bytes": 1513,
+      "sha256": "35a195615a17738509de818f7079ae30e28512b8be7127e32051eeb0b7689187"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/midnight_star_statset_1.json",
+      "bytes": 2060,
+      "sha256": "950ab1bd005718c88413189f95a9e1ebc054f6b9b59619e2d13fbd47896b9233"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mirage_archer.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mirage_deadeye.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mirror_of_refraction.json",
+      "bytes": 2645,
+      "sha256": "d3c511d558e25a5ac1ccc9424c08a21429616e1c3c07c47b6d76665384e92f7f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/mist_raven_dive_bomb.json",
+      "bytes": 1012,
+      "sha256": "bc6c888c85c938e9766d460ebe852b3ba8cb3fc15af51caed6bc77ab70d3a460"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/molten_blast_statset_0.json",
+      "bytes": 1215,
+      "sha256": "50eff8601cbdafafbcba804d3763199457e73473a1d7e9f23b6bf9eecc4c3c89"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/molten_blast_statset_1.json",
+      "bytes": 272,
+      "sha256": "f0414b057450d67df0f649f236740fb34b011297e90b2580afe2d306b857cf93"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/molten_crash_statset_0.json",
+      "bytes": 1550,
+      "sha256": "bac898575bc5b05b6fab98552ac63c00a4ec865a3891c92a0fdbbff6389a73d4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/molten_crash_statset_1.json",
+      "bytes": 1798,
+      "sha256": "2e547cc51a74968850143b1047d55f0fd07a38d1c53cd75221bda78c79dc55dd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/moment_of_vulnerability.json",
+      "bytes": 1560,
+      "sha256": "4822640111ca36fd9a0b2f52413fe5737cc4d0e6605df5e81267f45ac57b5d55"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/multistab_spear.json",
+      "bytes": 1561,
+      "sha256": "37a0f5c69f7da2c27edde8c7bbf3076c238c8e1fbad10d1ce95ee771957dbee6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/new_new_arctic_armour.json",
+      "bytes": 1037,
+      "sha256": "c3942cfe8a5b5bd5332ffdd705f3aa993cb37dab012e66659060e0b18cf7b2ae"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/new_new_lightning_strike.json",
+      "bytes": 1808,
+      "sha256": "61fcf435416e5fb52e0b4bc75f16664b4d8b6d5e3dba837f535b1684f7706d04"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/new_shock_nova.json",
+      "bytes": 2337,
+      "sha256": "aa0bdd08d46d0d6e1fc25afb030030daad5d2e787cf53f8d5617029f92f2ad3c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/new_sunder_statset_0.json",
+      "bytes": 1650,
+      "sha256": "27bd2f4fed50ee4f53add588a857a231184e6fccef2e09408054c87e0e0ef4af"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/new_sunder_statset_1.json",
+      "bytes": 748,
+      "sha256": "689a0f025935486861329ee35fab52e22df39834de391c48d8b82bd05b76a10e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/nightfall_embrace_the_fall.json",
+      "bytes": 823,
+      "sha256": "f2e4e83d4e366411ae870cedb16b253a19772b2944b72a1e87fd50edc8e05aac"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/nightfall_soaring_midnight.json",
+      "bytes": 132,
+      "sha256": "f436c687e05494c776b081c8b5051b66a3edf3be7060ab7ce5b19a2cf8d5db82"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_barrage_statset_0.json",
+      "bytes": 1606,
+      "sha256": "bb4110e3b531093e29a0df2e1ee9751357527472008d67bb4f60ddb9526bf143"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_barrage_statset_1.json",
+      "bytes": 1220,
+      "sha256": "f06d495bb48ab21491c3b484d2d1b897d3de49329151e54bbccbbb707d78d6b1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_barrage_statset_2.json",
+      "bytes": 1837,
+      "sha256": "d234e8da4fba451159ed34bf0f6054da7c2a2746199a465e4b80107b03a507f0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_grenade.json",
+      "bytes": 2026,
+      "sha256": "a7af21f88eac123537ca4bfbe65ab6e9672406b9c8e1c0b9228cce733a5ae815"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_grenade_statset_0.json",
+      "bytes": 1812,
+      "sha256": "29b76ccb1ebcf1d5bb09cfb70553bd595517afe09d6eb4eccb58ca7b4756ce2f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/oil_grenade_statset_1.json",
+      "bytes": 1232,
+      "sha256": "eafd9f4590b7d0a68c220346e50c253a66e0bb582331a06bf568422018a3b75c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/orb_of_storms.json",
+      "bytes": 1854,
+      "sha256": "2ea790fd5f67833c8046fc0242f256dfc7a168544c2d09e7cdef379d9d7f4443"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overcharged_spear_statset_0.json",
+      "bytes": 572,
+      "sha256": "6db38c296993b5aa42564010664bc64f2f841eeafd620765726b2f64807acadd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overcharged_spear_statset_1.json",
+      "bytes": 2138,
+      "sha256": "4fdfc38aaa74389ff678b75bb46f8a0930eef7c5d6619c928644e13f339d5c11"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overcharged_spear_statset_2.json",
+      "bytes": 2165,
+      "sha256": "b2ce527fa30928c6d77d561ecaa649655ff0a716c209a84fa9cac3114cd47f57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overcharged_spear_statset_3.json",
+      "bytes": 788,
+      "sha256": "c273bd9238534fb6ae158167c6ef73123f22be0feda4bb0e43969ff0e5e5b31f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overwhelming_presence.json",
+      "bytes": 1346,
+      "sha256": "8ed44e55dcc4f574fdb7185c1d530d7665409c0b16f6c529e605ed7c80b60c9d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/overwhelming_pressure.json",
+      "bytes": 1346,
+      "sha256": "8ed44e55dcc4f574fdb7185c1d530d7665409c0b16f6c529e605ed7c80b60c9d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/packleader_great_hunt.json",
+      "bytes": 409,
+      "sha256": "db8ac5c363be7dda741dc30b4bc833aee949dc8fd1a4f8b5298a1596b17effd2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/packleader_great_hunt_statset_0.json",
+      "bytes": 750,
+      "sha256": "16022d13066a27f471f290d866857f217a96784847c7e8d59464eb69c6b1392b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/packleader_great_hunt_statset_1.json",
+      "bytes": 1431,
+      "sha256": "181b07943a6fce828d96017508190a946bf89ec3901d332c701170cdc6a61716"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/packleader_great_hunt_statset_2.json",
+      "bytes": 297,
+      "sha256": "a5d38819d3bd077e51667e4c1f723bc5d8fc2892f06e70796238a159a34e2312"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/pain_offering.json",
+      "bytes": 2582,
+      "sha256": "af37d7737f9c8113d7426b16fbce29cf550e0cde4d8ef76d26892667b46351f7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/parry.json",
+      "bytes": 3452,
+      "sha256": "cb7ff65c3526edfdd80e8df283ba66a4b7b2703091da901e98bbffe7d7748a3f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/permafrost_bolts.json",
+      "bytes": 1127,
+      "sha256": "abb7dacc75f67d3479bb570c83c3815c8545b092a130c8b86b8292cc35d5aab0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/phantasmal_arrow.json",
+      "bytes": 1194,
+      "sha256": "640aad80276aa1124bd40dfd34d7681f9c8754991a3543d901f93cb36e6dcc60"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/pinnacle_of_power.json",
+      "bytes": 1081,
+      "sha256": "65e4a5881a90a9816a8cc1ed8f1fb99be89074bc50b73fc95ff8fbf30f897809"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/plague_bearer_nova.json",
+      "bytes": 959,
+      "sha256": "465f8d039128288b40f867e6d526a80f092b3c861b6a99a73f9481107395b7f6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/plague_burst.json",
+      "bytes": 624,
+      "sha256": "dbc0e8d07225121924e32fa40f6bf4728ab9029fd8bcad48139b8b3b3d3a68c0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/plasma_blast.json",
+      "bytes": 716,
+      "sha256": "80328ea3906fc1ba1cc69e1d00bde1671d95040ed8c626a2a0ae5cac5bc0a698"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/player_melee_grenade_launcher.json",
+      "bytes": 1192,
+      "sha256": "ef53f34dd0ce6fc317cdc928b315090dabfba2999059b42c73ddd86fb6126cf3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/player_ranged_spear.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poison_burst_arrow.json",
+      "bytes": 1176,
+      "sha256": "9dc6a3bed742c98cdbe9430b36bef916182243a34a4fa88dc85efa2ed3a8f791"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poison_spore_support_statset_0.json",
+      "bytes": 778,
+      "sha256": "73f57e669b7045816df64a5439cd9a8667afb6641b103fd019290e0c7f3d31b8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poison_spore_support_statset_1.json",
+      "bytes": 1726,
+      "sha256": "52cc2af4105dd7ef85120d5f98d81e46a590dcaa646a6ec041f4c71e8d018246"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poison_vine_arrow_statset_0.json",
+      "bytes": 803,
+      "sha256": "fa516c3bb1d63fba282d1ee4a5d420e762338c670d1e5f9d3c3cafe2e3f9a02d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poison_vine_arrow_statset_1.json",
+      "bytes": 2308,
+      "sha256": "a59a93476e977b6efacbf9a2da0a57bf2ccc47015e6eed657b828a1e4cbfea2a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poisonbloom_arrow.json",
+      "bytes": 1350,
+      "sha256": "c1b2057d7f337bb70d42a3804c8b73d7f7c6ce380f8b1ce556f7dc87e6f7a267"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poisonbloom_arrow_statset_0.json",
+      "bytes": 1586,
+      "sha256": "67edd617f2436210f06a8a882e9a86d7e83c37392ced9260f984a15ff71d11c7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poisonbloom_arrow_statset_1.json",
+      "bytes": 1175,
+      "sha256": "32f94266b876046f30738c12db22d5cc6f83196f41b918c349130bf47fdaebc5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/poisonous_concoction.json",
+      "bytes": 2235,
+      "sha256": "563f191f63f382be4e6ca33d05a51312325219172eadc4a45952468798073fee"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_offering.json",
+      "bytes": 1633,
+      "sha256": "a600bbc14bbe09c1713de282e6fa3d0432ec296d5cbe45bceaeca551932546ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_shot_incendiary.json",
+      "bytes": 716,
+      "sha256": "80328ea3906fc1ba1cc69e1d00bde1671d95040ed8c626a2a0ae5cac5bc0a698"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_shot_permafrost.json",
+      "bytes": 1512,
+      "sha256": "4f1553a02446f2fabad59ae6f920387d044b67e0d4c8921ad56ceedb98d8ca8a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_shot_piercing.json",
+      "bytes": 1499,
+      "sha256": "98186e8c66a72a7e332b7cb308373e004ee40232f7a258ab9dcb5745c4f52bc5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_shot_stormblast.json",
+      "bytes": 716,
+      "sha256": "80328ea3906fc1ba1cc69e1d00bde1671d95040ed8c626a2a0ae5cac5bc0a698"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/power_siphon.json",
+      "bytes": 446,
+      "sha256": "f3dfa7a421bc3b902cd2c695caa4f2d761c0176e5e1cdb105a86539ef7fe5d34"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/primal_strikes.json",
+      "bytes": 1310,
+      "sha256": "cc759a5a35fcb69decaf737f9529973681db8e2886b7d42696a551f72fe84be4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/profane_ritual.json",
+      "bytes": 1190,
+      "sha256": "e30c965a223542968f1d03784ba75d235c6505c06874096bacc5daa8f2885f58"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/purity_of_fire.json",
+      "bytes": 450,
+      "sha256": "697e70c45507abe71e4eaa264b035bc75bfb26ad1f6dd3aa7b9c9dce4dd4a431"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/purity_of_ice.json",
+      "bytes": 448,
+      "sha256": "0117a38004defe0444d1b09874425f969d3c9f61db76fe3967632747ba618a79"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/purity_of_lightning.json",
+      "bytes": 473,
+      "sha256": "6714e462f3909e0eb1bdcc99ee824f85f9c42b53ec03675715e0f64b6219fe9c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/quarterstaff_frost_burst.json",
+      "bytes": 690,
+      "sha256": "cd365f37ac5e29ca4fe66f295f9c19491ca0e28e933794196f17b99cc0c5d8f3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/queens_procession_reservation.json",
+      "bytes": 2824,
+      "sha256": "10dd48b96dad1558a50ca3f7bd1b772b5be86b280abd35ef3e033a8d9ff50c01"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/raging_spirits.json",
+      "bytes": 592,
+      "sha256": "d6282b6e7bf7d4395e24c6b24324dbfeed8fe1a12b98947ede15c7a848585853"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rain_of_arrows_new.json",
+      "bytes": 3236,
+      "sha256": "a47e987bf30ff12938863cddcb77d4442e8923c7b3be8269ce0f1a76f9dddc14"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rain_of_blades.json",
+      "bytes": 600,
+      "sha256": "b235ba34f40f5d7956b25f7ae8e4be231785175504786e7d6b1dc74c59423e80"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rain_of_blades_triggered_blade.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/raise_zombie.json",
+      "bytes": 2188,
+      "sha256": "9ceb2c2e7770736b9af281db0084e74fc6fbec4b9f2acb9ac32447a4e2fc52d5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rake.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_assault.json",
+      "bytes": 1561,
+      "sha256": "37a0f5c69f7da2c27edde8c7bbf3076c238c8e1fbad10d1ce95ee771957dbee6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot.json",
+      "bytes": 553,
+      "sha256": "047586613712b7e6929646b2fb9593dd1c8b553966d3224250ca217d54518a34"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_incendiary.json",
+      "bytes": 553,
+      "sha256": "047586613712b7e6929646b2fb9593dd1c8b553966d3224250ca217d54518a34"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_permafrost.json",
+      "bytes": 2794,
+      "sha256": "850f5a609102bae78162a861e09427eb372e0f2ff76daa79c29618db53dfc5d5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_piercing.json",
+      "bytes": 490,
+      "sha256": "320568a90c868ce1a212594a744e05f2045b876441db533db822f04ee5ac753f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_requiem.json",
+      "bytes": 1795,
+      "sha256": "a67d524bdebf429cd414696ce5220bd7e114a96b0ea7c982d2935be519d9915d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_requiem_ammo.json",
+      "bytes": 1252,
+      "sha256": "42861df99084964385c447b9875d3de623af1c06289b05f82e35a79eb2be1d58"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rapid_shot_stormblast.json",
+      "bytes": 836,
+      "sha256": "f0967d42820bc54ae1edfb1b5f1b8ce75b6e55b85538897687c8b81f400be46e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ravenous_swarm.json",
+      "bytes": 2486,
+      "sha256": "c0e2c413ab336b4f2b31e34638f31b7892598674a67c2d588e01c8c417f1c9e2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/reap.json",
+      "bytes": 1081,
+      "sha256": "92ad366522f1396fbfcbe19aefb9b3aa8b7116e3820e6e14fa4ed7202cb816eb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/refutation.json",
+      "bytes": 3619,
+      "sha256": "5f73df6bcb48be8b3916e2960c05c6853f3b40aa4fb1c46bd08d92319445ceab"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/remnants_of_kalguur.json",
+      "bytes": 2010,
+      "sha256": "4b8e6661d1c1337d76854f077f64995b06e8416b80091b655fc029cd8d1750c6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/remote_spear_mine_statset_0.json",
+      "bytes": 1554,
+      "sha256": "c55cd113929112152359fcd1d87e6005075cbdea12dd51e75bebe4f504211fab"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/remote_spear_mine_statset_1.json",
+      "bytes": 1152,
+      "sha256": "0a2c0caf31e75f4862c7dd6df992bfedeb65d05590243496475f6ec2d5193a03"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/remote_spear_mine_statset_2.json",
+      "bytes": 2753,
+      "sha256": "d056dc0f271534bfb0df939e6f05130a5b4a65899d740b0873ba44e8a3791e6b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rend.json",
+      "bytes": 1333,
+      "sha256": "0bd8d2e8057dab85d476a34822c890eaaf9823f3e7e3f0895c1b5d49e7ee9b27"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/repulsion.json",
+      "bytes": 1183,
+      "sha256": "0073d81bc9b1c7634b2dbc3e1e2bff8dadb30e02fcc5965747ed82505605b20a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/repulsion_shockwave.json",
+      "bytes": 1203,
+      "sha256": "9ccc7e5172d213d4fbf7c0233dc6e4bec30eb44de4c43fac755df1009f0fca78"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/requiem.json",
+      "bytes": 1795,
+      "sha256": "a67d524bdebf429cd414696ce5220bd7e114a96b0ea7c982d2935be519d9915d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/requiem_ammo.json",
+      "bytes": 1252,
+      "sha256": "42861df99084964385c447b9875d3de623af1c06289b05f82e35a79eb2be1d58"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/resonating_shield.json",
+      "bytes": 722,
+      "sha256": "675d5a267c38d5a50881eab41281c6287bad30728fa538bc8c6301e32bc954f0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/retreating_throw.json",
+      "bytes": 774,
+      "sha256": "31d74938418c7d6c85dee5e4fb931c50cb540b91f9754c82ec53186b3775adc2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/righteous_descent_statset_0.json",
+      "bytes": 917,
+      "sha256": "49ad7b367f5d14300de12acf874df505ac79b75d0ca297d1218ce9dcca9a2d44"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/righteous_descent_statset_1.json",
+      "bytes": 1471,
+      "sha256": "e13b0e7486503f72a1cdb5d7cb8d84940a31d7ef164161c6d1381094589446d4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ring_of_bone.json",
+      "bytes": 1814,
+      "sha256": "63361ca8e22cabdf1045b9c789c21daabc9e8888cd62c6eb45e8ae1f4fb87999"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rip_from_time.json",
+      "bytes": 1435,
+      "sha256": "6eec527032102061001cfa8104c478c2e5115e9dc93175d4245699e67117b616"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ripwire_arrow.json",
+      "bytes": 1385,
+      "sha256": "ab003113b49cb5e8178fcad7febb345c4e9053d0b28720eb73dc5a75ed21acad"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ritual_of_power.json",
+      "bytes": 1190,
+      "sha256": "e30c965a223542968f1d03784ba75d235c6505c06874096bacc5daa8f2885f58"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/ritual_sacrifice.json",
+      "bytes": 1450,
+      "sha256": "86c7d5b88e8a73c2cebac8218bd630ef34fdbc6ce14ea2feba72ca1663564b57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rolling_magma.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/rolling_slam.json",
+      "bytes": 1252,
+      "sha256": "18c0af7559da1fd3662b8ca99940aa5e5e118d17b0fc40943561b5bfe3c7195e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/runic_reprieve.json",
+      "bytes": 1093,
+      "sha256": "a6eea6e6d0ad68efadaeb9a6f48a876c197c61e29cf1e04983ccfca342a0ae3e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/runic_tempering.json",
+      "bytes": 2187,
+      "sha256": "bb951e5ae0a76cd9cfc0ba81a6627888e1640f28babff32b5007e84a730b0edf"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sacrifice.json",
+      "bytes": 477,
+      "sha256": "c95351b4b56273e344b2048d91e1a35835f142caf0e2f1029faed5fe09852406"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sandstorm_swipe.json",
+      "bytes": 944,
+      "sha256": "2c55ef9147cf2e8ac42d312d4f43891a1a1aef2bb43246fa4a431c1fb965c813"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sanguine_revelry.json",
+      "bytes": 1742,
+      "sha256": "948e87ebee3eaae369d806fc57c1889f0acec5ca4ea5999ed50a0b35cd037096"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/savage_fury.json",
+      "bytes": 2141,
+      "sha256": "f07ec96c0c89f12042ec8acf992bd6988c721d4b4e7e3820c80f920532756c08"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/scattering_calamity_statset_0.json",
+      "bytes": 2405,
+      "sha256": "d758ab8c44183a1cf16b197eac06555ada82a107bdbc31463b8f4a7f9275d78c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/scattering_calamity_statset_1.json",
+      "bytes": 1106,
+      "sha256": "c8c11903ec016cb6c16b401dc401aa70927d317b0de628fa214161755844d3c4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/scavenged_plating.json",
+      "bytes": 2151,
+      "sha256": "365ef4ef1eec74641f1304939f844d568539350a9620a07f35d1585e71b4328f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/screaming_devastation.json",
+      "bytes": 1669,
+      "sha256": "d5b98402e596843deca5807b376ccd01c7503a1ed3352f540d8fda2601df3eea"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/seismic_cry.json",
+      "bytes": 1625,
+      "sha256": "76b6bb98478c0b5b2c0fe76679b9de7867ecc2e10213d5e71eb5fa87f361c24d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/serpent_spear_statset_0.json",
+      "bytes": 1550,
+      "sha256": "2feff1de1e22b23e717870b83cd9eefb9052a640b6f31077443e14a736d43514"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/serpent_spear_statset_1.json",
+      "bytes": 1254,
+      "sha256": "4cffb8adb12702e69c1690803eaca356c19d6d647415adf5c7f77604087f3f17"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/serpent_spear_statset_2.json",
+      "bytes": 797,
+      "sha256": "b0355f36eb9c4b55982298cc5c3d3ece376dd6f12f53863b86d8ddf789958cce"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shard_despoiler.json",
+      "bytes": 1436,
+      "sha256": "df514c8b97397ad9ff9ce4ff49a15d41c824589c437b7ddbe6383308bfe09680"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shard_scavenger.json",
+      "bytes": 1436,
+      "sha256": "df514c8b97397ad9ff9ce4ff49a15d41c824589c437b7ddbe6383308bfe09680"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shatter.json",
+      "bytes": 2602,
+      "sha256": "970f8eea7247c68618f1b63e7c58ce814050c419244e8a694d50b78dd3d1a472"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shattering_concoction.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shattering_palm.json",
+      "bytes": 482,
+      "sha256": "2a5328d0562b25156e87624ab675912bb0d8bb7fb52e4196938376d183214121"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shattering_spite.json",
+      "bytes": 1884,
+      "sha256": "dbe8acea860609b799591bbd6980ea874ff0cbfabdb1beabe7539e13d7fb28c1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shearing_bolts.json",
+      "bytes": 826,
+      "sha256": "fd1b06863aa3069208ea0a9d0351fa1d19260c6b7d284b405ee34efd3058d1cd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shield_barricade.json",
+      "bytes": 1847,
+      "sha256": "0d0d59d73c9f6dd0f099740bfe6638ead6ab723bf5e75c27d0bb860c8403e730"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shield_block.json",
+      "bytes": 2407,
+      "sha256": "f11332d4c95bdffa99f4e58ea9122245ef7f2295677edb9bd16165d695186e68"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shield_drum.json",
+      "bytes": 722,
+      "sha256": "675d5a267c38d5a50881eab41281c6287bad30728fa538bc8c6301e32bc954f0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shield_wall.json",
+      "bytes": 2444,
+      "sha256": "779851a3d179f45d5b756290b02acd625e3238cfd88c31415111d3aceea125ea"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shielding_cry.json",
+      "bytes": 2169,
+      "sha256": "63b24f70d74622744484ae97bc3aedd67ecb4cb3363b1e35c7a2fe89abce9f57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shielding_cry_shockwave.json",
+      "bytes": 1225,
+      "sha256": "79aaa410132395a3348c40371d1028f6d4dd832020c799bff91428238f3da4ad"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shock_grenade.json",
+      "bytes": 2714,
+      "sha256": "6e6aec2748973fa8d850607f9a43c4d3dd4ee3ec21d1f3225ca393a8e562a169"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shockburst_rounds.json",
+      "bytes": 836,
+      "sha256": "f0967d42820bc54ae1edfb1b5f1b8ce75b6e55b85538897687c8b81f400be46e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shockchain_arrow_statset_0.json",
+      "bytes": 1907,
+      "sha256": "496eb91b2e61b0213e9eba2b8d6383f837e41864211f13d271d165fbc61b8822"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shockchain_arrow_statset_1.json",
+      "bytes": 632,
+      "sha256": "0234a95d737b22aee61f4f9ca26a75374a556a4d67508f354b5a9c2fa55dfc73"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shocking_arrow.json",
+      "bytes": 1646,
+      "sha256": "e9959c184ab033fcb03770713dbc6f68f15ceed6276211d1728c01a80c9d596c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/shred.json",
+      "bytes": 416,
+      "sha256": "cb3ce39f26265f879d85e582455c91a056680a8a7d65a84d67f711c05dd11a8a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade.json",
+      "bytes": 1450,
+      "sha256": "45aaa207010878597a63dbe0816410754e5ff11f514a86f96e5a57e73230732e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade_permafrost.json",
+      "bytes": 1248,
+      "sha256": "45bff25d6d855b4c6cca20aad603d2307b0dd0e0e0c4fee7f7aa3746fb3a0020"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade_permafrost_ammo.json",
+      "bytes": 533,
+      "sha256": "b7cbae70894a2298a17d067275e6d40c8b347f5256c75bb9249da6aaab7006c9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade_piercing.json",
+      "bytes": 1428,
+      "sha256": "7fc262ce91a4ba1754f60fb6f7262dca4ee5928a05ea699171aff9127b785615"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade_stormblast_statset_0.json",
+      "bytes": 1708,
+      "sha256": "33fa275b5a24977488fff28b075279e72181a9268aff4ad5bbb7e994199809b4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siege_cascade_stormblast_statset_1.json",
+      "bytes": 768,
+      "sha256": "a17725597cdf239485ac687befed14fc663b5b0736ebdd4e3b8e45905a338c78"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sigil_of_life.json",
+      "bytes": 2974,
+      "sha256": "7aa2a7cb69cc97ab0f54318a895156401284ec7862acc0905f5de7d05efb7d36"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sigil_of_power.json",
+      "bytes": 2286,
+      "sha256": "44f462001e5e7e53ac4eac2f8ade2170f0d75b604ea402ac3d48113c785e4753"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/siphoning_strike.json",
+      "bytes": 902,
+      "sha256": "32d0e5fe36c3cbba9ded0902f361b53fdd5c5707c699a15a49d7410d1ce67320"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/skyfall.json",
+      "bytes": 1486,
+      "sha256": "63b3a3c2dc3aff478d36d5fb7dd8d166fb41e15083cf176dc2a627e9d65acc71"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/smash_to_smithereens.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snap.json",
+      "bytes": 2602,
+      "sha256": "970f8eea7247c68618f1b63e7c58ce814050c419244e8a694d50b78dd3d1a472"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snipe_statset_0.json",
+      "bytes": 946,
+      "sha256": "5b56d3de6cc4f8679a0b18963e1e23790c79620154a44adf4d8f919e69bda631"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snipe_statset_1.json",
+      "bytes": 824,
+      "sha256": "d9d9f534035a5a9b4c36500e527205f33048255fef67d27532e7223528e38263"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snipe_statset_2.json",
+      "bytes": 824,
+      "sha256": "d9d9f534035a5a9b4c36500e527205f33048255fef67d27532e7223528e38263"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snipe_statset_3.json",
+      "bytes": 1285,
+      "sha256": "d933cfb8be09fc0176c20a05971cdb67ee0b0d79b1c6f6fdfce7dc217ffb6436"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sniper_gas_shot_statset_0.json",
+      "bytes": 750,
+      "sha256": "16022d13066a27f471f290d866857f217a96784847c7e8d59464eb69c6b1392b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sniper_gas_shot_statset_1.json",
+      "bytes": 1431,
+      "sha256": "181b07943a6fce828d96017508190a946bf89ec3901d332c701170cdc6a61716"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sniper_gas_shot_statset_2.json",
+      "bytes": 297,
+      "sha256": "a5d38819d3bd077e51667e4c1f723bc5d8fc2892f06e70796238a159a34e2312"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/snipers_mark.json",
+      "bytes": 1049,
+      "sha256": "6a2a3f4eed33c868b7cd65a86945b2ad4cb42b90e0cb089fc18a5ac37fdf068e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/solar_orb_statset_0.json",
+      "bytes": 1643,
+      "sha256": "917d33d634ca20e0963b2873cc468445becab9638a5909c52e3ebe1aab284d09"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/solar_orb_statset_1.json",
+      "bytes": 921,
+      "sha256": "bff4d2cc6acda75551aebeee60d6d2ef3b56059578c2ff7f587c88ecaa1c3d93"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/solaris_spear_statset_0.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/solaris_spear_statset_1.json",
+      "bytes": 624,
+      "sha256": "5cd891b830d6aeb5aa514545768ea5a826063ea7977d62938d298ca4b4ef469c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/solaris_spear_statset_2.json",
+      "bytes": 1167,
+      "sha256": "4ef1d1cabe833e805151399f1e4ffd0f5e1a35315cd05f5bbdd5ad3ff05b4e4f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/sorcery_ward.json",
+      "bytes": 1050,
+      "sha256": "3c5c7f6e34dbb61548736e40c8010afc69957551c0b3fa7a2faae4309541e8c1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/soul_offering.json",
+      "bytes": 1621,
+      "sha256": "7e41cac8210ffde29a771b7ae9a50c7a6221bc808c15ef16fd7b5a5820362873"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/soulrend.json",
+      "bytes": 604,
+      "sha256": "62f8be10d4a31b17beb3cc43c6250389bd453612bf79b9460cb46d0aac904cec"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spark.json",
+      "bytes": 1238,
+      "sha256": "3c53122db247f03f25373694d57b82d15028eb19a9b437760bcacddae4977999"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spark_statset_0.json",
+      "bytes": 1238,
+      "sha256": "3c53122db247f03f25373694d57b82d15028eb19a9b437760bcacddae4977999"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spark_statset_1.json",
+      "bytes": 1952,
+      "sha256": "2f546856e698b4dc06f4cc9a4d53024771cb17afb607d9cd876076c4d01facb9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_discharge.json",
+      "bytes": 1299,
+      "sha256": "e7ae53f86be39357c1bc6e2fd9a2087b80b043578c1c81df2e09dc73e903fe81"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_lightning_warp.json",
+      "bytes": 1317,
+      "sha256": "a6c09438a646487a25955d3aead243e5746465287ee91d9fb6a103b9a761c9c9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_of_solaris_statset_0.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_of_solaris_statset_1.json",
+      "bytes": 758,
+      "sha256": "3130cb4f15dc1d6ca9b54c64ff31db808ab948f6be6c63cf4c6f0b7c49712164"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_of_solaris_statset_2.json",
+      "bytes": 1301,
+      "sha256": "85f17f0b369eb3b03e497e12695690a74ded92870e1e3c79fa7a4600f4e4dd12"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_storm.json",
+      "bytes": 3115,
+      "sha256": "0911ea1ac1def7c795f0b046c9063c4e16cef9f8826d270f74ca47d7346e9727"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_wall_statset_0.json",
+      "bytes": 1415,
+      "sha256": "1c642aafd7ee1e158797571a1c3657205e784d9d3f1a7b945ba6e98ef5e7ff1c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_wall_statset_1.json",
+      "bytes": 1143,
+      "sha256": "430fb42ee179e2a454016ec48d59e8bdfa925273de90066f07369fce1b129476"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spear_wind_vortex.json",
+      "bytes": 660,
+      "sha256": "2534c845b4ae14c516adf9597dee093bf09253862094cd87572b0d2cad795458"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spearfield_statset_0.json",
+      "bytes": 1415,
+      "sha256": "1c642aafd7ee1e158797571a1c3657205e784d9d3f1a7b945ba6e98ef5e7ff1c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spearfield_statset_1.json",
+      "bytes": 1143,
+      "sha256": "430fb42ee179e2a454016ec48d59e8bdfa925273de90066f07369fce1b129476"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spectral_bell_carried.json",
+      "bytes": 654,
+      "sha256": "086c24e5ce07d4f14722dcb66a5fc42fb1841d771c3aa550d9b81387d61d762c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spectral_bells.json",
+      "bytes": 2369,
+      "sha256": "fa832219efdc9394e9810fee1745d29be9cf074e7dde4dc156601d31d254eee7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spike_slam_statset_0.json",
+      "bytes": 1082,
+      "sha256": "4ab5950f81570e47db2806d1f0bf5df4174f07440b8fa3d68ffd1ea4f90dea15"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spike_slam_statset_1.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/spiral_volley.json",
+      "bytes": 1236,
+      "sha256": "0289c50dfcbb12aa95035fc65cfc2cc491ed89b5846a342fcd9b009d2310936c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/staggering_palm.json",
+      "bytes": 1104,
+      "sha256": "2faa16518a4089672966851f63dd6f2593e2886c3a3af4cf9ca505b371501958"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stampede_statset_0.json",
+      "bytes": 664,
+      "sha256": "57d48dacefcd6cab3dbef11914d3b8c6ee264bc532a76e183218cc36464845bb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stampede_statset_1.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stampede_statset_2.json",
+      "bytes": 565,
+      "sha256": "cca71cd5980be660a7e07038d98a4e9f9f460534e9c527b3c11c802e8e8cac87"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/starborn_onslaught_statset_0.json",
+      "bytes": 2462,
+      "sha256": "a27e0448ee03552bf64a4ffdbe4949cc2757b4c01a58227a911e3b8f852d44ca"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/starborn_onslaught_statset_1.json",
+      "bytes": 1128,
+      "sha256": "2ee56435a73f2e62d40c974c9168f6c8f092c6137ca45b2bb45b678ab5dc7d15"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stomping_ground_shockwave.json",
+      "bytes": 632,
+      "sha256": "0234a95d737b22aee61f4f9ca26a75374a556a4d67508f354b5a9c2fa55dfc73"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/storm_lance_statset_0.json",
+      "bytes": 572,
+      "sha256": "6db38c296993b5aa42564010664bc64f2f841eeafd620765726b2f64807acadd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/storm_lance_statset_1.json",
+      "bytes": 2138,
+      "sha256": "4fdfc38aaa74389ff678b75bb46f8a0930eef7c5d6619c928644e13f339d5c11"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/storm_lance_statset_2.json",
+      "bytes": 2165,
+      "sha256": "b2ce527fa30928c6d77d561ecaa649655ff0a716c209a84fa9cac3114cd47f57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/storm_lance_statset_3.json",
+      "bytes": 788,
+      "sha256": "c273bd9238534fb6ae158167c6ef73123f22be0feda4bb0e43969ff0e5e5b31f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/storm_wave.json",
+      "bytes": 1969,
+      "sha256": "426a03b548318eaafb3c92533c0a8885a15e0463ee4928341866ad2c1c26058d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stormblast_bolts_statset_0.json",
+      "bytes": 1708,
+      "sha256": "33fa275b5a24977488fff28b075279e72181a9268aff4ad5bbb7e994199809b4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stormblast_bolts_statset_1.json",
+      "bytes": 768,
+      "sha256": "a17725597cdf239485ac687befed14fc663b5b0736ebdd4e3b8e45905a338c78"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/stormcaller_arrow.json",
+      "bytes": 1646,
+      "sha256": "e9959c184ab033fcb03770713dbc6f68f15ceed6276211d1728c01a80c9d596c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_fire_djinn.json",
+      "bytes": 682,
+      "sha256": "7cae3a14dfaf1534dc9df3fac297e270e368db2027e1a9cf426692d6d4b3c4a4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_infernal_familiar.json",
+      "bytes": 817,
+      "sha256": "9ff32d93fd9186fcafd7c994856573e899a5fcb77e420a21377e74b94fd9b7a9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_infernal_hound.json",
+      "bytes": 817,
+      "sha256": "9ff32d93fd9186fcafd7c994856573e899a5fcb77e420a21377e74b94fd9b7a9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_meta_totem_slams.json",
+      "bytes": 487,
+      "sha256": "26c774c0aa25e113e4c6fc129c0724cbf462bd913f5ef5c5fc00d501c488156d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_meta_totem_spell.json",
+      "bytes": 888,
+      "sha256": "dde0e5c9c483bbb10b6a6957d6d12d17d4cfcce31df9b12feeccd6511842bf49"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_mist_raven.json",
+      "bytes": 510,
+      "sha256": "0919e59d5ccba185428a1ac7b7b18dd7c625b0bfc1779251dda9e9bf58782f88"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_rhoa_mount.json",
+      "bytes": 128,
+      "sha256": "8092ffd9d8c26794073f3bb34f1e9b5a030d7d762b8e6e5992fe382c561bc8b1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_spiraling_conspiracy.json",
+      "bytes": 1600,
+      "sha256": "0e49887b6ea733492ed78b9ce08fddaea4082523b2d9e658dc66040ff0e37c1a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/summon_water_djinn.json",
+      "bytes": 652,
+      "sha256": "6defcff04cad6ece08b5729d30fd96d22f1de9278774d14da7269b45b0325944"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/supercharged_slam_statset_0.json",
+      "bytes": 1753,
+      "sha256": "1765256b95c5d5e98931b042c4f8951f8080e8c0c1c6fcb8f34faa4160988928"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/supercharged_slam_statset_1.json",
+      "bytes": 1679,
+      "sha256": "711a839f2c0807725c1988e3a6ec9950460ef9842b8a0d8ff60a7cce5cbd8706"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/synchronisation_of_pain.json",
+      "bytes": 1727,
+      "sha256": "c58a6ede50f99c17fafbf21806bab22bfef73495298ce15d5117bf8fce5e4f45"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tame_beast.json",
+      "bytes": 1338,
+      "sha256": "6bb76ec65c08e75d380def094afabc6e03d2df57013dc9a5418f27d6c87ab636"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tangmazu_mad_flight.json",
+      "bytes": 2574,
+      "sha256": "4b9b6546f7a0a6d3c6d2ca0b2022fb5c9fa239a4a12dc568fb2a7f3969e9bf56"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/teleport_ball.json",
+      "bytes": 1328,
+      "sha256": "09169ab7c550ce739fcd8fcf36390ad7ff5a03491893c0641701dc8be6c0fe79"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/temper_weapon_combustion.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tempest_bell_statset_0.json",
+      "bytes": 1309,
+      "sha256": "e53c62c306737640628f23c83006957802d2e6621ec015df95f8ffed3d5b45ad"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tempest_bell_statset_1.json",
+      "bytes": 724,
+      "sha256": "3238f3afd3c0a8ee4ed246947507b97ef30bfb8dab5214b77f5344c276a96517"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tempest_bell_statset_2.json",
+      "bytes": 1138,
+      "sha256": "723555a5300e48458d95cb24fb5eb3ba9160ccd7f502c983a4d5c660fecc3e60"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/temporal_chains.json",
+      "bytes": 2164,
+      "sha256": "c76e41b384c6a400d6319be03fbbea8b5b585c776789552d525fac636ca5553d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/temporal_rift.json",
+      "bytes": 751,
+      "sha256": "4b87a37d318e242ea9c4586138fd112650185fef7025e642c20db7d34f549875"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thaumaturgist_mark.json",
+      "bytes": 1558,
+      "sha256": "0028cdac060046f29e4ebb7c25bc727dc4cb18ea6e2c5d6153bb1fa80c79acfb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thaumaturgist_mark_nova.json",
+      "bytes": 732,
+      "sha256": "6777d93a65a900337dc70f95fa849213adf886d31491ed9f2342fb8e51406bfc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/the_flawed_edict.json",
+      "bytes": 1598,
+      "sha256": "87ced712e2c73666ad3689e47bfad3bd2be29b2bab29812db0acf7d20fea1e91"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/the_stars_answer.json",
+      "bytes": 2817,
+      "sha256": "d56efab66b8daa11d22ea218a5f7e65cb361dc4429a8254536d779de0f7ae1f2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/the_stars_answer_comet.json",
+      "bytes": 1242,
+      "sha256": "896f7c587cb1c690976229db5edf6478e6bdf131206a44073d556ed56521f633"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thrashing_vines.json",
+      "bytes": 3750,
+      "sha256": "c6c7b41d9a4f4a0b05da2955b544e439ba1ef1be49e1f4184c8a31b0691532f9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/throw_flask_bleed.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/throw_flask_cold.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/throw_flask_fire.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/throw_flask_lightning.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/throw_flask_poison.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thunderfist_statset_0.json",
+      "bytes": 179,
+      "sha256": "3ed7c929c9340776c340d3713984e86eb4a595729a63c3989ad38e99bb9efb71"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thunderfist_statset_1.json",
+      "bytes": 1986,
+      "sha256": "4d73d88b87de723d5f4dcbc737743b26dfebfae67073e0c6a45b276b8fb4afe2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thunderous_leap.json",
+      "bytes": 1317,
+      "sha256": "a6c09438a646487a25955d3aead243e5746465287ee91d9fb6a103b9a761c9c9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/thunderstorm.json",
+      "bytes": 4939,
+      "sha256": "1c60a0c972174ae25534b94181c0a441f90e482d1634e39f927e530c15e829b6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/time_freeze.json",
+      "bytes": 1580,
+      "sha256": "c7bdcf45b87fcfa794e834f423f52dedd8974c6e5244f97b65a2f88755b42c27"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/time_of_need.json",
+      "bytes": 1024,
+      "sha256": "04ba245256aac67c43d9c8a7681b382f7b5b2e262e98153d66ddb9660f789326"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/time_stop.json",
+      "bytes": 1580,
+      "sha256": "c7bdcf45b87fcfa794e834f423f52dedd8974c6e5244f97b65a2f88755b42c27"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tornado.json",
+      "bytes": 3647,
+      "sha256": "25cac706e7d4326f9bfa88a3234a603870aa6d4d8ca8d944de40b2bf40dfacf9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tornado_shot_statset_0.json",
+      "bytes": 762,
+      "sha256": "3b3d0f9f57fab5a8b9b2cbaffa92fadb38989ba3271957c59315fabec8a3c16b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tornado_shot_statset_1.json",
+      "bytes": 3167,
+      "sha256": "351e1f8534178a9a28fc80e3ecf14d487c0f460deb1dc17d37a39ef1a675221b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/tornado_triggered.json",
+      "bytes": 1357,
+      "sha256": "f200413e9fa134908c8f6e6ef238b5d246b206d5bd0af0be45ef3a87d6c916d2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/totem_shockwave_quake.json",
+      "bytes": 722,
+      "sha256": "675d5a267c38d5a50881eab41281c6287bad30728fa538bc8c6301e32bc954f0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_domain_statset_0.json",
+      "bytes": 3706,
+      "sha256": "d27b700d7eac8e57601bd4a8e386a7c745015949485af955dee758c5f16aa821"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_domain_statset_1.json",
+      "bytes": 3200,
+      "sha256": "d888e083c5f4ec20f155e779ad547c26de164bd1b91f35c391558d3551a3df2d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_grenade_statset_0.json",
+      "bytes": 1186,
+      "sha256": "70efa388c997f6c3a6d6afd421565b2dba2b8763f58542607c52db2cf0bbc605"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_grenade_statset_1.json",
+      "bytes": 1405,
+      "sha256": "209f84e1cba913b99a2c35acf674740fe4dd08f790b539dbbde0b56a1649a36e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_grenade_statset_2.json",
+      "bytes": 595,
+      "sha256": "93a9aa7fba46185fa86cfac1ac5e4a198b6385fde49e3ca4e1d9fe50d4826ae9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_growth_statset_0.json",
+      "bytes": 1730,
+      "sha256": "d3be21958eb1b8ed5b6a2ea5f69ca5882e48d6fc734db9825200c1e3a1d2cdf5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/toxic_growth_statset_1.json",
+      "bytes": 1175,
+      "sha256": "32f94266b876046f30738c12db22d5cc6f83196f41b918c349130bf47fdaebc5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/transmutation_reservation.json",
+      "bytes": 273,
+      "sha256": "e2fdfcebbb6e38006531060fcccae7400cfe943a81f72849cef023e27057ee87"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/trick_shot.json",
+      "bytes": 1024,
+      "sha256": "b87417b6fc2548c11a087a18e477a9f5bcf8be0400163891878fc1c98b9faab2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/trigger_chaos_infusion.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/trigger_elemental_infusion.json",
+      "bytes": 1046,
+      "sha256": "f6ff4a35a8537c37b77c0396db6e440524f08c8d74c0701a634a4b475985f328"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_battershout_explosion.json",
+      "bytes": 1353,
+      "sha256": "41fa9272c4c398cdfe43a5de8696942006d1115692e57659db242332e5ee5efb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_bone_shrapnel.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_briar_patch.json",
+      "bytes": 1564,
+      "sha256": "529913dd8dbc962667d7fa72e28e13b8eb8808afccf98ccac628df716a23c558"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_caltrops.json",
+      "bytes": 2577,
+      "sha256": "837e23ef38dab03863307c36099cb6f7a375a02abe2dbbae56bdba7cb4a69b93"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_caltrops_on_dodge.json",
+      "bytes": 672,
+      "sha256": "be3dd1e6b46773409817c6096fd12041b47beb6580459d837347ad69284523ba"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_chaos_frog_explosion.json",
+      "bytes": 877,
+      "sha256": "09f7907d746efa58c10b8c3ff5f876d0c498be900033c72f4c320ef7240dde41"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_charged_mark.json",
+      "bytes": 1728,
+      "sha256": "0ff449cbdca7b41f562d5a75a0614740f5cee8437dd81468cc2ef9938d76c992"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_corrupting_cry.json",
+      "bytes": 1344,
+      "sha256": "cd544f6ac328a938289e1ea203942d35088c0cf6f5e2f515672787d926c5b733"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_creeping_chill.json",
+      "bytes": 990,
+      "sha256": "08f8ff0e6b7a0780bbd125b4fca6c506a61850ccefa0218065dc6149a224b9f4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_curse_zone_hazard_explosion.json",
+      "bytes": 1138,
+      "sha256": "526ebcbf21ada1f688d530d45dbc53d4aee88e568a8baf9a55b7180a1beb79c8"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_deadly_current.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_decaying_hex.json",
+      "bytes": 1029,
+      "sha256": "4a03ccc6df8a85f47e1718d7686fda9382c93863e4287ef1b1c205bb321798b3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_detonate_dead_on_landing.json",
+      "bytes": 1152,
+      "sha256": "6b7fd19f03d9d884b202785904f2b5090284bf42ea0e92ca968f81e3336215fc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_elemental_discharge.json",
+      "bytes": 632,
+      "sha256": "03ae52aad77d387248d1b972e02abcdc1cacec88fa9dadffb30fa29b0ef60278"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_empowered_spark_statset_0.json",
+      "bytes": 1238,
+      "sha256": "3c53122db247f03f25373694d57b82d15028eb19a9b437760bcacddae4977999"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_empowered_spark_statset_1.json",
+      "bytes": 1952,
+      "sha256": "2f546856e698b4dc06f4cc9a4d53024771cb17afb607d9cd876076c4d01facb9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_explosive_growth.json",
+      "bytes": 1118,
+      "sha256": "3ca9d61117ef7c5f85d86c6aea72fba89f546fee026c04c9c1837b1d395f3a30"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_fan_the_flames.json",
+      "bytes": 773,
+      "sha256": "a59d311b4a3111f229e85ff94e72be537db6f6f608710b8cccb81fcd70925c61"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_fiery_death.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_fissure_on_landing.json",
+      "bytes": 1498,
+      "sha256": "f02065b7fca2504eeb5f1293c34342d5b2b7b6f80b1b43868dbb0e8fb822433b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_fist_of_kalguur.json",
+      "bytes": 1304,
+      "sha256": "811a332d956c87866c278f060f035d6f80aff49615f3b08be2f7bcb7c82548b7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_fractured_self.json",
+      "bytes": 1783,
+      "sha256": "e90a2d6b1f6ea0c306e1ad2e9f3b2eb2a0e3da6d76b4764f88ad134a72bf5d79"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_freezing_word_explosion.json",
+      "bytes": 742,
+      "sha256": "196677254e5c3db6172fff3425dc71f6d540bfd80df4c2c59bf9e2b72a69531a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_frozen_vortex.json",
+      "bytes": 1403,
+      "sha256": "3638a302158b1a9de0d9c34bc107da6ca7c40c54aab36ae9b969881f75e5ebc1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_grounding_shocks.json",
+      "bytes": 2356,
+      "sha256": "6010ae0405be04629a6a1532e4eaa351d139f392fd0507c73cf48a6417c9e32b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_haemocrystals.json",
+      "bytes": 2221,
+      "sha256": "7f4d25998853e0596772c75577ac34d9e937fc7f006249cc5a191616db32f441"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_hatching_elementals.json",
+      "bytes": 1456,
+      "sha256": "cab176837cfb89e92155962ae0b8bae0a3fbb36bb5f7dbff7cc43e7ad746912e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_lightning_detonate_dead.json",
+      "bytes": 871,
+      "sha256": "dc08ae83de2b72110212504d6bed2a16db0d41517be1231ee565cd1256d2d423"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_living_lightning.json",
+      "bytes": 2629,
+      "sha256": "a3fc9955b60ccfbdfa90ea429a56b533df18b163f1332800a1228aea6318419f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_mana_flare.json",
+      "bytes": 879,
+      "sha256": "4256c29170fabe2ef41109e0b29f0b394c0d22eb28c048dd1a37529debf7ce83"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_miniature_bell.json",
+      "bytes": 1480,
+      "sha256": "43517fbe81a1705a8c6e019c1c899f64584679b84acafb7296b6ede8c4a83a9d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_molten_shower.json",
+      "bytes": 856,
+      "sha256": "51eae9c92adbe5a83bdde1e9afa4956c0295b6cafb52aa54b58686170f3f7da4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_morrigans_insight.json",
+      "bytes": 1117,
+      "sha256": "3be75baa3a6fa18df340a5fdc3b4d97b949a7fdbefb25e0a519433126e36f281"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_paquates_pact.json",
+      "bytes": 1432,
+      "sha256": "7bd8bb62626544dcede4646157edc197773d720a79e833c7d24b4f0af739d132"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_pillar_of_flame.json",
+      "bytes": 1270,
+      "sha256": "5391bc8533175c8ace7323b063b166a43ca50bd75e8eb88eaecb28dbef4cb869"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_shocking_rift.json",
+      "bytes": 3049,
+      "sha256": "67d14d8be76da2b1df3ccee91d77ad30c09aa55b809d6c3b97a4f6f7e33b6039"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_spiked_gauntlets.json",
+      "bytes": 880,
+      "sha256": "f8881e8330e4900535f94ff441be5e7bbf962d1b0189bbf77e35a1c1c6f6b0f2"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_splinter_explosion.json",
+      "bytes": 900,
+      "sha256": "fd4f7cdd8b38e54b1738887fad6ce5befa22e09a127288b49e03f9194c5118a5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_support_from_the_grave_ice_fragment.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_support_frozen_spite_ice_fragment.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_titanic_arrows.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_volcanic_eruption.json",
+      "bytes": 1094,
+      "sha256": "65485ebbdb7359428f2c383079efeeaf253f4ade994ade5bb775ec86b17da212"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_wind_dancer.json",
+      "bytes": 2149,
+      "sha256": "2dbaf8fd868f5feafeda4f5be0786559e1fa11a438c8248107f70536ce818e33"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triggered_winnowing_flame_pillars.json",
+      "bytes": 1187,
+      "sha256": "573c9d8aade6aa6d46e53ec5c5a66cabd447120a352418c0fa082a7994261e17"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/triskelion_cascade.json",
+      "bytes": 1685,
+      "sha256": "ea04fb356129173c5321e2cb9e5fe24f2a9e45e1edde88299e96da6631121341"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/twister.json",
+      "bytes": 3115,
+      "sha256": "0911ea1ac1def7c795f0b046c9063c4e16cef9f8826d270f74ca47d7346e9727"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/unbound_avatar.json",
+      "bytes": 606,
+      "sha256": "16569e3c63127ae6e4c31bd9330941331391ec645d028c512d059be836f998af"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/unearth.json",
+      "bytes": 2607,
+      "sha256": "4530c41900b88230b0d8868510071288392646dbe1a80cab065fcf42caebcf6e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/unleash.json",
+      "bytes": 1186,
+      "sha256": "062f9314c447bf3112232c61ca669b1a0013342a390dc1153090c1e0141c1a4a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/valakos_charge.json",
+      "bytes": 1129,
+      "sha256": "0d7fa1dae4003cc2a668d5d51f595dd358933fd203a3b4ec9b539cdba13181e5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/valakos_luck.json",
+      "bytes": 1129,
+      "sha256": "0d7fa1dae4003cc2a668d5d51f595dd358933fd203a3b4ec9b539cdba13181e5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vaulting_impact.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vaulting_impact_statset_0.json",
+      "bytes": 1032,
+      "sha256": "b99bda2abbe3c833e6e658e3a83402cc45c48b2a6fc4bd0c899fbd636e3207ac"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vaulting_impact_statset_1.json",
+      "bytes": 1455,
+      "sha256": "9ce0c806f065ded87bda8196d9d8c33dfb233ffe2f403549256389ec87a757d9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/verisium_manifestation.json",
+      "bytes": 265,
+      "sha256": "c9e61ba72a42e5bfae539f707a96a4ace6a8fe8d44fa17c53757e14bb477c72d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vile_disruption.json",
+      "bytes": 1197,
+      "sha256": "c8b1d3549998173fef396287cfffd523499ad4fc26b33d07cb4e11816a0a75ac"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vine_arrow_statset_0.json",
+      "bytes": 913,
+      "sha256": "6f0aee7ad9bf764ba5f64381cad276c61bf6167acb769c43dc0cf25f82f78c2d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vine_arrow_statset_1.json",
+      "bytes": 2537,
+      "sha256": "509e64916edaaa538878d8ded2675965c8f461806c6b992e1d8ae4156b2ccba3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/virtuous_barrier.json",
+      "bytes": 2683,
+      "sha256": "0a862d516b56823d015e2133aa37bb8dd0e7915553d80acb6b806608cd5ab92c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vivid_stags.json",
+      "bytes": 1294,
+      "sha256": "dbb5c2affa6ac22056af50e67dee37c94fe892957c9965e29519470af3974c33"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vivid_stampede.json",
+      "bytes": 2211,
+      "sha256": "4acea92b029e7cfaec0020d869fda137a577d78ff452886a016cdebd2ed6edaa"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volatile_dead.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volatile_dead_statset_0.json",
+      "bytes": 1111,
+      "sha256": "7a0a7714de5e121188e5ed3a51b4a544664b5fa4284530bbf13c2ae4b6fc50cb"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volatile_dead_statset_1.json",
+      "bytes": 632,
+      "sha256": "58d13e0a5bc184996c8f81a234b62a79470c8adc0e7e471fda29894ec53eb269"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volatile_dead_statset_2.json",
+      "bytes": 764,
+      "sha256": "005f52a2c32a764c85c7dbb562adbe1867270726615b315c87f2abbcbb625b3c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volcanic_fissure.json",
+      "bytes": 1741,
+      "sha256": "5a753852c680542dec0a409f095544a8f8d6927647d094321220c0e83340aba4"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volcano_statset_0.json",
+      "bytes": 2431,
+      "sha256": "1a732a2fd838d538b8fbe9f83e70576d4fb0aeda6a0b408ccfcaf74aa78385e3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volcano_statset_1.json",
+      "bytes": 2180,
+      "sha256": "8500eeb4914c7491aad1a0ae2a1ba012f5472adbacb7ba847455430bbc46fc52"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/volcano_statset_2.json",
+      "bytes": 40,
+      "sha256": "aa3daf9dacf9eb62c5d768b503ced0ceee6d8fa964de968bdb73b7f23688809e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/voltaic_barrier.json",
+      "bytes": 1578,
+      "sha256": "a3b1f81e5bbc80f7bc80051ff83dcfe31f51425e949d15ad1978c5cdd63ab1ee"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/voltaic_barrier_triggered_chain_lightning.json",
+      "bytes": 1315,
+      "sha256": "9810c79c25e2367272addeb9c562674a945af996906008fcea587b6aa365cd18"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/voltaic_mark.json",
+      "bytes": 3425,
+      "sha256": "dd428350da727d7f439b14ba968db4ad1b4f27e9afd562c59576c071fd902d37"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/voltaic_mark_nova.json",
+      "bytes": 742,
+      "sha256": "196677254e5c3db6172fff3425dc71f6d540bfd80df4c2c59bf9e2b72a69531a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/vulnerability.json",
+      "bytes": 1453,
+      "sha256": "03a88159fae104f0d0492f60c664882c8dd749763d5a1ed249525d33eae5f304"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/walking_calamity.json",
+      "bytes": 3639,
+      "sha256": "c7db4a88b040d1235536190a5e2a3b93bd5b6880f53f0c093c5e76d637409b57"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/walking_calamity_meteor.json",
+      "bytes": 1242,
+      "sha256": "1c2304a3b5169c8e24eb914ca55876770b448a19ae9546fa59998db1b9e86494"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/war_banner.json",
+      "bytes": 2863,
+      "sha256": "2228352c257e3425e42d51738b74862846bed16d5e4df1fdeb43d84f6e8ce333"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wardbound_minions.json",
+      "bytes": 2000,
+      "sha256": "b8184f7dbd1387e7f83c8b711fa404d90f08d0a64d72770e8fb5d9de8fa09228"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/warding_steel_nova.json",
+      "bytes": 959,
+      "sha256": "c033cb308f643a638cbbdf8d74425d08f681225e90c3f5b6c385f9ba81ded682"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wave_of_frost.json",
+      "bytes": 690,
+      "sha256": "cd365f37ac5e29ca4fe66f295f9c19491ca0e28e933794196f17b99cc0c5d8f3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/whirling_slash.json",
+      "bytes": 1256,
+      "sha256": "79efca102eabb28e781ce258fa33e7a3c9ac3891f0cc8b3d50d287c751f02a81"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/whirlwind_lance.json",
+      "bytes": 2585,
+      "sha256": "df294532490575f88016b8d2b034b630e5c62abb354192506e12913e484b5966"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_blast.json",
+      "bytes": 865,
+      "sha256": "da10f9ec1bba4ff58170586480d3415a6150afc29d79b031b676c58f764dd35a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_dancer.json",
+      "bytes": 1197,
+      "sha256": "e85fcac5b5a38df19115cd65366a571d7530c9c651c382d09dc7aa703bb58dfc"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_palm.json",
+      "bytes": 1104,
+      "sha256": "2faa16518a4089672966851f63dd6f2593e2886c3a3af4cf9ca505b371501958"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_serpents_fury_statset_0.json",
+      "bytes": 1550,
+      "sha256": "2feff1de1e22b23e717870b83cd9eefb9052a640b6f31077443e14a736d43514"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_serpents_fury_statset_1.json",
+      "bytes": 1254,
+      "sha256": "4cffb8adb12702e69c1690803eaca356c19d6d647415adf5c7f77604087f3f17"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wind_serpents_fury_statset_2.json",
+      "bytes": 797,
+      "sha256": "b0355f36eb9c4b55982298cc5c3d3ece376dd6f12f53863b86d8ddf789958cce"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/windstorm_lance.json",
+      "bytes": 2111,
+      "sha256": "2b71ecacdd543d5f0a58c9eb2d0e0e491986fbdf5adb25bb366d77c8438a9cd9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wing_blast_statset_0.json",
+      "bytes": 1090,
+      "sha256": "069275b65b5cea69b4dbfab6dab157fa1d9ac3bd0727c95e31261e4a84f69356"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wing_blast_statset_1.json",
+      "bytes": 1288,
+      "sha256": "b44e0fe2923789905ccf951ef432cd9a66f51d993461f1ec89c47ade7368e4be"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/winnowing_flame.json",
+      "bytes": 102,
+      "sha256": "5c3efd87e610558a478a3345ced6587d3cd9589b940a94334dab8a1a4b312ec6"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/witch_hunter_mark.json",
+      "bytes": 2923,
+      "sha256": "f15929fbc637496134c8a0c37c30634540182b83c97ed890252ceb1acd7f59f5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/withering_presence.json",
+      "bytes": 1138,
+      "sha256": "e38868e08724f17b46a05a2b190c64f6be76fc9c5ff520ca59a784e22e4c0c81"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_cross_slash.json",
+      "bytes": 1937,
+      "sha256": "c7bc9c76a055a6ba790254c6cb428d3549ff169d42fc4bfb6a6fa4c227fd0926"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_cross_slash_mark.json",
+      "bytes": 1124,
+      "sha256": "e66fa93b29be9ef8598399c299b36f021816b7a61e32bcf71bf6313c3fca9c7a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_lunar_blessing.json",
+      "bytes": 2483,
+      "sha256": "bb3cd660d22b10100524f3ad2fa18bf44cecc025f02612c79bf14025c41e5c4b"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_lunar_blessing_beam_attack.json",
+      "bytes": 2159,
+      "sha256": "bd9cf242ae46318d8169f27ac8d337000f768c3e495e7e0a3abe3d4878af3c76"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_pounce_statset_0.json",
+      "bytes": 626,
+      "sha256": "5db9929013ffdda4439a6be1d4866131797cfba361fadaf3961a60da4b2217ef"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_pounce_statset_1.json",
+      "bytes": 797,
+      "sha256": "b0355f36eb9c4b55982298cc5c3d3ece376dd6f12f53863b86d8ddf789958cce"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wolf_warcry.json",
+      "bytes": 716,
+      "sha256": "9fecaa48f7c27d450a683f5f597e73321b354d3d0d8290507a71c230fb98f0b0"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wrath_aura.json",
+      "bytes": 933,
+      "sha256": "2e061fe61412507ac43cc7c71c1fe7220eba2a026f481dd30b9657e991de938f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wyvern_devour.json",
+      "bytes": 1493,
+      "sha256": "a963ce72534da0de508654042dfc3442cb27257f8a00374da9d49a4a50efb180"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/wyvern_flame_breath.json",
+      "bytes": 1328,
+      "sha256": "ccb9b220188e1ec0967cdab80f25fce6fdee6ac4cc563018ffc06871fe382c95"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/active_skill_gem_stat_descriptions.json",
+      "bytes": 109197,
+      "sha256": "ae75020f64d8b1c011f068bb27a4e2395b1156364b87a1b72f8b529647718b9e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/advanced_mod_stat_descriptions.json",
+      "bytes": 13824,
+      "sha256": "10598f8a7441a1493d68aecd35cd7badb8563e50ed3b0e63d41c2a0778acf993"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/aura_skill_stat_descriptions.json",
+      "bytes": 31976,
+      "sha256": "90314b26a1b1359988ec4f9853abcff5fcd56e9a543bebdf7a1abfa854b97376"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/banner_aura_skill_stat_descriptions.json",
+      "bytes": 7025,
+      "sha256": "73ae45d829290fe0f13be5d682cec42db459d434fa1311fd9116bf18dd190b3e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/beam_skill_stat_descriptions.json",
+      "bytes": 1040,
+      "sha256": "d92cdb7e13f8f8a68268d80d5a7b1dc0e9cda6822f9f6c7614c20d72afe38ebd"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/brand_skill_stat_descriptions.json",
+      "bytes": 5066,
+      "sha256": "bb654063f429d77a5e7fd8c6fb24e3804b4f724cda68dd0a4880d1f9c1029124"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/buff_skill_stat_descriptions.json",
+      "bytes": 21064,
+      "sha256": "5e0352577aeccd6fe0db89956f5d9014d447b6024f91ecd7f3441922da6fd03c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/curse_skill_stat_descriptions.json",
+      "bytes": 29225,
+      "sha256": "ca63617f853dfbf971dff63b076c35bb8aaca8a38e9addf637111cb588f5b51f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/debuff_skill_stat_descriptions.json",
+      "bytes": 9691,
+      "sha256": "e396be5c18d231458ef2200704425c0216a216ae070da95de59337a6ab2559b9"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/gem_stat_descriptions.json",
+      "bytes": 518672,
+      "sha256": "a80bb5e63ef13d2e3ca6abaa3c2ec1eb38b00b3afc11b5e95765943378548892"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/meta_gem_stat_descriptions.json",
+      "bytes": 10414,
+      "sha256": "4b5c8959119f246c9bc5b427b66560a9691cad94789c5e4768a7a55384a826c5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/minion_attack_skill_stat_descriptions.json",
+      "bytes": 72033,
+      "sha256": "c222652905abaf9faec2fcf271d016a1b54e221dd46deb30af8d8b7637ff8b3e"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/minion_skill_stat_descriptions.json",
+      "bytes": 140472,
+      "sha256": "f13b894f77d84f04f31ff5a276a0526c0d2ecae3c1de2d5ea3bfda0db9eae233"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/minion_spell_damage_skill_stat_descriptions.json",
+      "bytes": 39232,
+      "sha256": "43202f4b66b8543baee2df6a56766c4d181809f21cc4fb4f05a1b61d433056f5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/minion_spell_skill_stat_descriptions.json",
+      "bytes": 3668,
+      "sha256": "db678155407201d7e7838c071b105658d5ee788c80daf7bd1919c94fe12506f1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/monster_stat_descriptions.json",
+      "bytes": 7124,
+      "sha256": "cd0a29e4b3258ea331ad5da576af5fda8e83b6ed6287911d65159c9ae41e3346"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/offering_skill_stat_descriptions.json",
+      "bytes": 5734,
+      "sha256": "6124e5bdfb0a879e05b534f64185aaa0df52e42da37d3a44e3feac607b758640"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/passive_skill_aura_stat_descriptions.json",
+      "bytes": 7336,
+      "sha256": "131d7718594266d8733a3ffec200605a63e1fde821094647838e309af03d9cc7"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/passive_skill_stat_descriptions.json",
+      "bytes": 61873,
+      "sha256": "4ffdc000f9b0156b88267a41d5ef54c414cd9a543479277a1116aae12d202e6c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/secondary_debuff_skill_stat_descriptions.json",
+      "bytes": 357,
+      "sha256": "4488fbf44d34806573062495beee3ec981f13c6b35408301d91493605e8b4429"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/single_minion_spell_skill_stat_descriptions.json",
+      "bytes": 11348,
+      "sha256": "7395fd92e2fa92334e4191a108b60d530b0570a1811889b3fb815519c47b016a"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/skill_stat_descriptions.json",
+      "bytes": 607802,
+      "sha256": "ee79a3eb0c2a15e88acd146c3387bb15c366407489cbef0fc918a3e5b154fa5c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/stat_descriptions.json",
+      "bytes": 3537927,
+      "sha256": "76aa85aa36e33e5b48816a5a13ace36cb7db0f15926b3f9539bd6d1157e35d88"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/tincture_stat_descriptions.json",
+      "bytes": 37177,
+      "sha256": "78d07e8ff62a2f52d2f333fc1ed3117675d90da872cc978eb37a02ba6c2e1cde"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/utility_flask_buff_stat_descriptions.json",
+      "bytes": 1425,
+      "sha256": "6c54924eeaaf09f1cb0557684af2bd2bc68c109adb0e10a1a8f83d5e8f223fc5"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/variable_duration_skill_stat_descriptions.json",
+      "bytes": 2263,
+      "sha256": "31dc5c95ddb0a2403c2796e1be23920c9f54e456bc30d3b8f298c2e9936d3d9a"
+    },
+    {
+      "path": "pob-data/poe2/TattooPassives.json",
+      "bytes": 106998,
+      "sha256": "479b1f1c4b58cdef676db4b1f8708fbca1c8358e6891f97fe9fba6cb3ad304a4"
+    },
+    {
+      "path": "pob-data/poe2/TimelessJewelData/LegionPassives.json",
+      "bytes": 234040,
+      "sha256": "80e2a9710ac72d2a417731163e3ad1809e8a78e477fe45aedaca3d363a64f84f"
+    },
+    {
+      "path": "pob-data/poe2/TimelessJewelData/LegionTradeIds.json",
+      "bytes": 1146,
+      "sha256": "ec9127f242292e9fdf6927db5d693cb2634ee23aa360f71de38574809d423c24"
+    },
+    {
+      "path": "pob-data/poe2/TimelessJewelData/NodeIndexMapping.json",
+      "bytes": 98070,
+      "sha256": "cdf5c28cb66eed4f521c8251cfd9ec21d3345f7b46afc179dd7dfaa07ad1f5f0"
+    },
+    {
+      "path": "pob-data/poe2/TradeSiteStats.json",
+      "bytes": 1134801,
+      "sha256": "24509b93fa0c1b922c3aa18591b8d504c0555f63c69b59c4ab98f31aaf61ebcf"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/Special/Generated.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/Special/New.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/Special/WatchersEye.json",
+      "bytes": 51112,
+      "sha256": "978f493244890b49872b2ef5a6a8f35568e214b17bf82af9cab6d57cb2fbd3b1"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/Special/race.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/amulet.json",
+      "bytes": 9914,
+      "sha256": "2d58ad747b829cd48a1662ad191a201e7b81faae2face45069eced66ab969f87"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/axe.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/belt.json",
+      "bytes": 8651,
+      "sha256": "77b36a5060242007c1ad19a06958fa93d932f91d7859795429ff15bcda8e4e16"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/body.json",
+      "bytes": 28007,
+      "sha256": "f48778789586f7b8ba2b2a5bd62aa2e14838a8c85bc501ebc6832207061b51a9"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/boots.json",
+      "bytes": 8021,
+      "sha256": "9d213096adbbad5d339f89aa361ae0d0f43314e6afd5214dabaf3fd5e8b03334"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/bow.json",
+      "bytes": 3727,
+      "sha256": "65fc2f40f1907216fe51d8c15024c4f19e11e4f3de0db5053a4834bdcc55f6c0"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/claw.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/crossbow.json",
+      "bytes": 1781,
+      "sha256": "d7fd7658052ab1bb6d231af65f8d9b33d85f6d7e2a7d2f2f503515947e176ad2"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/dagger.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/fishing.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/flail.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/flask.json",
+      "bytes": 5360,
+      "sha256": "2f1e97f84edf9f7f12c6f6b617aaf4cc664383579b7f351892897ac2b299018d"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/focus.json",
+      "bytes": 2658,
+      "sha256": "b225f9ee08d0b2d6c9c5640df7c387d04e7fa95232fd12fdf62066c4eb601d4b"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/gloves.json",
+      "bytes": 11957,
+      "sha256": "0c6d82bba9e32c93aefc10661cb7b678ce49ebc600a2f8c1bfbbaed794ebc6ca"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/helmet.json",
+      "bytes": 16879,
+      "sha256": "fbd9f224e820e955e12a0d910d07f1788556e030443fdc5137bb21142ca83a0b"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/incursionlimb.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/jewel.json",
+      "bytes": 3934,
+      "sha256": "4d3540ca1e1dac18bef5b6332917a4c1d0fe612fe15162f117255b56b844382c"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/mace.json",
+      "bytes": 8695,
+      "sha256": "2dc335bf91e3832d1f65d9cf3bcb931cae5b7688b63b31a4d98537a91d3781df"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/quiver.json",
+      "bytes": 3121,
+      "sha256": "b45a5a46bdfbcd9be515761e80097e49fadb90ef7806e8ed52418bbf4d240bb6"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/ring.json",
+      "bytes": 14952,
+      "sha256": "349626428a8617ed379f10c63d7d4f55974b09a6a3711dbf8b6133c17569f720"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/sceptre.json",
+      "bytes": 4207,
+      "sha256": "8ec1d1d89169b661b44b5cf491efceff377c5d79f325dfe74fd5740cb6308d18"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/shield.json",
+      "bytes": 12698,
+      "sha256": "9e93435549960d06b8a5d40409d0814565c053b20ac93906096b7fc75508223f"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/soulcore.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/spear.json",
+      "bytes": 4029,
+      "sha256": "45276b4fd7388b6c2c20bad65203de953a3bb20a6bd6c56713e01ae28f328828"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/staff.json",
+      "bytes": 8095,
+      "sha256": "f3e04bb0abfe6d18cc9fd435b99222d436b98032488add7d582855c977fd8500"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/sword.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/talisman.json",
+      "bytes": 2032,
+      "sha256": "d13dacad17f1a3f8c30294777d1ddd5eb6069b4d6a4693f04bf1cbb02e88e6e5"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/tincture.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/traptool.json",
+      "bytes": 2,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/wand.json",
+      "bytes": 2585,
+      "sha256": "2db8089db3e6a9dbf76a0e23d5b965ce73871505a031d43ea1fff9b1ea251f2a"
+    },
+    {
+      "path": "pob-data/poe2/VerisiumCrafts.json",
+      "bytes": 106726,
+      "sha256": "e7f4a072f60a5630e5689554767bd57aab03a827df0bee0f8ee896506e72b700"
+    },
+    {
+      "path": "pob-data/poe2/WorldAreas.json",
+      "bytes": 146942,
+      "sha256": "9e104c49cc7d6b4232d30fd3ef8a132d579457ebd4ba27df649dad7eda1c6243"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "wraeclast-wayfinder",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "data:pull": "pnpm --filter @wayfinder/data pull",
+    "data:verify": "pnpm --filter @wayfinder/data verify",
+    "data:migrate": "pnpm --filter @wayfinder/data migrate",
+    "data:prune": "pnpm --filter @wayfinder/data run prune",
+    "data:repair-blob": "pnpm --filter @wayfinder/data repair-blob",
+    "data:record": "pnpm --filter @wayfinder/data record",
+    "data:set": "pnpm --filter @wayfinder/data run set",
+    "data:check": "pnpm --filter @wayfinder/data check",
+    "data:refresh": "pnpm --filter @wayfinder/data refresh"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

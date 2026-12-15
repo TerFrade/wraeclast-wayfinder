@@ -1,0 +1,569 @@
+{
+  "sourceId": "repoe-poe2",
+  "commit": "70f3cab9de23ffec9f1f514741074f02380405ab",
+  "recordVersion": 1,
+  "patch": "1.0.0.4",
+  "patchSource": {
+    "path": "version.txt",
+    "text": "1.0.0.4"
+  },
+  "validation": {
+    "checkedAt": "2026-12-15T15:11:29.531Z",
+    "checkerVersion": "1.0.0",
+    "summary": {
+      "ok": 109,
+      "fail": 0,
+      "quarantined": 0,
+      "noSchema": 12334
+    },
+    "files": [
+      {
+        "path": "data/ascendancies.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/augments.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Active Skill Gem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Amulet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/ArchnemesisMod.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/AssassinCoin.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/AtlasCurrency.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/AtlasUpgradeItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Belt.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Body Armour.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Boots.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Bow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Breachstone.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/BrequelFruit.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Buckler.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Claw.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/ConventionTreasure.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/CrestShield.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Crossbow.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Currency.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Dagger.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/DelveSocketableCurrency.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/DelveStackableSocketableCurrency.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/DivinationCard.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Expedition2Logbooks.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/ExpeditionLogbook.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/FishingRod.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Flail.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Focus.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/GiftBox.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Gloves.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistBlueprint.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistContract.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistEquipmentReward.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistEquipmentTool.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistEquipmentUtility.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistEquipmentWeapon.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HeistObjective.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Helmet.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/HiddenItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Incubator.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/IncubatorStackable.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/IncursionArm.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/IncursionItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/IncursionLeg.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/InstanceLocalItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/ItemisedSanctum.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Jewel.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/LifeFlask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/ManaFlask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Map.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/MapFragment.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/MemoryLine.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Meta Skill Gem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Microtransaction.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/MiscMapItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Omen.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/One Hand Axe.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/One Hand Mace.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/One Hand Sword.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/PantheonSoul.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/PinnacleKeyStackable.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/PinnacleKey_OLD.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/QuestItem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Quiver.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Relic.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Ring.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/SanctumSpecialRelic.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Sceptre.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/SentinelDrone.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/SkillGemToken.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/SoulCore.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Spear.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/StackableCurrency.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Staff.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Support Skill Gem.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Talisman.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Targe.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/TowerAugmentation.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/TowerShield.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/TrapTool.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Two Hand Axe.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Two Hand Mace.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Two Hand Sword.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UltimatumKey.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutReservationGemStackable.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutReservationGem_OLD.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutSkillGemStackable.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutSkillGem_OLD.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutSupportGemStackable.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UncutSupportGem_OLD.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UniqueFragment.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/UtilityFlask.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/VaultKey.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Wand.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/base_items/Warstaff.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/characters.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/gem_tags.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/item_classes.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/mods.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/skill_gems.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/skills.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/stat_translations/gem_stat_descriptions.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/tags.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/uniques.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "data/world_areas.json",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "exported-version.txt",
+        "status": "ok",
+        "issueCount": 0
+      },
+      {
+        "path": "version.txt",
+        "status": "ok",
+        "issueCount": 0
+      }
+    ]
+  },
+  "reviewer": null,
+  "notes": ""
+}

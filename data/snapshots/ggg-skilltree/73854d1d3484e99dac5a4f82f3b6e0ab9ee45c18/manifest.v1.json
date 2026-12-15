@@ -1,0 +1,225 @@
+{
+  "sourceId": "ggg-skilltree",
+  "name": "GGG PoE2 passive skill tree export",
+  "repoUrl": "https://github.com/grindinggear/poe2-skilltree-export",
+  "commitSha": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+  "commitDate": "2026-12-11T13:09:41+13:00",
+  "retrievedAt": "2026-12-15T14:08:21.547Z",
+  "includedPath": null,
+  "toolVersion": "1.0.0",
+  "license": "not stated upstream",
+  "patch": null,
+  "knownGaps": [],
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 184,
+      "sha256": "280b89504bb475b8ad818b01dc2c1fb3ce59f03dc629f32d0013e5c5f3cb7a9a"
+    },
+    {
+      "path": "assets/background-druid.json",
+      "bytes": 916,
+      "sha256": "f095accf3aec4fb6589bd5cec5a07b75d374f7c1150e8cf55cc929acd5c8279c"
+    },
+    {
+      "path": "assets/background-druid.webp",
+      "bytes": 567414,
+      "sha256": "c5ca72d61154b1502bf09ccdd09fac3098f876098ed5b3a59a2f783c3f803557"
+    },
+    {
+      "path": "assets/background-duelist.json",
+      "bytes": 926,
+      "sha256": "6f853fad2ee6039f2f2b20b12f5bee5727af5918d8c5515f9302eeb4f81e3c78"
+    },
+    {
+      "path": "assets/background-duelist.webp",
+      "bytes": 577006,
+      "sha256": "d044704a5758eb295bcc5e1bcadcd4cbc4536ec71d591633adba0c29505a81d7"
+    },
+    {
+      "path": "assets/background-huntress.json",
+      "bytes": 931,
+      "sha256": "e6a459eb52402d08169b63cb2453c16bb9fe4bdef913db8a15fb196c7e2fb1b2"
+    },
+    {
+      "path": "assets/background-huntress.webp",
+      "bytes": 564864,
+      "sha256": "411b230bf639b4f3d4639a81b89f1f8ca79571508ccc8a7e57f6820639649314"
+    },
+    {
+      "path": "assets/background-mercenary.json",
+      "bytes": 936,
+      "sha256": "ba9f0cdf1260bb16c5b283b8ccdfefe9bea38b6fb722025b4e54b2522ee22873"
+    },
+    {
+      "path": "assets/background-mercenary.webp",
+      "bytes": 361630,
+      "sha256": "b7bf229ba6a2c30cb522c2967799f48ed6bc6d834fca26b3acfcf8c893dce113"
+    },
+    {
+      "path": "assets/background-monk.json",
+      "bytes": 911,
+      "sha256": "3ceaa538a2e073893f67002aef567d30c10b3f5b5a056b41a880aa801c58d24c"
+    },
+    {
+      "path": "assets/background-monk.webp",
+      "bytes": 447658,
+      "sha256": "634d7d3b07ab3067c9b8096336f23ac88c9c4dc05e566515706583c41b88c48c"
+    },
+    {
+      "path": "assets/background-ranger.json",
+      "bytes": 921,
+      "sha256": "aacc84edd2d3f9e971214d1dae3aac425f2eb4a3834b5faf6ca9fc3c2e6815f4"
+    },
+    {
+      "path": "assets/background-ranger.webp",
+      "bytes": 397150,
+      "sha256": "53978d611dd6b2b312e78460c13f04b2e89d7e2a93959595d5626495a24eb53b"
+    },
+    {
+      "path": "assets/background-shadow.json",
+      "bytes": 921,
+      "sha256": "a72b252676d12cf5fe0a844657f72747e4d4c9c5e4d51a0ab262e487293a5d04"
+    },
+    {
+      "path": "assets/background-shadow.webp",
+      "bytes": 396092,
+      "sha256": "506663bfdb5f789d845ce5bf308a5112adca717131abd9c54cff6753209c83a3"
+    },
+    {
+      "path": "assets/background-sorceress.json",
+      "bytes": 936,
+      "sha256": "33063d28f88e6317506072c035acdea1d3bd18f389f53f28586c9fdd04e49901"
+    },
+    {
+      "path": "assets/background-sorceress.webp",
+      "bytes": 466184,
+      "sha256": "fe1e80be86fcea8d44ec3e9b84901cd8ae8731c1abe0d40286499ecf9e2e37d4"
+    },
+    {
+      "path": "assets/background-warrior.json",
+      "bytes": 926,
+      "sha256": "8cdee8ca3cc83b537351c6ee89e2a1e11d868a83c2ef99b1f95da07f7610fd70"
+    },
+    {
+      "path": "assets/background-warrior.webp",
+      "bytes": 324394,
+      "sha256": "6022abc8613650de6b576fec5e1315fbf2b1c1e587f561076bdfc5ad5663cce5"
+    },
+    {
+      "path": "assets/background-witch.json",
+      "bytes": 1099,
+      "sha256": "f0ae17c8b08b7e9885bc3bb5da9d698e61da9cf8cee6b20404bc648f3bf05ccc"
+    },
+    {
+      "path": "assets/background-witch.webp",
+      "bytes": 533532,
+      "sha256": "65f72d5c6a3baf94281c3874770b70a7c55013f63be4169e31ccf3c4881d5a86"
+    },
+    {
+      "path": "assets/background.json",
+      "bytes": 359,
+      "sha256": "82d9186e24f3556e1053bcfe5dc9eef1d6062e568b254be5b501ca5639b2b65b"
+    },
+    {
+      "path": "assets/background.webp",
+      "bytes": 106,
+      "sha256": "97a2fc6f454cc1628f2ba109e3d2adf1c281dd260a592f39d7dba09218f6797b"
+    },
+    {
+      "path": "assets/frame.json",
+      "bytes": 8030,
+      "sha256": "3f1cab7ce7eb41ccbcdb7f136243e86a0eeedd1c4cebc80853e4edda7351c8f3"
+    },
+    {
+      "path": "assets/frame.webp",
+      "bytes": 92112,
+      "sha256": "30cd2b70f2e98a72169a4621e2faf9794bc0d6bed2d36bddb64ed5fc749d3332"
+    },
+    {
+      "path": "assets/group-background.json",
+      "bytes": 559,
+      "sha256": "8d8e85d6ee1bba980bfddcb1f50bbe80d14bc05529964bcc6f201b135dd62b1e"
+    },
+    {
+      "path": "assets/group-background.webp",
+      "bytes": 473612,
+      "sha256": "9ab11bf6007372991727257a1e576f78872a782d048d21a382d4748ca4828a69"
+    },
+    {
+      "path": "assets/jewel-radius.json",
+      "bytes": 3510,
+      "sha256": "0b50892608285c1046768e0877cb02e2290cd9c8a0623044cce28ed5caaed27d"
+    },
+    {
+      "path": "assets/jewel-radius.webp",
+      "bytes": 294154,
+      "sha256": "56c978dfae04027627010668de5b4c88dbc80e8a2c1a42799212cdc09d571b68"
+    },
+    {
+      "path": "assets/jewel.json",
+      "bytes": 3065,
+      "sha256": "a6f7466eb3d840afcbdbf38451c7ecfe62202dbbf43ad5d4254d901677384499"
+    },
+    {
+      "path": "assets/jewel.webp",
+      "bytes": 17052,
+      "sha256": "373482aa2a4bbaddc5dd6e0cd0c589c6db8b86347c947587f59f0f8b3ea1d736"
+    },
+    {
+      "path": "assets/line.json",
+      "bytes": 6068,
+      "sha256": "1a83fe3f4bff6ff43abeca1fb8a76b18a8f99b3ae66a22603dfb9b5e32b38e90"
+    },
+    {
+      "path": "assets/line.webp",
+      "bytes": 138180,
+      "sha256": "dc772c84d29d4b1affc7fb35b2e9165ccdeb7331b63de550722e3c2e28db6ab5"
+    },
+    {
+      "path": "assets/mastery-effect-active.json",
+      "bytes": 17627,
+      "sha256": "5c7e31c298468f5fd63ee34555641080c5983fd1717983438dcd8aae63d41439"
+    },
+    {
+      "path": "assets/mastery-effect-active.webp",
+      "bytes": 770942,
+      "sha256": "33f0e592f82f4c6a4c0d8ac0156261c7e4ba53bfa0bb5b59e28dede21b90381e"
+    },
+    {
+      "path": "assets/mastery-effect-disabled.json",
+      "bytes": 17755,
+      "sha256": "6c42b8d554bd6494a5714874b76ff819634e039a7432a6000b51c2f9af956b6f"
+    },
+    {
+      "path": "assets/mastery-effect-disabled.webp",
+      "bytes": 661130,
+      "sha256": "03693430496e819fb8f355b82fca840dc35a54e7291755f70f8edec6a2db32ee"
+    },
+    {
+      "path": "assets/skills-disabled.json",
+      "bytes": 193935,
+      "sha256": "047cc3c2eaa1331232f726fed7dc06810fe24acd83f5fe5c07c3f4e2a691cd69"
+    },
+    {
+      "path": "assets/skills-disabled.webp",
+      "bytes": 350804,
+      "sha256": "956193a05ea890aa977395abd1fbb1d34c7300eed8757e21e28fbbd045ba69f0"
+    },
+    {
+      "path": "assets/skills.json",
+      "bytes": 192294,
+      "sha256": "2b574f280e3dbf6090392ea3e615e96524fd4f32e0893cd7354a58ab5b97e2ac"
+    },
+    {
+      "path": "assets/skills.webp",
+      "bytes": 531698,
+      "sha256": "776d36e936e8b4fc2583b6a35376d24aeed3abc2dcc8b2c0dd7321b1d00d0e06"
+    },
+    {
+      "path": "data.json",
+      "bytes": 5332408,
+      "sha256": "765bcfa6f95d7361d8f0dbd820a38b32fe0a02ecf616bfbac75eba4b8e0f5966"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@wayfinder/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "pull": "tsx src/cli.ts pull",
+    "verify": "tsx src/cli.ts verify",
+    "migrate": "tsx src/cli.ts migrate",
+    "prune": "tsx src/cli.ts prune",
+    "repair-blob": "tsx src/cli.ts repair-blob",
+    "record": "tsx src/cli.ts record",
+    "set": "tsx src/cli.ts set",
+    "check": "tsx src/check-cli.ts",
+    "refresh": "tsx src/refresh-cli.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
