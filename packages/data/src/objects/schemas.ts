@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 /** Version of the object layer. Change it when a field or a rule changes. */
-export const OBJECTS_SCHEMA_VERSION = "2a.2";
+export const OBJECTS_SCHEMA_VERSION = "2a.5";
 
 /** One place in a snapshot that gave data to an object. */
 export const sourceRef = z.strictObject({
@@ -59,6 +59,17 @@ export const ascendancyObject = z.strictObject({
 });
 export type AscendancyObject = z.infer<typeof ascendancyObject>;
 
+/** Whether a weapon type is in the live game. A hand-written flag. It never removes the type from the objects (D-043). */
+export const IN_GAME_STATES = ["in-game", "not-in-game", "unknown"] as const;
+export const inGameFlag = z.strictObject({
+  state: z.enum(IN_GAME_STATES),
+  /** The reason for the state, in words. */
+  evidence: z.string(),
+  /** Where the evidence comes from. */
+  source: z.string(),
+});
+export type InGameFlag = z.infer<typeof inGameFlag>;
+
 export const weaponTypeObject = z.strictObject({
   /** The key in item_classes.json, for example "One Hand Sword" or "Warstaff". */
   id: z.string(),
@@ -70,6 +81,8 @@ export const weaponTypeObject = z.strictObject({
   keywordId: z.string().nullable(),
   category: z.string().nullable(),
   categoryId: z.string().nullable(),
+  /** The in-game flag, from the hand-written table in weapon-flags.ts. */
+  inGame: inGameFlag,
   sources: z.array(sourceRef),
 });
 export type WeaponTypeObject = z.infer<typeof weaponTypeObject>;
@@ -106,6 +119,67 @@ export const passiveLink = z.strictObject({
 });
 export type PassiveLink = z.infer<typeof passiveLink>;
 
+/** One quality entry as in repoe-poe2 skills.json: the text template and the raw numbers. The numbers are not scaled. */
+export const qualityStat = z.strictObject({
+  text: z.string(),
+  stats: z.record(z.string(), z.number()),
+});
+export type QualityStat = z.infer<typeof qualityStat>;
+
+/** The quality lists of one stat set of one granted skill. null means the key is missing in the source (unknown). [] means the list is empty in the source. */
+export const qualitySet = z.strictObject({
+  skillId: z.string(),
+  statSetId: z.string(),
+  base: z.array(qualityStat).nullable(),
+  /** The alt_quality_stats list. The owner says it is the second effect of the node Advanced Thaumaturgy (D-040). Owner-confirmed for Arc. poe2db labels it Advanced Thaumaturgy for the skills it lists. Unverified in game for other skills. null when the key is missing. */
+  alternate: z.array(qualityStat).nullable(),
+});
+export type QualitySet = z.infer<typeof qualitySet>;
+
+/** One entry of qualityStats in pob-data-poe2 Skills/*.json: [statId, value, indexes]. The unit of the value is unverified. */
+export const pobQualityStat = z.strictObject({
+  statId: z.string(),
+  value: z.number(),
+  indexes: z.array(z.number()),
+});
+export type PobQualityStat = z.infer<typeof pobQualityStat>;
+
+/** The PoB record of one granted skill. A list is null when the key is missing in the entry. */
+export const pobSkillQuality = z.strictObject({
+  skillId: z.string(),
+  file: z.string(),
+  qualityStats: z.array(pobQualityStat).nullable(),
+  altQualityStats: z.array(pobQualityStat).nullable(),
+});
+export type PobSkillQuality = z.infer<typeof pobSkillQuality>;
+
+export const QUALITY_STATES = ["known", "none-in-source", "unknown"] as const;
+export type QualityState = (typeof QUALITY_STATES)[number];
+
+export const qualityObject = z.strictObject({
+  state: z.enum(QUALITY_STATES),
+  /** One entry for each stat set of each granted skill that has an entry in skills.json, in source order. */
+  statSets: z.array(qualitySet),
+  /** The PoB records of the granted skills that have an entry in pob-data-poe2 Skills. null when none has. Kept for comparison. */
+  pobQualityStats: z.array(pobSkillQuality).nullable(),
+  /** Unit of the repoe-poe2 numbers: effect = number x quality% / 1000. PoB numbers are about 1000 times smaller (Arc: 100 in repoe-poe2, 0.1 in PoB). The owner checked the rule in game for Arc only (D-040). Other skills are unverified. */
+  unitStatus: z.literal("owner-verified in game for Arc only; other skills unverified"),
+  /**
+   * The maximum quality of a gem. defaultPercent comes from the text of the keyword MaximumQuality (and agrees with the keyword Quality).
+   * It is null (state unknown) when the text does not parse. gemOverride is always unknown: no source says if a gem can have more.
+   */
+  maxQuality: z.strictObject({
+    state: z.enum(["known", "unknown"]),
+    defaultPercent: z.number().nullable(),
+    source: z.literal("keywords.json MaximumQuality"),
+    gemOverride: z.literal("unknown"),
+  }),
+  /** Whether alt_quality_stats is the additional effect of the node Advanced Thaumaturgy. Owner-confirmed for Arc (D-040). poe2db (unconfirmed datamine) labels it so for the skills it lists. Unverified in game for other skills. */
+  altMeaning: z.literal("owner-confirmed for Arc; poe2db labels it Advanced Thaumaturgy for the skills it lists; unverified in game for other skills"),
+  sources: z.array(z.strictObject({ source: z.string(), commit: z.string().regex(/^[0-9a-f]{40}$/), file: z.string(), key: z.string() })),
+});
+export type QualityObject = z.infer<typeof qualityObject>;
+
 const gemCommon = {
   /** The exact gem key in skill_gems.json. */
   id: z.string(),
@@ -127,6 +201,8 @@ const gemCommon = {
   /** true when the gem key marks a unique gem (UniqueSkillGem* or SkillGemUnique*). */
   isUnique: z.boolean(),
   releaseState: z.string(),
+  /** Quality data. See QualityObject. */
+  quality: qualityObject,
   sources: z.array(sourceRef),
 };
 
@@ -205,6 +281,9 @@ export const GAP_KINDS = [
   "recommended-support-is-dnt",
   "class-without-ascendancy",
   "weapon-type-name-missing",
+  "quality-source-disagreement",
+  "quality-missing",
+  "quality-missing-support",
 ] as const;
 
 export const gapEntry = z.strictObject({
@@ -256,6 +335,11 @@ export const objectSummary = z.strictObject({
   /** The number of skill objects and support objects with no keyword. */
   skillsWithoutKeywords: z.number().int(),
   supportsWithoutKeywords: z.number().int(),
+  /** The number of skill objects and support objects for each quality state. */
+  qualityStates: z.strictObject({
+    skills: z.strictObject({ known: z.number().int(), noneInSource: z.number().int(), unknown: z.number().int() }),
+    supports: z.strictObject({ known: z.number().int(), noneInSource: z.number().int(), unknown: z.number().int() }),
+  }),
   /** Raw facts. Not rules. */
   rawFacts: z.strictObject({
     activeSkillTypes: countList,

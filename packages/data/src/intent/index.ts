@@ -1,0 +1,10 @@
+export * from "./schema.js";
+export { assertHardPreserved, mapIntent, serializeMappedIntent } from "./map.js";
+export type { Mapped, MappedIntent, MappedMechanicRule, NameRule, MapStatus, ReportEntry, ReportSection, ReportStatus, SourceCheck } from "./map.js";
+export { formatIntentErrors, formatIntentReport } from "./report.js";
+export { checkSynonyms, EVIDENCE_LEVELS, objectIds, SYNONYMS, SYNONYM_TARGET_TYPES } from "./synonyms.js";
+export type { EvidenceLevel, Synonym, SynonymTargetType } from "./synonyms.js";
+export { tagDisplayInfo } from "./tag-display.js";
+export type { TagDisplayInfo, TwinName } from "./tag-display.js";
+export { casterNames, martialKeys, weaponClassTable } from "./weapon-check.js";
+export type { WeaponClass, WeaponClassTable } from "./weapon-check.js";

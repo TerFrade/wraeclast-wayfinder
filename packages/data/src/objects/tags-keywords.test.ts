@@ -378,7 +378,7 @@ describe("unresolved marks and the gap report", () => {
     const text = formatReport(objs);
     expect(text).toContain("DNT marks (developer notes, key starts with DNT): 22. Other marks: 0.");
     const real = realGaps(objs);
-    expect(real.length).toBe(objs.gaps.length - 251 - 284);
+    expect(real.length).toBe(objs.gaps.length - 251 - 284 - 708);
     expect(real.some((g) => NOISE_GAP_KINDS.includes(g.kind))).toBe(false);
     expect(text.indexOf("Real gaps: " + real.length)).toBeGreaterThan(-1);
     expect(text.indexOf("Real gaps:")).toBeLessThan(text.indexOf("Counts per type"));

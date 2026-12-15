@@ -4,3 +4,4 @@ export { classifyKeyword, cleanFormatting, isUncertain, NON_MECHANIC_IDS, NON_ME
 export type { KeywordClass, LinkMark, TagClass } from "./keywords.js";
 export { findGems, formatGem, formatReport, formatSkillQuery, NOISE_GAP_KINDS, realGaps, uncertainKeywordIds } from "./report.js";
 export * from "./schemas.js";
+export { WEAPON_FLAGS } from "./weapon-flags.js";

@@ -16,6 +16,8 @@ import {
   type KeywordUse,
   type PassiveLink,
   type ObjectSet,
+  type PobSkillQuality,
+  type QualitySet,
   type SkillObject,
   type SourceRef,
   type SupportObject,
@@ -23,6 +25,8 @@ import {
   type WeaponTypeObject,
 } from "./schemas.js";
 import { makeMarkResolver, type MarkResolution, type MarkRule, type PassiveNode } from "./marks.js";
+import { makeMaxQuality, makeQuality, parseDefaultMaxQuality, qualityState, readPobQuality, readRepoeQuality, statIdsOf } from "./quality.js";
+import { WEAPON_FLAGS } from "./weapon-flags.js";
 import { classifyKeyword, cleanFormatting, isUncertain, parseMarks, TAG_CLASS, type TagClass } from "./keywords.js";
 
 const MARK_RULES_NON_EXACT: Exclude<MarkRule, "exact">[] = ["case-insensitive", "plural-s", "alias", "passive"];
@@ -38,6 +42,11 @@ const F_SKILLS = "data/skills.json";
 const F_GEM_TAGS = "data/gem_tags.json";
 const F_KEYWORDS = "data/keywords.json";
 const F_TREE = "data.json";
+const POB = "pob-data-poe2";
+/** The placeholder stat ID of repoe-poe2. It means "no quality text", so the alternate check counts it as empty. */
+const DUMMY_STAT = "dummy_stat_display_nothing";
+/** The PoB skill files. Each is a dictionary of skill entries keyed by the skills.json key. */
+const POB_SKILL_FILES = ["act_dex", "act_int", "act_str", "glove", "minion", "other", "spectre", "sup_dex", "sup_int", "sup_str"].map((f) => `pob-data/poe2/Skills/${f}.json`);
 
 /**
  * The weapon types, picked by hand from item_classes.json (D-036, T1 finding).
@@ -64,6 +73,7 @@ export const WEAPON_TYPE_IDS: readonly string[] = [
   "Flail",
   "Warstaff",
   "Talisman",
+  "TrapTool",
   "Unarmed",
 ];
 
@@ -135,6 +145,11 @@ const rawTreeNode = z.looseObject({ id: z.string().nullish(), skill: z.number().
 const rawTree = z.looseObject({ classes: z.array(rawTreeClass), nodes: z.record(z.string(), rawTreeNode) });
 
 // ---- Helpers ----
+
+function qualityCounts(list: readonly { quality: { state: string } }[]): { known: number; noneInSource: number; unknown: number } {
+  const n = (st: string): number => list.filter((x) => x.quality.state === st).length;
+  return { known: n("known"), noneInSource: n("none-in-source"), unknown: n("unknown") };
+}
 
 /** Compare by UTF-16 code unit. It does not depend on the locale. */
 function cmp(a: string, b: string): number {
@@ -298,6 +313,22 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
   for (const g of gems.values()) for (const s of g.grants_skills) wanted.add(s);
   const skillsEntries = new Map<string, GrantedSkill>();
   const statTexts = new Map<string, StatTexts>();
+  const repoeQuality = new Map<string, QualitySet[] | null>();
+  // PoB quality records for the wanted keys. Without the PoB source, the map stays empty.
+  const pobQuality = new Map<string, PobSkillQuality>();
+  if (set.sources.some((x) => x.sourceId === POB)) {
+    for (const file of POB_SKILL_FILES) {
+      const dict = readSnapshotJson(set, POB, file);
+      if (typeof dict !== "object" || dict === null || Array.isArray(dict)) throw new Error(`Source data is not valid: ${file} is not an object`);
+      for (const k of Object.keys(dict).sort(cmp)) {
+        if (!wanted.has(k)) continue;
+        const e = (dict as Record<string, unknown>)[k];
+        if (typeof e !== "object" || e === null || Array.isArray(e)) throw new Error(`Source data is not valid: ${file}[${k}] is not an object`);
+        if (pobQuality.has(k)) throw new Error(`Source data is not valid: the skill key "${k}" is in more than one PoB skill file`);
+        pobQuality.set(k, readPobQuality(k, file, e as Record<string, unknown>));
+      }
+    }
+  }
   for (const k of [...wanted].sort(cmp)) {
     if (!Object.prototype.hasOwnProperty.call(skillsJson, k)) continue;
     const e = (skillsJson as Record<string, unknown>)[k];
@@ -306,6 +337,7 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
     const a = typeof active === "object" && active !== null && !Array.isArray(active) ? (active as Record<string, unknown>) : null;
     const types = a !== null && Array.isArray(a["types"]) && a["types"].every((t) => typeof t === "string") ? (a["types"] as string[]) : null;
     statTexts.set(k, collectStatTexts(entry));
+    repoeQuality.set(k, readRepoeQuality(k, entry));
     skillsEntries.set(k, {
       id: k,
       found: true,
@@ -453,7 +485,9 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
       name = term === "" ? null : term;
       if (name === null) gaps.push({ kind: "weapon-type-name-missing", id, reason: `The entry "${id}" in ${F_ITEM_CLASSES} has an empty name, and the category gives no keyword term. The object has name null.` });
     }
-    weaponTypes.push({ id, name, rawName: ic.name, keywordId, category: ic.category, categoryId: ic.category_id, sources: [ref(REPOE, F_ITEM_CLASSES, id)] });
+    const flag = WEAPON_FLAGS[id];
+    if (flag === undefined) throw new Error(`The weapon type "${id}" has no entry in WEAPON_FLAGS (weapon-flags.ts).`);
+    weaponTypes.push({ id, name, rawName: ic.name, keywordId, category: ic.category, categoryId: ic.category_id, inGame: { ...flag }, sources: [ref(REPOE, F_ITEM_CLASSES, id)] });
   }
   weaponTypes.sort((x, y) => cmp(x.id, y.id));
 
@@ -476,6 +510,7 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
   let removedDuplicates = 0;
   let noRecommended = 0;
 
+  const maxQuality = makeMaxQuality(parseDefaultMaxQuality(keywordsRaw.get("MaximumQuality")?.definition, keywordsRaw.get("Quality")?.definition));
   for (const [id, g] of gems) {
     if (g.base_item.display_name === COMING_SOON_NAME) {
       excluded.push({ type: g.gem_type === "support" ? "support" : "skill", id, reason: `Coming Soon placeholder (display name "${g.base_item.display_name}").` });
@@ -538,6 +573,57 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
     if (keywords.length === 0) {
       gaps.push({ kind: "gem-without-keywords", id, reason: `The ${g.gem_type === "support" ? "support" : "skill"} text has no link mark that resolves to a keyword, and no tag gives a keyword.` });
     }
+    // Quality: the stat sets of each granted skill that has an entry, and the PoB records for comparison.
+    const foundSkills = grantedSkills.filter((s) => s.found);
+    const perSkill = foundSkills.map((s) => repoeQuality.get(s.id) ?? null);
+    const qSets = perSkill.flatMap((p) => p ?? []);
+    const qState = qualityState(foundSkills.length, grantedSkills.length, perSkill);
+    const pobRecords = g.grants_skills.map((s) => pobQuality.get(s)).filter((x): x is PobSkillQuality => x !== undefined);
+    const qSources: { source: string; commit: string; file: string; key: string }[] = [
+      ...foundSkills.map((s) => ({ source: REPOE, commit: commitOf(REPOE), file: F_SKILLS, key: s.id })),
+      ...pobRecords.map((p) => ({ source: POB, commit: commitOf(POB), file: p.file, key: p.skillId })),
+    ];
+    if (qState === "unknown") {
+      const why: string[] = [];
+      for (const s of grantedSkills) {
+        const p = repoeQuality.get(s.id);
+        if (!s.found) why.push(`${s.id}: no entry in ${F_SKILLS}`);
+        else if (p === null || p === undefined) why.push(`${s.id}: no stat_sets list`);
+        else if (p.length === 0) why.push(`${s.id}: empty stat_sets list`);
+        else {
+          const noBase = p.filter((x) => x.base === null).length;
+          const noAlt = p.filter((x) => x.alternate === null).length;
+          if (noBase > 0 || noAlt > 0) why.push(`${s.id}: ${p.length} stat set(s), quality_stats missing in ${noBase}, alt_quality_stats missing in ${noAlt}`);
+        }
+      }
+      gaps.push({ kind: g.gem_type === "support" ? "quality-missing-support" : "quality-missing", id, reason: `The quality is unknown (key missing in the source). ${why.join("; ")}.` });
+    }
+    // Compare the two sources for each granted skill that both have, on stat IDs and on non-zero state only. The scale is not compared.
+    for (const pr of pobRecords) {
+      const rs = repoeQuality.get(pr.skillId);
+      // The alternate lists (alt_quality_stats in repoe-poe2, altQualityStats in PoB): compare the stat ID sets only.
+      // dummy_stat_display_nothing counts as empty. The scale is not compared.
+      if (rs !== null && rs !== undefined && rs.length > 0 && rs.every((x) => x.alternate !== null) && pr.altQualityStats !== null) {
+        const real = (ids: string[]): string[] => ids.filter((x) => x !== DUMMY_STAT);
+        const rAlt = real(statIdsOf(rs.flatMap((x) => x.alternate ?? [])));
+        const pAlt = real([...new Set(pr.altQualityStats.map((x) => x.statId))].sort(cmp));
+        if (rAlt.join("\u0000") !== pAlt.join("\u0000")) {
+          gaps.push({ kind: "quality-source-disagreement", id, reason: `Skill ${pr.skillId}: alternate quality stat IDs are [${rAlt.join(", ")}] in ${REPOE} and [${pAlt.join(", ")}] in ${POB}.` });
+        }
+      }
+      if (rs === null || rs === undefined || rs.length === 0 || rs.some((x) => x.base === null) || pr.qualityStats === null) continue;
+      const rBase = rs.flatMap((x) => x.base ?? []);
+      const rIds = statIdsOf(rBase);
+      const pIds = [...new Set(pr.qualityStats.map((x) => x.statId))].sort(cmp);
+      const rNonZero = rBase.some((x) => Object.values(x.stats).some((n) => n !== 0));
+      const pNonZero = pr.qualityStats.some((x) => x.value !== 0);
+      if (rIds.join("\u0000") !== pIds.join("\u0000")) {
+        gaps.push({ kind: "quality-source-disagreement", id, reason: `Skill ${pr.skillId}: quality stat IDs are [${rIds.join(", ")}] in ${REPOE} and [${pIds.join(", ")}] in ${POB}.` });
+      } else if (rNonZero !== pNonZero) {
+        gaps.push({ kind: "quality-source-disagreement", id, reason: `Skill ${pr.skillId}: the quality has a non-zero value in ${rNonZero ? REPOE : POB} only.` });
+      }
+    }
+    const quality = makeQuality(qState, qSets, pobRecords.length === 0 ? null : pobRecords, qSources, maxQuality);
     const isUnique = UNIQUE_GEM_KEY.test(id);
     if (isUnique) uniqueGemIds.push(id);
     const common = {
@@ -554,6 +640,7 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
       passiveLinks: sortedPassive(gemPassive),
       isUnique,
       releaseState: g.base_item.release_state,
+      quality,
       sources: [
         ref(REPOE, F_GEMS, id),
         ...g.grants_skills.filter((s) => skillsEntries.has(s)).map((s) => ref(REPOE, F_SKILLS, s)),
@@ -688,7 +775,7 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
   gaps.sort((x, y) => cmp(x.kind, y.kind) || cmp(x.id, y.id) || cmp(x.reason, y.reason));
 
   const gapCounts: Record<string, number> = {};
-  for (const k of ["gem-without-skill-entry", "dangling-grants-skill", "dangling-recommended-support", "duplicate-display-name", "ascendancy-source-disagreement", "class-source-disagreement", "weapon-type-missing", "tag-without-class", "unresolved-link-mark", "keyword-empty", "keyword-class-uncertain", "gem-without-keywords", "recommended-support-is-dnt", "class-without-ascendancy", "weapon-type-name-missing"]) gapCounts[k] = 0;
+  for (const k of ["gem-without-skill-entry", "dangling-grants-skill", "dangling-recommended-support", "duplicate-display-name", "ascendancy-source-disagreement", "class-source-disagreement", "weapon-type-missing", "tag-without-class", "unresolved-link-mark", "keyword-empty", "keyword-class-uncertain", "gem-without-keywords", "recommended-support-is-dnt", "class-without-ascendancy", "weapon-type-name-missing", "quality-source-disagreement", "quality-missing", "quality-missing-support"]) gapCounts[k] = 0;
   for (const g of gaps) gapCounts[g.kind] = (gapCounts[g.kind] ?? 0) + 1;
 
   const gemList = [...gems.values()];
@@ -746,6 +833,7 @@ export function buildObjects(set: LoadedSnapshotSet, options: BuildOptions = {})
       resolvedByRule: MARK_RULES_NON_EXACT.map((rule) => ({ value: rule, count: [...byRule.values()].filter((e) => e.rule === rule).reduce((a, e) => a + e.count, 0) })),
       skillsWithoutKeywords: skills.filter((x) => x.keywords.length === 0).length,
       supportsWithoutKeywords: supports.filter((x) => x.keywords.length === 0).length,
+      qualityStates: { skills: qualityCounts(skills), supports: qualityCounts(supports) },
       rawFacts: {
         activeSkillTypes: countList(allTypes),
         craftingTypes: countList(allCrafting),
