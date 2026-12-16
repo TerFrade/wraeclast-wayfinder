@@ -11,7 +11,7 @@ import { makeFilters, type GameData } from "./filters.js";
 import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "2e.1";
+export const BLUEPRINT_SCHEMA_VERSION = "2e.3";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.

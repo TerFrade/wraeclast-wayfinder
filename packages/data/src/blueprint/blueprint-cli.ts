@@ -11,8 +11,9 @@ import { parseBuildIntent } from "../intent/schema.js";
 import { buildObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import { negatedMentions } from "../rank/mentions.js";
+import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "../rank/needs.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
-import { loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
+import { loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { formatBlueprint, makeBlueprint, serializeBlueprint } from "./blueprint.js";
 
@@ -46,12 +47,17 @@ export function main(rawArgv: string[]): number {
   const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified });
   const objects = buildObjects(set);
   const mapped = mapIntent(parsed.intent, objects, undefined, loadModifiers({ allowUnverified }));
+  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
+  const itemGrants = loadItemGrants(set, weaponTypeIds);
+  const grantOnly = grantOnlySkills(objects, itemGrants, loadItemSources(set, weaponTypeIds), loadAscendancyLinks(set, objects));
   const blueprint = makeBlueprint(parsed.intent, mapped, objects, {
     negated: negatedMentions(set, objects),
     tagDecisions: loadTagDecisions(set, objects),
     weaponRequirements: loadWeaponRequirements(set),
     weaponLists: loadWeaponLists(set),
-    itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))),
+    itemGrants,
+    grantOnly,
+    poe2dbRequirements: loadPoe2dbRequirements(objects),
   });
   process.stdout.write(argv.includes("--json") ? serializeBlueprint(blueprint) : formatBlueprint(blueprint));
   return 0;

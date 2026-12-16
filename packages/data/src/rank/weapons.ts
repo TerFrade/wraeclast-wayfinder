@@ -1,10 +1,14 @@
-// The weapon link of a skill (phase 2D, D-052). Sources, in this order: the field weaponRequirements of PoB Gems.json,
-// the skills that a weapon base item grants (base_items.json), the field weaponTypes of the PoB skill files, and, when no
-// part has a list, the inferred rules (Spell rule, skill types, gem craftingTypes). An absent field is not "no requirement".
+// The weapon link of a skill (phase 2D and 2F, D-052, D-057). Sources, in this order: the field weaponRequirements of PoB
+// Gems.json, the skills that a weapon base item grants (base_items.json), the field weaponTypes of the PoB skill files, the
+// poe2db requirement lines (unconfirmed datamine), the owner statement for trigger meta gems, and, when no part has a
+// list, the inferred rules (Spell rule, skill types, gem craftingTypes). An absent field is not "no requirement".
 // Unknown is not "not usable": the code never drops a skill that it cannot decide.
 
-import type { SkillObject } from "../objects/schemas.js";
+import type { WeaponClass } from "../intent/weapon-check.js";
+import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
+import { pairRule, type PairRule } from "./weapon-pairs.js";
+import { POE2DB_LABEL, POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
 
 export const WEAPON_SKILL_FILES: readonly string[] = ["act_str", "act_dex", "act_int", "other", "glove"].map((f) => `pob-data/poe2/Skills/${f}.json`);
 
@@ -74,14 +78,15 @@ export function loadItemGrants(set: LoadedSnapshotSet, weaponTypeIds: ReadonlySe
   return out;
 }
 
-/** What one weaponRequirements text means. "group" names no weapon type list. It only excludes what its words name. */
+/** What one requirement text means. "group" is an "Any ... Martial Weapon" text. Its words give the three flags. */
 export type Requirement =
   | { kind: "weapons"; ids: readonly string[] }
-  | { kind: "group"; excluded: readonly string[] }
+  | { kind: "group"; excluded: readonly string[]; melee: boolean; unarmed: boolean }
   | { kind: "shield" };
 
 const only = (...ids: string[]): Requirement => ({ kind: "weapons", ids });
-const group = (...excluded: string[]): Requirement => ({ kind: "group", excluded });
+const group = (text: string): Requirement => ({ kind: "group", excluded: text.includes("non-Talisman") ? ["Talisman"] : [], melee: text.includes("Melee"), unarmed: text.includes("Unarmed") });
+const groups = (...texts: string[]): Record<string, Requirement> => Object.fromEntries(texts.map((t) => [t, group(t)]));
 const SHIELD: Requirement = { kind: "shield" };
 
 /** Each weaponRequirements value of the snapshot. A new value stops the load. */
@@ -97,12 +102,7 @@ export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   "One Hand Mace, Two Hand Mace": only("One Hand Mace", "Two Hand Mace"),
   "Spear, Bow": only("Spear", "Bow"),
   "Spear, Bow, Crossbow": only("Spear", "Bow", "Crossbow"),
-  "Any Martial Weapon": group(),
-  "Any Martial Weapon, Unarmed": group(),
-  "Any Melee Martial Weapon": group(),
-  "Any Melee Martial Weapon or Unarmed": group(),
-  "Any non-Talisman Martial Weapon": group("Talisman"),
-  "Any non-Talisman Melee Martial Weapon": group("Talisman"),
+  ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
   "Armoured Shield": SHIELD,
   "Any Shield": SHIELD,
 };
@@ -111,6 +111,66 @@ export function requirementOf(text: string): Requirement {
   const found = Object.hasOwn(REQUIREMENT_TEXTS, text) ? REQUIREMENT_TEXTS[text] : undefined;
   if (found === undefined) throw new Error(`Source data is not valid: the weaponRequirements value "${text}" has no meaning in REQUIREMENT_TEXTS.`);
   return found;
+}
+
+/**
+ * Each weapon text of the poe2db lines. A new text stops the load. "Dual Swords" and "Dual Daggers" mean that the player
+ * holds the one-hand weapon. A text with a shield only (Bucklers, Targes) does not name a weapon.
+ */
+export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
+  Bows: only("Bow"),
+  Claws: only("Claw"),
+  Crossbows: only("Crossbow"),
+  Daggers: only("Dagger"),
+  Flails: only("Flail"),
+  Quarterstaves: only("Warstaff"),
+  Spears: only("Spear"),
+  Talismans: only("Talisman"),
+  Traps: only("TrapTool"),
+  Unarmed: only("Unarmed"),
+  Wands: only("Wand"),
+  "One Hand Axes": only("One Hand Axe"),
+  "One Hand Maces": only("One Hand Mace"),
+  "One Hand Swords": only("One Hand Sword"),
+  "Two Hand Maces": only("Two Hand Mace"),
+  "Two Hand Swords": only("Two Hand Sword"),
+  "One Hand Maces, Two Hand Maces": only("One Hand Mace", "Two Hand Mace"),
+  "One Hand Swords, Two Hand Swords": only("One Hand Sword", "Two Hand Sword"),
+  "Bows, Spears": only("Bow", "Spear"),
+  "Bows, Spears, Crossbows": only("Bow", "Spear", "Crossbow"),
+  "Dual Swords": only("One Hand Sword"),
+  "Dual Swords, Two Hand Sword": only("One Hand Sword", "Two Hand Sword"),
+  "Dagger & Parrying Shield, Dual Daggers": only("Dagger"),
+  ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
+  "Armoured Shield": SHIELD,
+  "Any Shield": SHIELD,
+  "Bucklers, Targes": SHIELD,
+  "Bucklers, Thrown Shield, Targes": SHIELD,
+};
+
+export function poe2dbRequirementOf(text: string): Requirement {
+  const found = Object.hasOwn(POE2DB_REQUIREMENT_TEXTS, text) ? POE2DB_REQUIREMENT_TEXTS[text] : undefined;
+  if (found === undefined) throw new Error(`Source data is not valid: the poe2db requirement "${text}" has no meaning in POE2DB_REQUIREMENT_TEXTS.`);
+  return found;
+}
+
+/** Gem ID to the poe2db requirement text. */
+export type Poe2dbRequirements = ReadonlyMap<string, string>;
+
+/**
+ * poe2db has one page for each skill name. A unique entry that shares a name with a normal gem gets no fact. When two or
+ * more normal gems share a name, the page does not tell which gem it describes, so no gem gets the fact.
+ */
+export function loadPoe2dbRequirements(objects: Pick<ObjectSet, "skills">, lines: readonly (readonly [string, string, string])[] = POE2DB_REQUIREMENT_LINES): Poe2dbRequirements {
+  const out = new Map<string, string>();
+  for (const [name, text] of lines) {
+    poe2dbRequirementOf(text);
+    const named = objects.skills.filter((s) => s.displayName === name);
+    const normal = named.filter((s) => !s.isUnique);
+    const target = normal.length > 0 ? normal : named;
+    if (target.length === 1) out.set(target[0]!.id, text);
+  }
+  return out;
 }
 
 /** Gem ID (field gameId, not the JSON key) to the weaponRequirements text. */
@@ -135,17 +195,25 @@ export interface WeaponData {
   lists: WeaponLists;
   grants: ItemGrants;
   weaponTypeIds: ReadonlySet<string>;
+  poe2db: Poe2dbRequirements;
+  /** Weapon type ID to its class (D-041, intent/weapon-check.ts). */
+  classes: ReadonlyMap<string, WeaponClass>;
+  /** The skills whose only way is a weapon base item grant (needs.ts, grantOnlySkills). */
+  grantOnly: ReadonlySet<string>;
 }
 
 /** A spell that one of these base items grants is not proved for another weapon. */
 const CASTER_GRANT_TYPES: readonly string[] = ["Wand", "Sceptre", "Staff"];
 
-export type WeaponSource = "gem-text" | "base-item" | "pob" | "spell-inferred" | "skill-type" | "crafting-type";
+export type WeaponSource = "gem-text" | "base-item" | "pob" | "poe2db" | "owner-statement" | "weapon-pair" | "spell-inferred" | "skill-type" | "crafting-type";
 
 export const WEAPON_SOURCE_LABEL: Readonly<Record<WeaponSource, string>> = {
   "gem-text": "PoB weaponRequirements",
   "base-item": "weapon base item grants the skill",
   pob: "PoB weaponTypes",
+  poe2db: `poe2db, ${POE2DB_LABEL}`,
+  "owner-statement": "owner statement, not checked in game",
+  "weapon-pair": "weapon pair rule",
   "spell-inferred": "Spell rule, inferred",
   "skill-type": "active skill type, inferred",
   "crafting-type": "gem craftingTypes, inferred",
@@ -155,6 +223,8 @@ export interface WeaponAnswer {
   state: WeaponState;
   /** null when no source gives an answer. */
   source: WeaponSource | null;
+  /** Set when a pair rule tells which second weapon the skill needs. */
+  pair?: { granting: string; rule: PairRule };
 }
 
 const UNKNOWN: WeaponAnswer = { state: "unknown", source: null };
@@ -214,20 +284,66 @@ export function inferredAnswer(s: SkillObject, weaponTypeId: string, grants: Ite
 /** true when a part has a PoB weapon list. */
 export const hasWeaponList = (s: SkillObject, lists: WeaponLists): boolean => s.grantsSkills.some((id) => !isSupportPart(id) && lists.has(id));
 
-export function weaponAnswer(s: SkillObject, weaponTypeId: string, { requirements, lists, grants, weaponTypeIds }: WeaponData): WeaponAnswer {
+/**
+ * The answer for a skill that only a weapon grants, when the chosen weapon is a different type. One allowed pair is
+ * enough. A pair with no rule keeps the answer unknown.
+ */
+function pairAnswer(granting: readonly string[], weaponTypeId: string): WeaponAnswer {
+  const pairs = [...granting].sort().map((g) => ({ granting: g, rule: pairRule(g, weaponTypeId) }));
+  const found = (state: PairRule["state"]) => pairs.find((p): p is { granting: string; rule: PairRule } => p.rule?.state === state);
+  const allowed = found("allowed");
+  if (allowed !== undefined) return { state: "usable", source: "weapon-pair", pair: allowed };
+  const conditional = found("conditional");
+  if (conditional !== undefined) return { state: "unknown", source: null, pair: conditional };
+  if (pairs.some((p) => p.rule === undefined)) return UNKNOWN;
+  return { state: "not-usable", source: "weapon-pair", pair: found("not-allowed")! };
+}
+
+/**
+ * D-057: a meta gem that triggers other skills. The data shows it by the type TriggersOtherSkill or by the gem tag
+ * "trigger". The type "Triggered" alone does not count.
+ */
+export const isTriggerMeta = (s: SkillObject): boolean => {
+  const types = partTypes(s).flat();
+  return types.includes("Meta") && (types.includes("TriggersOtherSkill") || s.tags.includes("trigger"));
+};
+
+export function weaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData): WeaponAnswer {
+  const { requirements, lists, grants, weaponTypeIds, poe2db, classes, grantOnly } = data;
+  const listed = hasWeaponList(s, lists);
   const fromList = (): WeaponAnswer => {
     const state = weaponState(s.grantsSkills, weaponTypeId, lists, weaponTypeIds);
     return state === "unknown" ? UNKNOWN : { state, source: "pob" };
   };
-  const text = requirements.get(s.id);
-  if (text !== undefined) {
-    const r = requirementOf(text);
+  const fromText = (r: Requirement, source: WeaponSource): WeaponAnswer => {
+    const say = (usable: boolean): WeaponAnswer => ({ state: usable ? "usable" : "not-usable", source });
     // The data does not state which weapons leave a hand free for a shield.
     if (r.kind === "shield") return UNKNOWN;
-    if (r.kind === "weapons") return { state: r.ids.includes(weaponTypeId) ? "usable" : "not-usable", source: "gem-text" };
-    if (r.excluded.includes(weaponTypeId)) return { state: "not-usable", source: "gem-text" };
-    return fromList();
-  }
+    if (r.kind === "weapons") return say(r.ids.includes(weaponTypeId));
+    if (r.excluded.includes(weaponTypeId)) return say(false);
+    // A PoB weapon list has priority over the general group.
+    if (listed) return fromList();
+    const kind = classes.get(weaponTypeId);
+    if (kind === "unarmed") return say(r.unarmed);
+    if (kind === "caster") return say(false);
+    if (kind !== "martial") return UNKNOWN;
+    if (!r.melee) return say(true);
+    // No source states if a Trap is melee.
+    if (weaponTypeId === "TrapTool") return UNKNOWN;
+    return say(weaponTypeId !== "Bow" && weaponTypeId !== "Crossbow");
+  };
+  const text = requirements.get(s.id);
+  if (text !== undefined) return fromText(requirementOf(text), "gem-text");
   if (grants.get(s.id)?.has(weaponTypeId)) return { state: "usable", source: "base-item" };
-  return hasWeaponList(s, lists) ? fromList() : inferredAnswer(s, weaponTypeId, grants);
+  if (grantOnly.has(s.id)) return pairAnswer([...(grants.get(s.id) ?? [])], weaponTypeId);
+  if (listed) {
+    const answer = fromList();
+    if (answer.state !== "unknown") return answer;
+  }
+  const fact = poe2db.get(s.id);
+  if (fact !== undefined) return fromText(poe2dbRequirementOf(fact), "poe2db");
+  if (listed) return UNKNOWN;
+  // No source states a weapon for the gem.
+  if (!grants.has(s.id) && isTriggerMeta(s)) return { state: "usable", source: "owner-statement" };
+  return inferredAnswer(s, weaponTypeId, grants);
 }
