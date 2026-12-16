@@ -20,6 +20,7 @@
     "modifiers": "tsx src/objects/modifiers-cli.ts",
     "intent": "tsx src/intent/intent-cli.ts",
     "rank": "tsx src/rank/rank-cli.ts",
+    "blueprint": "tsx src/blueprint/blueprint-cli.ts",
     "tag-gaps": "tsx src/tags/tag-gaps-cli.ts"
   },
   "dependencies": {

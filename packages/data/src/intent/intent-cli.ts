@@ -2,12 +2,12 @@
 //   tsx src/intent/intent-cli.ts --file <intent.json> [--allow-unverified] [--report] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import { mapIntent, serializeMappedIntent } from "./map.js";
+import { readJsonFile } from "./read-json.js";
 import { formatIntentErrors, formatIntentReport } from "./report.js";
 import { parseBuildIntent } from "./schema.js";
 
@@ -22,7 +22,7 @@ export function main(rawArgv: string[]): number {
   const path = resolve(process.env["INIT_CWD"] ?? process.cwd(), argv[fileAt + 1]!);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
+    raw = readJsonFile(path);
   } catch (e) {
     console.error(`Cannot read the Build Intent file ${path}: ${(e as Error).message}`);
     return 1;

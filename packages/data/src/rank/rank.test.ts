@@ -4,8 +4,10 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import { makeBlueprint, type Blueprint } from "../blueprint/blueprint.js";
+import type { GameData } from "../blueprint/filters.js";
 import { mapIntent } from "../intent/map.js";
-import { parseBuildIntent } from "../intent/schema.js";
+import { parseBuildIntent, type BuildIntent } from "../intent/schema.js";
 import { loadObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import type { ModifierSet } from "../objects/modifier-schemas.js";
@@ -31,6 +33,10 @@ beforeAll(() => {
 /** A made-up skill. mentions are keywords that only the skill text names. */
 function skill(name: string, tags: string[], mentions: string[] = [], id = name): SkillObject {
   return { id, displayName: name, kind: "active", tags, grantsSkills: [id], grantedSkills: [], craftingTypes: null, keywords: mentions.map((k) => ({ id: k, found: ["description"] })) } as unknown as SkillObject;
+}
+
+function blueprintOf(intent: BuildIntent, objects: ObjectSet, data: GameData = { negated: new Map() }): Blueprint {
+  return makeBlueprint(intent, mapIntent(intent, objects, undefined, modifiers), objects, data);
 }
 
 interface Parts {
@@ -64,7 +70,9 @@ function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
   });
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   const objects = { ...real, skills };
-  return rankSkills(mapIntent(parsed.intent, objects, undefined, modifiers), objects, { weaponLists: new Map(Object.entries(parts.lists ?? {})), negated: new Map(Object.entries(parts.negated ?? {}).map(([k, v]) => [k, new Set(v)])), ...(top === undefined ? {} : { top }) });
+  const negated = new Map(Object.entries(parts.negated ?? {}).map(([k, v]) => [k, new Set(v)]));
+  const data = { negated, weaponLists: new Map(Object.entries(parts.lists ?? {})) };
+  return rankSkills(blueprintOf(parsed.intent, objects, data), objects, { ...data, ...(top === undefined ? {} : { top }) });
 }
 
 const names = (r: Ranking): string[] => r.rows.map((x) => x.name);
@@ -244,7 +252,7 @@ describe("exclusions", () => {
   it("never shows an excluded skill with the real data", () => {
     const parsed = parseBuildIntent(JSON.parse(readFileSync(join(fixtures, "bleeding.json"), "utf8")));
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
-    const r = rankSkills(mapIntent(parsed.intent, real, undefined, modifiers), real, { negated: new Map(), top: 10_000 });
+    const r = rankSkills(blueprintOf(parsed.intent, real), real, { negated: new Map(), top: 10_000 });
     const minions = new Set(real.skills.filter((s) => s.tags.includes("minion")).map((s) => s.id));
     expect(minions.size).toBeGreaterThan(0);
     expect(r.rows.filter((x) => minions.has(x.id))).toEqual([]);
@@ -474,7 +482,7 @@ describe("tag decisions", () => {
     });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
     const objects = { ...real, skills: [real.skills.find((s) => s.displayName === name)!] };
-    return rankSkills(mapIntent(parsed.intent, objects, undefined, modifiers), objects, { negated: new Map(), tagDecisions: decisions });
+    return rankSkills(blueprintOf(parsed.intent, objects, { negated: new Map(), tagDecisions: decisions }), objects, { negated: new Map(), tagDecisions: decisions });
   };
 
   it("add: scores, satisfies a requirement and removes", () => {
