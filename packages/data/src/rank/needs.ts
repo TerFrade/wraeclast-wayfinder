@@ -2,7 +2,7 @@
 
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
-import { hasWeaponList, isSupportPart, partTypes, weaponAnswer, type WeaponData, type WeaponLists } from "./weapons.js";
+import { hasWeaponList, isSupportPart, partTypes, WEAPON_SOURCE_LABEL, weaponAnswer, type ItemGrants, type WeaponData, type WeaponLists } from "./weapons.js";
 
 /** Skill ID to the names of the ascendancies whose passive nodes grant the skill, sorted. */
 export type AscendancyLinks = ReadonlyMap<string, readonly string[]>;
@@ -72,6 +72,15 @@ export function loadItemSources(set: LoadedSnapshotSet, weaponTypeIds: ReadonlyS
   return new Map([...out].map(([gem, x]) => [gem, { ...x, itemClasses: [...x.itemClasses].sort() }]));
 }
 
+/**
+ * The skills whose only way is a weapon base item grant: no skill gem, no ascendancy, no unique, no item that is not a
+ * weapon and no modifier.
+ */
+export function grantOnlySkills(objects: Pick<ObjectSet, "skills">, grants: ItemGrants, sources: ItemSources, links: AscendancyLinks): ReadonlySet<string> {
+  const only = (s: SkillObject): boolean => grants.has(s.id) && !sources.has(s.id) && !links.has(s.id) && !ASCENDANCY_GEM.test(s.id) && !s.isUnique && (s.craftingLevel ?? 0) <= 0;
+  return new Set(objects.skills.filter(only).map((s) => s.id));
+}
+
 const WEAPON_NAMES: Readonly<Record<string, string>> = { Warstaff: "Quarterstaff", TrapTool: "Trap" };
 export const weaponName = (id: string): string => WEAPON_NAMES[id] ?? id;
 
@@ -108,20 +117,27 @@ function forPart(s: SkillObject, lists: WeaponLists): string {
 
 /**
  * The weapon part. A statement of the sources shows as a requirement. An inferred answer never does.
+ * A poe2db text and an owner statement always show their label.
  * null when only a base item names a weapon. Then the source phrase shows it.
  */
 function weaponNeed(s: SkillObject, data: NeedsData): string | null {
   const { requirements, lists, weaponTypeIds } = data;
   const text = requirements.get(s.id);
   if (text !== undefined) return text;
+  const fact = data.poe2db.get(s.id);
+  const stated = fact === undefined ? null : `${fact} (${WEAPON_SOURCE_LABEL.poe2db})`;
   const answers = [...weaponTypeIds].sort().map((id) => ({ id, ...weaponAnswer(s, id, data) }));
   if (hasWeaponList(s, lists)) {
     const usable = answers.filter((a) => a.state === "usable" && a.source === "pob").map((a) => a.id);
     const more = answers.some((a) => a.state === "unknown") ? " (other weapons unknown)" : "";
     const names = usable.length > 0 ? weaponList(usable) : [...new Set(listNames(s, lists))].sort().join(", ");
-    return `${names}${forPart(s, lists)}${more}`;
+    // poe2db answers only for the weapons that the list does not decide.
+    const also = answers.some((a) => a.source === "poe2db") ? `; ${stated}` : "";
+    return `${names}${forPart(s, lists)}${more}${also}`;
   }
-  const inferred = answers.filter((a) => a.state === "usable" && a.source !== "base-item").map((a) => a.id);
+  if (stated !== null) return stated;
+  if (answers.some((a) => a.source === "owner-statement")) return `any weapon (${WEAPON_SOURCE_LABEL["owner-statement"]})`;
+  const inferred = answers.filter((a) => a.state === "usable" && a.source !== "base-item" && a.source !== "weapon-pair").map((a) => a.id);
   if (inferred.length === 0) return data.grants.has(s.id) ? null : "weapon: not stated";
   return `weapon: not stated (inferred: ${inferred.length === answers.length ? "any weapon" : weaponList(inferred)})`;
 }

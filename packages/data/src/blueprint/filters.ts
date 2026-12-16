@@ -1,10 +1,12 @@
 // The skill filters. The blueprint and the ranking both use them, so a state and the skill list agree.
 // Order in the ranking: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter.
 
+import { weaponClassTable } from "../intent/weapon-check.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { NegatedMentions } from "../rank/mentions.js";
 import type { TagDecisions } from "../rank/tag-decisions.js";
-import { weaponAnswer, type ItemGrants, type WeaponAnswer, type WeaponData, type WeaponLists, type WeaponRequirements } from "../rank/weapons.js";
+import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
+import { loadoutWeaponAnswer, weaponAnswer, type InherentOffHandGrants, type ItemGrants, type Poe2dbRequirements, type WeaponAnswer, type WeaponData, type WeaponLists, type WeaponRequirements } from "../rank/weapons.js";
 import { byText, isDeveloper, makeMatcher, type Target } from "./rules.js";
 
 /** The game data that the filters read. It holds no player input. */
@@ -14,6 +16,9 @@ export interface GameData {
   weaponRequirements?: WeaponRequirements;
   weaponLists?: WeaponLists;
   itemGrants?: ItemGrants;
+  poe2dbRequirements?: Poe2dbRequirements;
+  grantOnly?: ReadonlySet<string>;
+  inherentOffHandGrants?: InherentOffHandGrants;
 }
 
 export function makeFilters(objects: ObjectSet, data: GameData) {
@@ -24,6 +29,10 @@ export function makeFilters(objects: ObjectSet, data: GameData) {
     lists: data.weaponLists ?? new Map(),
     grants: data.itemGrants ?? new Map(),
     weaponTypeIds: new Set(objects.weaponTypes.map((w) => w.id)),
+    poe2db: data.poe2dbRequirements ?? new Map(),
+    classes: weaponClassTable(objects).byId,
+    grantOnly: data.grantOnly ?? new Set(),
+    ...(data.inherentOffHandGrants === undefined ? {} : { inherentOffHandGrants: data.inherentOffHandGrants }),
   };
   /** The skills that a list can show. */
   const listed = objects.skills.filter((s) => !isDeveloper(s));
@@ -33,7 +42,11 @@ export function makeFilters(objects: ObjectSet, data: GameData) {
 
   /** The weapon type that the filter uses. null when the filter is off. */
   const requiredWeapon = (weapon: { mode: string; resolvedId: string | null }): string | null => (weapon.mode === "must_use" ? weapon.resolvedId : null);
-  const answerOf = (s: SkillObject, weaponId: string | null): WeaponAnswer | null => (weaponId === null ? null : weaponAnswer(s, weaponId, weaponData));
+  const answerOf = (s: SkillObject, weaponId: string | null, offHandId: string | null, pair: EquipmentPairCheck | null): WeaponAnswer | null => {
+    if (weaponId === null) return null;
+    if (offHandId === null || pair === null) return weaponAnswer(s, weaponId, weaponData);
+    return loadoutWeaponAnswer(s, weaponId, offHandId, pair, weaponData);
+  };
   const weaponKeeps = (answer: WeaponAnswer | null): boolean => answer?.state !== "not-usable";
 
   /** The quality text is the only text that names the keyword. It never removes a skill. */

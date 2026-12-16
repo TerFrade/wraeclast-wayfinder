@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { makeBlueprint, type Blueprint } from "../blueprint/blueprint.js";
 import type { GameData } from "../blueprint/filters.js";
 import { mapIntent } from "../intent/map.js";
+import { weaponClassTable } from "../intent/weapon-check.js";
 import { parseBuildIntent, type BuildIntent } from "../intent/schema.js";
 import { loadObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
@@ -14,10 +15,12 @@ import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
 import { negatedMentions, splitMentions } from "./mentions.js";
-import { loadAscendancyLinks, loadItemSources, skillNeeds, weaponName } from "./needs.js";
+import { grantOnlySkills, loadAscendancyLinks, loadItemSources, skillNeeds, weaponName } from "./needs.js";
+import { POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
+import { PAIR_LABELS, PAIR_RULES, pairRule } from "./weapon-pairs.js";
 import { loadTagDecisions } from "./tag-decisions.js";
 import { formatRanking, mechanicTagIds, rankSkills, serializeRanking, type Ranking } from "./rank.js";
-import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, loadItemGrants, loadWeaponLists, loadWeaponRequirements, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
+import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packageRoot = resolve(here, "..", "..");
@@ -99,6 +102,20 @@ describe("score", () => {
     expect(r.preferences[0]).toMatchObject({ used: false });
     expect(r.preferences[0]!.reason).toContain("counts one time");
   });
+
+  it("scores modifier preferences by the matching kind of skill and requires all matched tags", () => {
+    const r = rank(
+      [skill("Wide attack", ["attack", "area"]), skill("Physical melee", ["physical", "melee"]), skill("Physical spell", ["physical", "spell"]), skill("Melee only", ["melee"])],
+      { wishes: [["Attack speed", "high"], ["Area damage", "low"], ["Melee Physical Damage", "medium"]] },
+    );
+    expect(r.preferences).toMatchObject([
+      { used: true, evidence: "skill-kind", tagIds: ["attack"] },
+      { used: true, evidence: "skill-kind", tagIds: ["area"] },
+      { used: true, evidence: "skill-kind", tagIds: ["melee", "physical"] },
+    ]);
+    expect(r.rows.map((s) => [s.name, s.score])).toEqual([["Wide attack", 5], ["Physical melee", 2], ["Melee only", 0], ["Physical spell", 0]]);
+    expect(formatRanking(r)).toContain("Attack speed (high, 4): applied, matches the kind of skill (attack)");
+  });
 });
 
 describe("preferences that the list cannot use", () => {
@@ -110,8 +127,9 @@ describe("preferences that the list cannot use", () => {
     expect(r.preferences[1]!.reason).toContain("No mechanic tag");
     expect(r.preferences[2]!.reason).toContain("unresolved");
     const text = formatRanking(r);
-    expect(text.match(/not used\./g)).toHaveLength(3);
-    expect(text).toContain("THE LIST CANNOT USE A PREFERENCE");
+    expect(text.match(/not applied\./g)).toHaveLength(3);
+    expect(text).toContain("THE LIST CANNOT APPLY A PREFERENCE");
+    expect(text).not.toMatch(/\bused\b/);
   });
 });
 
@@ -355,7 +373,7 @@ describe("weapon answer without a PoB list", () => {
     grants = loadItemGrants(set, ids);
   });
   const named = (name: string): SkillObject => real.skills.find((s) => s.displayName === name)!;
-  const answer = (name: string, weapon: string) => weaponAnswer(named(name), weapon, { requirements: loadWeaponRequirements(set), lists, grants, weaponTypeIds: ids });
+  const answer = (name: string, weapon: string) => weaponAnswer(named(name), weapon, { requirements: loadWeaponRequirements(set), lists, grants, weaponTypeIds: ids, poe2db: new Map(), classes: weaponClassTable(real).byId, grantOnly: new Set() });
 
   it("agrees with weaponTypes for each skill that has both craftingTypes and a list", () => {
     let both = 0;
@@ -535,7 +553,7 @@ describe("needs", () => {
     const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
     const weaponTypeIds = new Set(real.weaponTypes.map((w) => w.id));
     links = loadAscendancyLinks(set, real);
-    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links, sources: loadItemSources(set, weaponTypeIds), weaponTypeIds };
+    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links, sources: loadItemSources(set, weaponTypeIds), weaponTypeIds, poe2db: loadPoe2dbRequirements(real), classes: weaponClassTable(real).byId, grantOnly: new Set() };
   });
   const needs = (name: string): string[] => skillNeeds(real.skills.find((s) => s.displayName === name)!, data);
 
@@ -576,7 +594,7 @@ describe("requirements over all skills", () => {
     const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
     const weaponTypeIds = new Set(real.weaponTypes.map((w) => w.id));
     weaponIds = [...weaponTypeIds].sort();
-    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links: loadAscendancyLinks(set, real), sources: loadItemSources(set, weaponTypeIds), weaponTypeIds };
+    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links: loadAscendancyLinks(set, real), sources: loadItemSources(set, weaponTypeIds), weaponTypeIds, poe2db: loadPoe2dbRequirements(real), classes: weaponClassTable(real).byId, grantOnly: new Set() };
   });
   const listIds = (s: SkillObject): string[] => [...new Set(s.grantsSkills.filter((id) => !isSupportPart(id)).flatMap((id) => data.lists.get(id) ?? []).map((n) => weaponIdOfPobName(n, data.weaponTypeIds)!))].sort();
 
@@ -611,7 +629,7 @@ describe("requirements over all skills", () => {
     const inferred = ["spell-inferred", "skill-type", "crafting-type"];
     const bad: string[] = [];
     for (const s of real.skills) {
-      const stated = data.requirements.has(s.id) || listIds(s).length > 0;
+      const stated = data.requirements.has(s.id) || listIds(s).length > 0 || data.poe2db.has(s.id);
       const shield = requirementOf(data.requirements.get(s.id) ?? "Bow").kind === "shield" || s.grantedSkills.some((g) => g.activeSkillTypes?.includes("ShieldSkill"));
       for (const w of weaponIds) {
         const a = weaponAnswer(s, w, data);
@@ -696,7 +714,8 @@ describe("requirements over all skills", () => {
       const stated = data.requirements.has(s.id) || listIds(s).length > 0;
       const first = needs[0] ?? "";
       if (stated) expect(needs.join(), s.displayName).not.toContain("not stated");
-      else if (!data.grants.has(s.id)) expect(first, s.displayName).toMatch(/^weapon: not stated( \(inferred: .+\))?$/);
+      else if (data.poe2db.has(s.id)) expect(first, s.displayName).toContain("(poe2db, unconfirmed datamine)");
+      else if (!data.grants.has(s.id)) expect(first, s.displayName).toMatch(isTriggerMeta(s) ? /^any weapon \(owner statement, not checked in game\)$/ : /^weapon: not stated( \(inferred: .+\))?$/);
       const text = data.requirements.get(s.id);
       if (text !== undefined) expect(first, s.displayName).toBe(text);
     }
@@ -711,3 +730,213 @@ describe("the word Area", () => {
   });
 });
 
+
+describe("phase 2F weapon answers", () => {
+  let data: Parameters<typeof skillNeeds>[1];
+  let ids: string[];
+  beforeAll(() => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const weaponTypeIds = new Set(real.weaponTypes.map((w) => w.id));
+    ids = [...weaponTypeIds].sort();
+    const grants = loadItemGrants(set, weaponTypeIds);
+    const sources = loadItemSources(set, weaponTypeIds);
+    const links = loadAscendancyLinks(set, real);
+    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants, links, sources, weaponTypeIds, poe2db: loadPoe2dbRequirements(real), classes: weaponClassTable(real).byId, grantOnly: grantOnlySkills(real, grants, sources, links) };
+  });
+  const named = (name: string): SkillObject => real.skills.find((s) => s.displayName === name && !s.isUnique)!;
+  const answer = (name: string, weapon: string) => weaponAnswer(named(name), weapon, data);
+  const usable = (name: string): string[] => ids.filter((w) => answer(name, w).state === "usable");
+  /** A skill with the given requirement text and no other data. */
+  const stated = (text: string, weapon: string, list?: string[]) =>
+    weaponAnswer(skill("Made", []), weapon, { ...data, requirements: new Map([["Made", text]]), lists: new Map(list === undefined ? [] : [["Made", list]]) }).state;
+
+  it("has a meaning for each poe2db line and stops on a new text", () => {
+    expect([...new Set(POE2DB_REQUIREMENT_LINES.map((l) => l[1]))].sort()).toEqual(Object.keys(POE2DB_REQUIREMENT_TEXTS).sort());
+    for (const [name, , url] of POE2DB_REQUIREMENT_LINES) {
+      expect(url, name).toMatch(/^https:\/\/poe2db\.tw\/us\//);
+      expect(real.skills.some((s) => s.displayName === name), name).toBe(true);
+    }
+    expect(() => poe2dbRequirementOf("Gauntlets")).toThrow(/has no meaning/);
+    expect(() => loadPoe2dbRequirements(real, [["Arc", "Gauntlets", ""]])).toThrow(/has no meaning/);
+  });
+
+  it("gives a shared name only to the normal gem, and no fact when two normal gems share a name", () => {
+    const made = (id: string, isUnique: boolean): SkillObject => ({ ...skill("Twin", [], [], id), isUnique }) as SkillObject;
+    const lines = [["Twin", "Daggers", "u"]] as const;
+    expect([...loadPoe2dbRequirements({ skills: [made("a", false), made("b", true)] }, lines).keys()]).toEqual(["a"]);
+    expect([...loadPoe2dbRequirements({ skills: [made("b", true)] }, lines).keys()]).toEqual(["b"]);
+    expect([...loadPoe2dbRequirements({ skills: [made("a", false), made("c", false)] }, lines).keys()]).toEqual([]);
+  });
+
+  it("puts poe2db over the inferred rules and labels the answer", () => {
+    expect(answer("Reflection", "Dagger")).toEqual({ state: "not-usable", source: "poe2db" });
+    expect(usable("Reflection")).toEqual(["One Hand Sword", "Two Hand Sword"]);
+    expect(usable("The Stars Answer")).toEqual(["Wand"]);
+    expect(answer("Eclipse", "Wand")).toEqual({ state: "not-usable", source: "poe2db" });
+    expect(skillNeeds(named("Reflection"), data)[0]).toBe("One Hand Swords, Two Hand Swords (poe2db, unconfirmed datamine)");
+  });
+
+  it("puts the PoB text, the base item grant and the PoB list over poe2db", () => {
+    const wrong = new Map(real.skills.map((s) => [s.id, "Wands"]));
+    for (const s of real.skills) {
+      for (const w of ids) {
+        const before = weaponAnswer(s, w, { ...data, poe2db: new Map() });
+        if (before.source === "gem-text" || before.source === "base-item" || before.source === "pob") expect(weaponAnswer(s, w, { ...data, poe2db: wrong }), `${s.displayName} ${w}`).toEqual(before);
+      }
+    }
+  });
+
+  it("reads an Any Martial Weapon text with the D-041 list, when no PoB list exists", () => {
+    const all = (text: string): string[] => ids.filter((w) => stated(text, w) === "usable");
+    const martial = ids.filter((w) => data.classes.get(w) === "martial");
+    expect(all("Any Martial Weapon")).toEqual(martial);
+    expect(all("Any Martial Weapon, Unarmed")).toEqual([...martial, "Unarmed"].sort());
+    expect(all("Any Melee Martial Weapon")).toEqual(martial.filter((w) => !["Bow", "Crossbow", "TrapTool"].includes(w)));
+    expect(all("Any non-Talisman Martial Weapon")).toEqual(martial.filter((w) => w !== "Talisman"));
+    for (const w of ["Wand", "Sceptre", "Staff", "Unarmed"]) expect(stated("Any Martial Weapon", w), w).toBe("not-usable");
+    expect(stated("Any Melee Martial Weapon", "TrapTool")).toBe("unknown");
+    expect(stated("Any Melee Martial Weapon", "Bow")).toBe("not-usable");
+    // A PoB list keeps priority.
+    expect(stated("Any Melee Martial Weapon", "Bow", ["Bow"])).toBe("usable");
+    expect(stated("Any Martial Weapon", "Spear", ["Bow"])).toBe("not-usable");
+  });
+
+  it("keeps a shield requirement unknown", () => {
+    for (const text of ["Bucklers, Targes", "Bucklers, Thrown Shield, Targes"]) expect(poe2dbRequirementOf(text).kind).toBe("shield");
+    expect(answer("Shield Throw", "Dagger").state).toBe("unknown");
+  });
+
+  it("makes a trigger meta gem with no stated weapon usable with each weapon", () => {
+    for (const name of ["Cast on Block", "Cast when Stunned", "Cast while Channelling"]) {
+      expect(usable(name), name).toEqual(ids);
+      expect(answer(name, "Dagger").source).toBe("owner-statement");
+    }
+    const made = (types: string[]): boolean => isTriggerMeta({ ...skill("Made", []), grantedSkills: [{ id: "Made", activeSkillTypes: types }] } as unknown as SkillObject);
+    expect(made(["Meta", "TriggersOtherSkill"])).toBe(true);
+    expect(made(["Meta", "Triggered"])).toBe(false);
+    expect(made(["TriggersOtherSkill"])).toBe(false);
+    // A stated weapon wins.
+    expect(answer("Feral Invocation", "Dagger")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(answer("Spellslinger", "Dagger").state).toBe("unknown");
+  });
+
+  it("holds each pair rule with a source", () => {
+    for (const r of PAIR_RULES) expect(Object.values(PAIR_LABELS)).toContain(r.source);
+    for (const r of PAIR_RULES.filter((x) => x.source === PAIR_LABELS.community)) {
+      expect(r.urls?.length).toBeGreaterThan(0);
+      expect(r.readDate).toBe("2026-12-16");
+    }
+    expect(pairRule("Dagger", "Sceptre")).toMatchObject({ state: "allowed", source: PAIR_LABELS.ownerFact });
+    for (const w of ["Spear", "One Hand Mace", "One Hand Sword", "Wand"]) expect(pairRule("Sceptre", w)?.state, w).toBe("allowed");
+    for (const w of ["Bow", "Crossbow", "Warstaff"]) expect(pairRule("Sceptre", w)?.state, w).toBe("not-allowed");
+    for (const w of ["Crossbow", "Warstaff", "Talisman"]) expect(pairRule("Wand", w)?.state, w).toBe("not-allowed");
+    for (const [a, b, passive] of [["Sceptre", "Talisman", "Lord of the Wilds"], ["Wand", "Bow", "Arcane Archery"], ["Sceptre", "Two Hand Mace", "Giant's Blood"], ["Wand", "Two Hand Sword", "Giant's Blood"], ["Sceptre", "Two Hand Axe", "Giant's Blood"], ["Wand", "Two Hand Axe", "Giant's Blood"]] as const)
+      expect(pairRule(a, b)).toMatchObject({ state: "conditional", passive });
+    expect(pairRule("Dagger", "Wand")).toMatchObject({ state: "not-allowed", source: PAIR_LABELS.ownerFact });
+    for (const w of ["Spear", "One Hand Mace", "One Hand Sword"]) expect(pairRule(w, "Wand"), w).toMatchObject({ state: "not-allowed", source: PAIR_LABELS.community });
+    for (const w of ["Claw", "Flail", "One Hand Axe"]) expect(pairRule("Wand", w), w).toBeUndefined();
+    for (const w of ["Claw", "Flail", "One Hand Axe"]) expect(pairRule("Sceptre", w), w).toBeUndefined();
+  });
+
+  it("uses the pair rules only for a skill that only a weapon grants", () => {
+    expect(data.grantOnly.has(named("Discipline").id)).toBe(true);
+    for (const name of ["Exsanguinate", "Spellslinger", "Purity of Fire"]) expect(data.grantOnly.has(named(name).id), name).toBe(false);
+    expect(answer("Discipline", "Dagger")).toMatchObject({ state: "usable", source: "weapon-pair", pair: { granting: "Sceptre" } });
+    expect(answer("Discipline", "Bow").state).toBe("not-usable");
+    expect(answer("Discipline", "Talisman")).toMatchObject({ state: "unknown", pair: { rule: { passive: "Lord of the Wilds" } } });
+    expect(answer("Discipline", "Claw").state).toBe("unknown");
+    expect(answer("Discipline", "Wand").state).toBe("usable");
+    expect(answer("Chaos Bolt", "Sceptre").state).toBe("usable");
+    expect(answer("Chaos Bolt", "Dagger").state).toBe("not-usable");
+    expect(answer("Chaos Bolt", "Claw").state).toBe("unknown");
+    expect(answer("Firebolt", "Dagger").state).toBe("not-usable");
+    expect(answer("Firebolt", "Claw").state).toBe("not-usable");
+    for (const id of data.grantOnly) {
+      const s = real.skills.find((x) => x.id === id)!;
+      expect(weaponAnswer(s, "Unarmed", data).state, s.displayName).toBe("not-usable");
+    }
+  });
+
+  it("names each hidden skill with the source of the answer", () => {
+    const parsed = parseBuildIntent({ ...JSON.parse(readFileSync(join(fixtures, "lightning-bow.json"), "utf8")), weapon: { mode: "must_use", requestedName: "Dagger" }, hardRequirements: [], exclusions: [], preferences: [] });
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const game: GameData = { negated: new Map(), weaponRequirements: data.requirements, weaponLists: data.lists, itemGrants: data.grants, poe2dbRequirements: data.poe2db, grantOnly: data.grantOnly };
+    const r = rankSkills(blueprintOf(parsed.intent, real, game), real, { ...game, top: 10_000 });
+    const total = r.weapon.hidden.reduce((n, h) => n + h.removed, 0);
+    expect(total).toBe(r.weapon.notUsable);
+    for (const h of r.weapon.hidden) expect(h.removedNames.reduce((n, x) => n + x.count, 0), h.source).toBe(h.removed);
+    expect(r.weapon.hidden.find((h) => h.source === "poe2db, unconfirmed datamine")!.removedNames).toContainEqual({ name: "Reflection", count: 1 });
+    expect(formatRanking(r)).toContain("(poe2db, unconfirmed datamine): ");
+  });
+
+  it("shows the second weapon, the labels and each unknown row in the text", () => {
+    const run = (weapon: string, names: string[]): string => {
+      const parsed = parseBuildIntent({ ...JSON.parse(readFileSync(join(fixtures, "lightning-bow.json"), "utf8")), weapon: { mode: "must_use", requestedName: weapon }, hardRequirements: [], exclusions: [], preferences: [] });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      const objects = { ...real, skills: names.map(named) };
+      const game: GameData = { negated: new Map(), weaponRequirements: data.requirements, weaponLists: data.lists, itemGrants: data.grants, poe2dbRequirements: data.poe2db, grantOnly: data.grantOnly };
+      return formatRanking(rankSkills(blueprintOf(parsed.intent, objects, game), objects, game));
+    };
+    const dagger = run("Dagger", ["Discipline", "Chaos Bolt", "Viper Strike", "Cast on Block", "Firebolt"]);
+    expect(dagger).toMatch(/Discipline .*needs: also needs a Sceptre \(owner fact, in game\)/);
+    expect(dagger).toContain("needs a Wand, owner fact, in game): Chaos Bolt (1).");
+    expect(run("Claw", ["Chaos Bolt"])).toMatch(/Chaos Bolt .*\| weapon: unknown \| needs:/);
+    expect(dagger).toContain("Daggers (poe2db, unconfirmed datamine)");
+    expect(dagger).toContain("any weapon (owner statement, not checked in game)");
+    expect(dagger).toContain("    Hidden, 1 skill (weapon pair rule, needs a Staff, deduced from the two-hand tag of the item data): Firebolt (1).");
+    expect(dagger).not.toMatch(/\d\. Firebolt/);
+    expect(dagger).toContain("2 not usable");
+    expect(run("Talisman", ["Discipline"])).toMatch(/weapon: unknown \| needs: also needs a Sceptre with the passive Lord of the Wilds/);
+  });
+
+  it("uses the selected off-hand and keeps the legacy weapon answers when it is omitted", () => {
+    const raw = JSON.parse(readFileSync(join(fixtures, "lightning-bow.json"), "utf8"));
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const game: GameData = {
+      negated: new Map(),
+      weaponRequirements: data.requirements,
+      weaponLists: data.lists,
+      itemGrants: data.grants,
+      poe2dbRequirements: data.poe2db,
+      grantOnly: data.grantOnly,
+      inherentOffHandGrants: loadInherentOffHandGrants(set),
+    };
+    const objects = { ...real, skills: ["Discipline", "Chaos Bolt", "Magma Barrier", "Shield Charge"].map(named) };
+    const run = (main: string, offHand?: string, locked?: string): Ranking => {
+      const parsed = parseBuildIntent({
+        ...raw,
+        schemaVersion: offHand === undefined ? "2b.1" : "2g.1",
+        weapon: { mode: "must_use", requestedName: main },
+        ...(offHand === undefined ? {} : { offHand: { mode: "must_use", requestedName: offHand } }),
+        ...(locked === undefined ? {} : { target: { mainSkill: { mode: "must_use", requestedName: locked } } }),
+        hardRequirements: [], exclusions: [], preferences: [],
+      });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      return rankSkills(blueprintOf(parsed.intent, objects, game), objects, game);
+    };
+    const legacy = run("Dagger");
+    expect(legacy.weapon.equipmentPair).toBeNull();
+    expect(legacy.rows.map((s) => [s.name, s.weapon])).toEqual([["Discipline", "usable"], ["Magma Barrier", "unknown"], ["Shield Charge", "unknown"]]);
+    expect(legacy.rows[0]!.needs).toContain("also needs a Sceptre (owner fact, in game)");
+
+    const sceptre = run("Dagger", "Sceptre");
+    expect(sceptre.weapon.equipmentPair?.state).toBe("allowed");
+    expect(sceptre.rows.map((s) => [s.name, s.weapon])).toEqual([["Discipline", "usable"]]);
+    expect(sceptre.rows[0]!.needs.some((n) => n.startsWith("also needs"))).toBe(false);
+
+    const buckler = run("Dagger", "Buckler");
+    expect(buckler.rows.map((s) => [s.name, s.weapon])).toEqual([["Magma Barrier", "usable"]]);
+
+    const wrong = run("Dagger", "Wand", "Chaos Bolt");
+    expect(wrong.weapon.equipmentPair?.state).toBe("conflict");
+    expect(wrong.blocking).toHaveLength(1);
+    expect(wrong.locked).toMatchObject({ name: "Chaos Bolt", weapon: "not-usable" });
+
+    for (const main of ["Spear", "One Hand Sword", "One Hand Mace"]) {
+      const uncertain = run(main, "Wand");
+      expect(uncertain.blocking, main).toEqual([]);
+      expect(formatRanking(uncertain), main).toContain('Off-hand "Wand": WARNING');
+      expect(uncertain.rows, main).toContainEqual(expect.objectContaining({ name: "Chaos Bolt", weapon: "unknown" }));
+    }
+  });
+});

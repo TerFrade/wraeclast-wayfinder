@@ -6,19 +6,21 @@
 
 import type { Blueprint, RuleEntry } from "../blueprint/blueprint.js";
 import { makeFilters, type GameData } from "../blueprint/filters.js";
-import { byText, DEVELOPER_PREFIX, type Evidence, type Target } from "../blueprint/rules.js";
+import { byText, DEVELOPER_PREFIX, SKILL_KIND_LABEL, type Evidence, type Target } from "../blueprint/rules.js";
 import type { WeightLevel } from "../intent/schema.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { skillNeeds, weaponName, type AscendancyLinks, type ItemSources } from "./needs.js";
-import { WEAPON_SOURCE_LABEL, type WeaponSource, type WeaponState } from "./weapons.js";
+import { WEAPON_SOURCE_LABEL, type WeaponAnswer, type WeaponSource, type WeaponState } from "./weapons.js";
 
 export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
 /** Version of the ranking output. Change it when a field or a rule changes. */
-export const RANKING_SCHEMA_VERSION = "2d.5";
+export const RANKING_SCHEMA_VERSION = "2g.1";
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
-export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = { text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)" };
+export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = {
+  text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)", "skill-kind": SKILL_KIND_LABEL,
+};
 export interface RankPreference {
   requestedName: string;
   level: WeightLevel;
@@ -69,12 +71,16 @@ export interface RankMatch {
 export interface RankWeapon {
   /** The required weapon type. null when the Build Intent requires none. */
   weaponTypeId: string | null;
+  offHand: Blueprint["offHand"];
+  equipmentPair: Blueprint["equipmentPair"];
   applied: boolean;
   reason: string | null;
   /** Counts of the skills that are left after the exclusions and the hard requirements. */
   usable: number;
   notUsable: number;
   unknown: number;
+  /** The not usable skills that the list hides, grouped by the source of the answer, sorted by label. */
+  hidden: { source: string; removed: number; removedNames: { name: string; count: number }[] }[];
 }
 
 export interface RankRow {
@@ -123,6 +129,20 @@ export interface Ranking {
   rows: RankRow[];
 }
 
+/** The source of a not usable answer. A pair rule also names the needed weapon and the label of the rule. */
+function hiddenSource(answer: WeaponAnswer): string {
+  const label = WEAPON_SOURCE_LABEL[answer.source!];
+  return answer.pair === undefined ? label : `${label}, needs a ${weaponName(answer.pair.granting)}, ${answer.pair.rule.source}`;
+}
+
+/** The second weapon that a pair rule asks for. No text for a pair that is not allowed. */
+function pairNeed(answer: WeaponAnswer | null | undefined): string[] {
+  const pair = answer?.pair;
+  if (pair === undefined || pair.rule.state === "not-allowed") return [];
+  const passive = pair.rule.passive === undefined ? "" : ` with the passive ${pair.rule.passive}`;
+  return [`also needs a ${weaponName(pair.granting)}${passive} (${pair.rule.source})`];
+}
+
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: GameData & { top?: number; ascendancyLinks?: AscendancyLinks; itemSources?: ItemSources }): Ranking {
@@ -148,13 +168,20 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
 
   const hardWeapon = blueprint.weapon;
   const weaponId = filters.requiredWeapon(hardWeapon);
-  const answerOf = (s: SkillObject) => filters.answerOf(s, weaponId);
+  const offHand = blueprint.offHand;
+  const offHandId = offHand === null ? null : filters.requiredWeapon(offHand);
+  const equipmentPair = blueprint.equipmentPair;
+  const answerOf = (s: SkillObject) => filters.answerOf(s, weaponId, offHandId, equipmentPair);
   const needsData = { ...filters.weaponData, links: options.ascendancyLinks ?? new Map(), sources: options.itemSources ?? new Map() };
   const states = new Map(afterRequirements.map((s) => [s, answerOf(s)]));
   const ranked = afterRequirements.filter((s) => filters.weaponKeeps(states.get(s) ?? null));
   const stateCount = (w: WeaponState): number => [...states.values()].filter((x) => x?.state === w).length;
+  const namesOf = (list: SkillObject[]): { name: string; count: number }[] => [...new Set(list.map((s) => s.displayName))].sort(cmp).map((name) => ({ name, count: list.filter((s) => s.displayName === name).length }));
+  const hidden = afterRequirements.filter((s) => !filters.weaponKeeps(states.get(s) ?? null));
   const weapon: RankWeapon = {
     weaponTypeId: weaponId,
+    offHand,
+    equipmentPair,
     applied: weaponId !== null,
     reason:
       weaponId !== null ? null
@@ -164,6 +191,10 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     usable: stateCount("usable"),
     notUsable: stateCount("not-usable"),
     unknown: stateCount("unknown"),
+    hidden: [...new Set(hidden.map((s) => hiddenSource(states.get(s)!)))].sort(cmp).map((source) => {
+      const group = hidden.filter((s) => hiddenSource(states.get(s)!) === source);
+      return { source, removed: group.length, removedNames: namesOf(group) };
+    }),
   };
 
   const preferences = blueprint.preferences.items.map((p) => {
@@ -174,7 +205,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
 
   const textWarnings = (s: SkillObject): string[] => [
     ...excl.filter((x) => warned(s, x.t)).map((x) => (decision(s, x.t) === "uses" ? `WARNING: the skill uses excluded "${x.name}" (from skill text). The list keeps it. Check it.` : `WARNING: ${byText(x.t) ? "only the quality text" : "the text"} mentions excluded "${x.name}". The skill has no tag for it. Check it.`)),
-    ...new Set([...excl.flatMap((x) => unsureNote(s, x.t, x.name)), ...preferences.filter((w) => w.used).flatMap((w) => unsureNote(s, w.t, w.requestedName))]),
+    ...new Set([...excl.flatMap((x) => unsureNote(s, x.t, x.name)), ...preferences.filter((w) => w.used && w.evidence !== "skill-kind").flatMap((w) => unsureNote(s, w.t, w.requestedName))]),
     // A preference that has a keyword gets the mention note, also when no tag can score it.
     // A keyword that scores by text shows as a match, not as a warning.
     ...[...new Set(preferences.filter((w) => decision(s, w.t) === null && textEvidence(s, w.t) && !preferences.some((o) => o.evidence === "text" && o.keywordId === w.keywordId)).map((w) => `text mention, not proof: ${w.requestedName}`))],
@@ -185,7 +216,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
       const evidence = matchOf(s, w.evidence, w.t);
       return evidence === null ? [] : [{ preference: w.requestedName, points: w.points, evidence }];
     });
-    return { id: s.id, name: s.displayName, kind: s.kind, score: hits.reduce((n, m) => n + m.points, 0), matches: hits, weapon: states.get(s)?.state ?? null, weaponSource: states.get(s)?.source ?? null, needs: skillNeeds(s, needsData), warnings: textWarnings(s) };
+    return { id: s.id, name: s.displayName, kind: s.kind, score: hits.reduce((n, m) => n + m.points, 0), matches: hits, weapon: states.get(s)?.state ?? null, weaponSource: states.get(s)?.source ?? null, needs: [...pairNeed(states.get(s)), ...skillNeeds(s, needsData)], warnings: textWarnings(s) };
   });
   scored.sort((a, b) => b.score! - a.score! || cmp(a.name, b.name) || cmp(a.id, b.id));
   const rows = scored.slice(0, top);
@@ -196,15 +227,13 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     const answer = answerOf(lockedSkill);
     const lockedWeapon = answer?.state ?? null;
     const warnings = [
-      ...(lockedWeapon === "not-usable" ? [`CONFLICT: the skill is not usable with the weapon type "${weaponId}" (source: ${WEAPON_SOURCE_LABEL[answer!.source!]}). The list keeps your main skill. Change one of the two.`] : []),
+      ...(lockedWeapon === "not-usable" ? [`CONFLICT: the skill is not usable with ${equipmentPair === null ? `the weapon type "${weaponId}"` : "the selected equipment"} (source: ${WEAPON_SOURCE_LABEL[answer!.source!]}${answer!.pair === undefined ? "" : `, ${answer!.pair.rule.source}`}). The list keeps your main skill.${equipmentPair === null ? " Change one of the two." : ""}`] : []),
       ...excl.filter((x) => excluded(lockedSkill, x.t)).map((x) => `CONFLICT: the skill ${byText(x.t) ? "text names" : hasTag(lockedSkill, x.t) ? "has the tag of" : "has, from its text,"} excluded "${x.name}". The list keeps your main skill. Change one of the two.`),
       ...reqs.filter((r) => r.t.tagIds.length > 0 && !isMechanic(lockedSkill, r.t)).map((r) => `CONFLICT: the skill does not have the tag of required "${r.name}". The list keeps your main skill. Change one of the two.`),
       ...textWarnings(lockedSkill),
     ];
-    locked = { id: lockedSkill.id, name: lockedSkill.displayName, kind: lockedSkill.kind, score: null, matches: [], weapon: lockedWeapon, weaponSource: answer?.source ?? null, needs: skillNeeds(lockedSkill, needsData), warnings };
+    locked = { id: lockedSkill.id, name: lockedSkill.displayName, kind: lockedSkill.kind, score: null, matches: [], weapon: lockedWeapon, weaponSource: answer?.source ?? null, needs: [...pairNeed(answer), ...skillNeeds(lockedSkill, needsData)], warnings };
   }
-
-  const namesOf = (list: SkillObject[]): { name: string; count: number }[] => [...new Set(list.map((s) => s.displayName))].sort(cmp).map((name) => ({ name, count: list.filter((s) => s.displayName === name).length }));
 
   const notApplied = [
     "The list does not filter by class or ascendancy.",
@@ -219,7 +248,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     blocking: blueprint.blocking,
     locked,
     lockedProblem,
-    preferences: preferences.map(({ t: _t, ...w }) => ({ ...w, tagIds: w.evidence === "tag" ? w.tagIds : [] })),
+    preferences: preferences.map(({ t: _t, ...w }) => ({ ...w, tagIds: w.evidence === "tag" || w.evidence === "skill-kind" ? w.tagIds : [] })),
     exclusions: excl.map((x): RankExclusion => {
       const removed = pool.filter((s) => excluded(s, x.t));
       const evidence: Evidence | null = x.t.tagIds.length > 0 ? "tag" : byText(x.t) ? "text" : null;
@@ -271,8 +300,8 @@ export function formatRanking(r: Ranking): string {
 
   out.push("", "Preferences:");
   if (r.preferences.length === 0) out.push("  none");
-  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): used, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not used. ${w.reason}`);
-  if (!r.preferences.some((w) => w.used)) out.push("  THE LIST CANNOT USE A PREFERENCE. Each score is 0 and the order is by name only.");
+  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): applied, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : w.evidence === "skill-kind" ? `${SKILL_KIND_LABEL} (${w.tagIds.join(", ")})` : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not applied. ${w.reason}`);
+  if (!r.preferences.some((w) => w.used)) out.push("  THE LIST CANNOT APPLY A PREFERENCE. Each score is 0 and the order is by name only.");
 
   out.push("", "Exclusions:");
   if (r.exclusions.length === 0) out.push("  none");
@@ -285,7 +314,15 @@ export function formatRanking(r: Ranking): string {
 
   out.push("", "Weapon:");
   const v = r.weapon;
-  out.push(v.applied ? `  ${v.weaponTypeId}: ${v.usable} usable, ${v.notUsable} not usable, ${v.unknown} unknown. The list drops only the not usable skills. Use --json to see the source of each answer.` : `  NOT APPLIED. ${v.reason}`);
+  out.push(v.applied ? `  ${v.weaponTypeId}: ${v.usable} usable, ${v.notUsable} not usable, ${v.unknown} unknown. The list drops only the not usable skills. --json shows the source of each listed answer.` : `  NOT APPLIED. ${v.reason}`);
+  if (v.offHand?.requestedName != null) {
+    const pair = v.equipmentPair;
+    const label = pair?.state === "warning" ? "WARNING" : pair?.state === "allowed" ? "applied" : "not applied";
+    const detail = pair?.message ?? v.offHand.reason;
+    const source = pair?.source == null ? "" : ` (${pair.source})`;
+    out.push(`  Off-hand "${v.offHand.requestedName}": ${label}${source}.${detail === null ? "" : ` ${detail}`}`);
+  }
+  for (const h of v.hidden) out.push(`    Hidden, ${count(h.removed)} (${h.source}): ${h.removedNames.map((n) => `${n.name} (${n.count})`).join(", ")}.`);
 
   // A row shows only what the sources state. --json holds the "not stated" and "inferred" text.
   const needsText = (needs: string[]): string => {
@@ -295,7 +332,7 @@ export function formatRanking(r: Ranking): string {
   const row = (x: RankRow, head: string): void => {
     const same = r.rows.filter((o) => o.name === x.name).length > 1;
     const matches = x.matches.length === 0 ? "no match" : x.matches.map((m) => `${m.preference} +${m.points}${m.evidence === "tag" ? "" : ` [${EVIDENCE_LABEL[m.evidence]}]`}`).join(", ");
-    out.push(`${head} ${x.name}${same ? ` [${x.id}]` : ""} (${x.kind})${x.score === null ? "" : ` score ${x.score}: ${matches}`} ${needsText(x.needs)}`);
+    out.push(`${head} ${x.name}${same ? ` [${x.id}]` : ""} (${x.kind})${x.score === null ? "" : ` score ${x.score}: ${matches}`} ${x.weapon === "unknown" ? "| weapon: unknown" : ""}${needsText(x.needs)}`);
     for (const w of x.warnings) out.push(`      ${w}`);
   };
   out.push("", "A row with no weapon: the data states no weapon. The skill can still have a requirement.");

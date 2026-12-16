@@ -13,10 +13,10 @@ import { buildObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { negatedMentions } from "./mentions.js";
-import { loadAscendancyLinks, loadItemSources } from "./needs.js";
+import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "./needs.js";
 import { DEFAULT_TOP, formatRanking, rankSkills, serializeRanking } from "./rank.js";
 import { loadTagDecisions } from "./tag-decisions.js";
-import { loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "./weapons.js";
+import { loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "./weapons.js";
 
 export function main(rawArgv: string[]): number {
   // pnpm can pass a bare "--" to the script. Skip it.
@@ -57,9 +57,22 @@ export function main(rawArgv: string[]): number {
   const mapped = mapIntent(parsed.intent, objects, undefined, loadModifiers({ allowUnverified }));
   const negated = negatedMentions(set, objects);
   const tagDecisions = loadTagDecisions(set, objects);
-  const data = { negated, tagDecisions, weaponRequirements: loadWeaponRequirements(set), weaponLists: loadWeaponLists(set), itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))) };
+  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
+  const itemGrants = loadItemGrants(set, weaponTypeIds);
+  const ascendancyLinks = loadAscendancyLinks(set, objects);
+  const itemSources = loadItemSources(set, weaponTypeIds);
+  const data = {
+    negated,
+    tagDecisions,
+    weaponRequirements: loadWeaponRequirements(set),
+    weaponLists: loadWeaponLists(set),
+    itemGrants,
+    poe2dbRequirements: loadPoe2dbRequirements(objects),
+    grantOnly: grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks),
+    ...(mapped.hard.equipmentPair === null ? {} : { inherentOffHandGrants: loadInherentOffHandGrants(set) }),
+  };
   const blueprint = makeBlueprint(parsed.intent, mapped, objects, data);
-  const ranking = rankSkills(blueprint, objects, { ...data, top, ascendancyLinks: loadAscendancyLinks(set, objects), itemSources: loadItemSources(set, new Set(objects.weaponTypes.map((w) => w.id))) });
+  const ranking = rankSkills(blueprint, objects, { ...data, top, ascendancyLinks, itemSources });
   process.stdout.write(argv.includes("--json") ? serializeRanking(ranking) : formatRanking(ranking));
   return 0;
 }

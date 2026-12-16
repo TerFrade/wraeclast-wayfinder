@@ -1,10 +1,11 @@
-// Build Intent schema 2b.1 (phase 2B). Hard requirements, weighted preferences and inspiration stay in separate fields.
+// Build Intent schema. Hard requirements, weighted preferences and inspiration stay in separate fields.
 // Weights are named levels. They are never numbers. The code never reads the free-text player description.
 
 import { z } from "zod";
 
 /** Version of the Build Intent schema. Change it when a field or a rule changes. */
-export const INTENT_SCHEMA_VERSION = "2b.1";
+export const INTENT_SCHEMA_VERSION = "2g.1";
+const LEGACY_INTENT_SCHEMA_VERSION = "2b.1";
 
 /** must_use and must_not_use are hard requirements. engine_select means that the player gave no requirement. */
 export const INTENT_MODES = ["must_use", "must_not_use", "engine_select"] as const;
@@ -31,6 +32,8 @@ const choice = z.strictObject({
   requestedName: name.nullable(),
   resolvedId: noResolvedId,
 });
+
+const offHand = choice.extend({ mode: z.enum(["must_use", "engine_select"]) });
 
 const mainSkill = z.strictObject({
   /** A main skill is a hard requirement or free. It cannot be must_not_use. */
@@ -62,11 +65,12 @@ const inspirationSkill = z.strictObject({ requestedName: name, resolvedId: noRes
 export const buildIntentSchema = z.strictObject({
   /** The example file has this flag. It has no meaning for the engine. */
   exampleOnly: z.boolean().optional(),
-  schemaVersion: z.literal(INTENT_SCHEMA_VERSION),
+  schemaVersion: z.literal([LEGACY_INTENT_SCHEMA_VERSION, INTENT_SCHEMA_VERSION]),
   gamePatch: z.string().nullable().optional(),
   acquisitionMode: z.enum(ACQUISITION_MODES),
   character: z.strictObject({ class: choice, ascendancy: choice }),
   weapon: choice,
+  offHand: offHand.optional(),
   unarmed,
   target: z.strictObject({ mainSkill }),
   inspirationSkills: z.array(inspirationSkill),
@@ -145,7 +149,7 @@ function structuralErrors(input: unknown, issues: readonly z.core.$ZodIssue[]): 
     } else if (i.code === "invalid_type") {
       out.push({ path, code: "invalid_type", message: `Wrong type. Expected ${i.expected}.` });
     } else if (i.path.length === 1 && i.path[0] === "schemaVersion") {
-      out.push({ path, code: "schema_version", message: `The schema version must be "${INTENT_SCHEMA_VERSION}".` });
+      out.push({ path, code: "schema_version", message: `Supported schema versions are "${LEGACY_INTENT_SCHEMA_VERSION}" and "${INTENT_SCHEMA_VERSION}".` });
     } else if (i.code === "invalid_value") {
       out.push({ path, code: "invalid_value", message: `The value is not allowed. Allowed: ${i.values.map((v) => JSON.stringify(v)).join(", ")}.` });
     } else if (i.code === "too_small" || i.code === "too_big") {
@@ -173,6 +177,12 @@ function semanticErrors(intent: BuildIntent): IntentError[] {
   checkName("character.class", intent.character.class.mode, intent.character.class.requestedName);
   checkName("character.ascendancy", intent.character.ascendancy.mode, intent.character.ascendancy.requestedName);
   checkName("weapon", intent.weapon.mode, intent.weapon.requestedName);
+  if (intent.offHand !== undefined) {
+    checkName("offHand", intent.offHand.mode, intent.offHand.requestedName);
+    if (intent.schemaVersion === LEGACY_INTENT_SCHEMA_VERSION) {
+      out.push({ path: "schemaVersion", code: "schema_version", message: `An off-hand choice requires schema "${INTENT_SCHEMA_VERSION}".` });
+    }
+  }
   checkName("target.mainSkill", intent.target.mainSkill.mode, intent.target.mainSkill.requestedName);
 
   // One mechanic name must not sit in two lists. A name in the hard list and in the preference list would be a hidden downgrade.
@@ -195,7 +205,7 @@ function semanticErrors(intent: BuildIntent): IntentError[] {
   return out;
 }
 
-/** Check a value against schema 2b.1. The result lists every error, in a fixed order. */
+/** Check a value against a supported schema version. The result lists every error in a fixed order. */
 export function parseBuildIntent(input: unknown): ParseIntentResult {
   const r = buildIntentSchema.safeParse(input);
   if (!r.success) return { ok: false, errors: structuralErrors(input, r.error.issues) };
