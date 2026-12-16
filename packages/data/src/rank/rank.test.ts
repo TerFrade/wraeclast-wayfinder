@@ -1,0 +1,705 @@
+// Tests of the phase 2D skill ranking. The small cases use a few made-up skills with the tags, keywords and modifiers of the real snapshot set.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+import { mapIntent } from "../intent/map.js";
+import { parseBuildIntent } from "../intent/schema.js";
+import { loadObjects } from "../objects/build.js";
+import { loadModifiers } from "../objects/modifiers.js";
+import type { ModifierSet } from "../objects/modifier-schemas.js";
+import type { ObjectSet, SkillObject } from "../objects/schemas.js";
+import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
+import { negatedMentions, splitMentions } from "./mentions.js";
+import { loadAscendancyLinks, loadItemSources, skillNeeds, weaponName } from "./needs.js";
+import { loadTagDecisions } from "./tag-decisions.js";
+import { formatRanking, mechanicTagIds, rankSkills, serializeRanking, type Ranking } from "./rank.js";
+import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, loadItemGrants, loadWeaponLists, loadWeaponRequirements, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const packageRoot = resolve(here, "..", "..");
+const fixtures = join(here, "fixtures");
+
+let real: ObjectSet;
+let modifiers: ModifierSet;
+beforeAll(() => {
+  real = loadObjects({ allowUnverified: true });
+  modifiers = loadModifiers({ allowUnverified: true });
+}, 120_000);
+
+/** A made-up skill. mentions are keywords that only the skill text names. */
+function skill(name: string, tags: string[], mentions: string[] = [], id = name): SkillObject {
+  return { id, displayName: name, kind: "active", tags, grantsSkills: [id], grantedSkills: [], craftingTypes: null, keywords: mentions.map((k) => ({ id: k, found: ["description"] })) } as unknown as SkillObject;
+}
+
+interface Parts {
+  wishes?: [string, "low" | "medium" | "high"][];
+  exclude?: string[];
+  require?: string[];
+  scope?: string[];
+  main?: string;
+  weapon?: string;
+  lists?: Record<string, string[]>;
+  negated?: Record<string, string[]>;
+}
+
+function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
+  const rule = (requestedMechanic: string) => ({ requestedMechanic, scope: parts.scope ?? ["skills"], semanticMatchRequired: true });
+  const choice = { mode: "engine_select", requestedName: null };
+  const parsed = parseBuildIntent({
+    schemaVersion: "2b.1",
+    acquisitionMode: "ssf",
+    character: { class: choice, ascendancy: choice },
+    weapon: parts.weapon === undefined ? choice : { mode: "must_use", requestedName: parts.weapon },
+    unarmed: { mode: "engine_select" },
+    target: { mainSkill: parts.main === undefined ? choice : { mode: "must_use", requestedName: parts.main } },
+    inspirationSkills: [],
+    hardRequirements: (parts.require ?? []).map(rule),
+    exclusions: (parts.exclude ?? []).map(rule),
+    preferences: (parts.wishes ?? []).map(([mechanic, weight]) => ({ mechanic, weight })),
+    playstyle: { manualCombatActionLimit: null, preferSimpleRotation: false, clearFocus: "low", bossFocus: "low", defensivePreference: "balanced" },
+    campaign: { scope: "start_to_endgame", generateMilestones: true, allowTemporaryBridgeSetup: true },
+    playerDescription: "",
+  });
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+  const objects = { ...real, skills };
+  return rankSkills(mapIntent(parsed.intent, objects, undefined, modifiers), objects, { weaponLists: new Map(Object.entries(parts.lists ?? {})), negated: new Map(Object.entries(parts.negated ?? {}).map(([k, v]) => [k, new Set(v)])), ...(top === undefined ? {} : { top }) });
+}
+
+const names = (r: Ranking): string[] => r.rows.map((x) => x.name);
+
+describe("score", () => {
+  it("adds low 1, medium 2, high 4 for each matched tag and orders by score, name, ID", () => {
+    const r = rank(
+      [skill("Zed", ["projectile", "chaining", "fire"]), skill("Bee", ["chaining"]), skill("Ant", ["chaining"], [], "b"), skill("Ant", ["chaining"], [], "a"), skill("Cow", ["fire"])],
+      { wishes: [["Projectile", "high"], ["Chaining", "medium"], ["Fire", "low"]] },
+    );
+    expect(r.rows.map((x) => [x.id, x.score])).toEqual([["Zed", 7], ["a", 2], ["b", 2], ["Bee", 2], ["Cow", 1]]);
+    expect(r.rows[0]!.matches).toEqual([{ preference: "Projectile", points: 4, evidence: "tag" }, { preference: "Chaining", points: 2, evidence: "tag" }, { preference: "Fire", points: 1, evidence: "tag" }]);
+  });
+
+  it("gives no score for a text mention and says so", () => {
+    const r = rank([skill("Talk", [], ["Projectile"])], { wishes: [["Projectile", "high"]] });
+    expect(r.rows[0]!.score).toBe(0);
+    expect(r.rows[0]!.warnings).toEqual(["text mention, not proof: Projectile"]);
+  });
+
+  it("counts two names of one keyword one time, with the highest level", () => {
+    const r = rank([skill("A", ["chaining"])], { wishes: [["Chain", "low"], ["Chaining", "high"]] });
+    expect(r.rows[0]!.score).toBe(4);
+    expect(r.preferences[0]).toMatchObject({ used: false });
+    expect(r.preferences[0]!.reason).toContain("counts one time");
+  });
+});
+
+describe("preferences that the list cannot use", () => {
+  it("states a modifier, a keyword with no mechanic tag and an unresolved name", () => {
+    // No made-up skill names Bleeding in its text.
+    const r = rank([skill("A", ["fire"])], { wishes: [["Attack speed", "high"], ["Bleeding", "high"], ["Zzzz", "low"]] });
+    expect(r.preferences.map((w) => w.used)).toEqual([false, false, false]);
+    expect(r.preferences[0]!.reason).toContain("modifier");
+    expect(r.preferences[1]!.reason).toContain("No mechanic tag");
+    expect(r.preferences[2]!.reason).toContain("unresolved");
+    const text = formatRanking(r);
+    expect(text.match(/not used\./g)).toHaveLength(3);
+    expect(text).toContain("THE LIST CANNOT USE A PREFERENCE");
+  });
+});
+
+describe("a preference whose keyword has no mechanic tag", () => {
+  it("scores by skill text and labels each match as weaker evidence", () => {
+    const r = rank([skill("Cut", [], ["Bleeding"]), skill("Dry", []), skill("Shot", ["projectile"])], { wishes: [["Bleeding", "high"], ["Projectile", "medium"]] });
+    expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Cut", 4], ["Shot", 2], ["Dry", 0]]);
+    expect(r.preferences[0]).toMatchObject({ used: true, evidence: "text", tagIds: [] });
+    expect(r.rows[0]!.matches).toEqual([{ preference: "Bleeding", points: 4, evidence: "text" }]);
+    expect(r.rows[0]!.warnings).toEqual([]);
+    expect(formatRanking(r)).toContain("Bleeding +4 [text match (no tag exists), weaker evidence]");
+  });
+
+  it("is not used when the same keyword is excluded", () => {
+    const r = rank([skill("Cut", [], ["Bleeding"])], { wishes: [["Bleedings", "high"]], exclude: ["Bleeding"] });
+    expect(r.preferences[0]).toMatchObject({ used: false, evidence: null });
+    expect(r.rows).toEqual([]);
+  });
+});
+
+describe("negative mentions", () => {
+  it("finds the marks that only a negation covers", () => {
+    expect(splitMentions("Cannot inflict [Bleeding|Bleeding]")).toEqual({ negated: ["Bleeding"], other: [] });
+    expect(splitMentions("Cannot cause [Freeze] buildup or inflict [Chill]").negated).toEqual(["Freeze", "Chill"]);
+    expect(splitMentions("Cannot inflict [Freeze], [Shock] or [Ignite]").negated).toEqual(["Freeze", "Shock", "Ignite"]);
+    expect(splitMentions("Deals damage from the [Bleeding] on the target. Cannot inflict [Bleeding].")).toEqual({ negated: ["Bleeding"], other: ["Bleeding"] });
+    expect(splitMentions("[Consume] [Bleeding]. This skill cannot be [AncestralBoost|Ancestrally Boosted].")).toEqual({ negated: ["AncestralBoost"], other: ["Consume", "Bleeding"] });
+    expect(splitMentions("Cannot apply [Exposure] to enemies of level higher than 20").other).toEqual(["Exposure"]);
+  });
+
+  it("gives no score for a negated mention and keeps a skill with a positive mention", () => {
+    const skills = [skill("Never", [], ["Bleeding"]), skill("Makes", [], ["Bleeding"])];
+    const r = rank(skills, { wishes: [["Bleeding", "high"]], negated: { Never: ["Bleeding"] } });
+    expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Makes", 4], ["Never", 0]]);
+    expect(rank([skills[0]!], { wishes: [["Bleeding", "high"]], negated: { Never: ["Bleeding"] } }).preferences[0]!.used).toBe(false);
+  });
+
+  it("reads the real data: Bloodhound's Mark does not match Bleeding, a skill that consumes it does", () => {
+    const negated = negatedMentions(loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true }), real);
+    const has = (name: string): boolean => negated.get(real.skills.find((s) => s.displayName === name)!.id)?.has("Bleeding") ?? false;
+    expect(["Bloodhound's Mark", "Blood Hunt", "Bloodmoon Crystals"].map(has)).toEqual([true, false, false]);
+  });
+});
+
+describe("only negative mentions", () => {
+  it("says so in the reason and shows no row note", () => {
+    const r = rank([skill("Never", ["projectile"], ["Fork"])], { wishes: [["Fork", "high"]], negated: { Never: ["Fork"] } });
+    expect(r.preferences[0]).toMatchObject({ used: false });
+    expect(r.preferences[0]!.reason).toContain("Each skill text that names it is a negative mention.");
+    expect(r.rows[0]!.warnings).toEqual([]);
+  });
+});
+
+describe("tags by name", () => {
+  it("uses the tags link and pack for the words Link and Pack, in each list", () => {
+    const skills = [skill("Tie", ["link"]), skill("Herd", ["pack"]), skill("Plain", [])];
+    expect(rank(skills, { wishes: [["Link", "high"], ["Pack", "low"]] }).rows.map((x) => [x.name, x.score])).toEqual([["Tie", 4], ["Herd", 1], ["Plain", 0]]);
+    expect(names(rank(skills, { exclude: ["Link", "Pack"] }))).toEqual(["Plain"]);
+    expect(names(rank(skills, { require: ["Pack"] }))).toEqual(["Herd"]);
+  });
+
+  it("changes the tags of no other keyword", () => {
+    const changed = real.keywords
+      .filter((k) => k.class === "mechanic")
+      .filter((k) => mechanicTagIds(k.id, real).join() !== real.tags.filter((t) => t.class === "mechanic" && t.keywordId === k.id).map((t) => t.id).sort().join())
+      .map((k) => [k.id, mechanicTagIds(k.id, real)]);
+    expect(changed).toEqual([["Link", ["link"]], ["Pack", ["pack"]]]);
+  });
+});
+
+describe("weapon filter", () => {
+  const skills = [skill("Shoot", []), skill("Smash", []), skill("Cast", []), skill("Odd", [])];
+  const lists = { Shoot: ["Bow"], Smash: ["One Hand Mace"], Odd: ["Mystery"] };
+
+  it("drops only not-usable skills, keeps and marks unknown skills, and counts them", () => {
+    const r = rank(skills, { weapon: "Bow", lists });
+    expect(r.rows.map((x) => [x.name, x.weapon])).toEqual([["Cast", "unknown"], ["Odd", "unknown"], ["Shoot", "usable"]]);
+    expect(r.weapon).toMatchObject({ applied: true, usable: 1, notUsable: 1, unknown: 2 });
+    expect(formatRanking(r)).not.toMatch(/not stated|your Bow/);
+  });
+
+  it("is not applied when the Build Intent requires no weapon", () => {
+    const r = rank(skills, { lists });
+    expect(r.rows).toHaveLength(4);
+    expect(r.weapon.applied).toBe(false);
+    expect(r.rows[0]!.weapon).toBeNull();
+  });
+
+  it("keeps a locked main skill that is not usable, with CONFLICT", () => {
+    const r = rank(skills, { weapon: "Bow", lists, main: "Smash" });
+    expect(r.locked).toMatchObject({ name: "Smash", weapon: "not-usable" });
+    expect(r.locked!.warnings[0]).toMatch(/^CONFLICT/);
+  });
+
+  it("ignores support parts and needs a list for each remaining part before not-usable", () => {
+    const ids = new Set(real.weaponTypes.map((w) => w.id));
+    const l = new Map([["A", ["Spear"]], ["SupportX", ["Bow"]], ["SupportingFirePlayer", ["Bow"]], ["S", ["Staff"]], ["N", ["None"]]]);
+    expect(weaponState(["A", "SupportX"], "Bow", l, ids)).toBe("not-usable");
+    expect(weaponState(["A", "XSupportPlayer"], "Bow", l, ids)).toBe("not-usable");
+    expect(weaponState(["A", "NoList"], "Bow", l, ids)).toBe("unknown");
+    expect(weaponState(["SupportX"], "Bow", l, ids)).toBe("unknown");
+    expect(weaponState(["SupportingFirePlayer"], "Bow", l, ids)).toBe("usable");
+    expect(weaponState(["S"], "Warstaff", l, ids)).toBe("usable");
+    expect(weaponState(["S"], "Staff", l, ids)).toBe("not-usable");
+    expect(weaponState(["N"], "Unarmed", l, ids)).toBe("usable");
+  });
+
+  it("reads the real data: Lightning Arrow usable with Bow, Boneshatter not, Arc unknown", () => {
+    const lists = loadWeaponLists(loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true }));
+    const ids = new Set(real.weaponTypes.map((w) => w.id));
+    const state = (name: string) => weaponState(real.skills.find((s) => s.displayName === name)!.grantsSkills, "Bow", lists, ids);
+    expect(["Lightning Arrow", "Boneshatter", "Arc"].map(state)).toEqual(["usable", "not-usable", "unknown"]); // PoB lists only
+    // Each PoB name maps to a weapon type, but one PoE1 name in glove.json. No skill object grants a glove skill.
+    expect([...new Set([...lists.values()].flat())].filter((n) => weaponIdOfPobName(n, ids) === null)).toEqual(["Thrusting One Handed Sword"]);
+  });
+});
+
+describe("exclusions", () => {
+  const skills = [skill("Pet", ["minion", "fire"]), skill("Talker", ["fire"], ["Minion"]), skill("Plain", ["fire"])];
+
+  it("removes a tagged skill, keeps a text mention with a warning and counts both", () => {
+    const r = rank(skills, { exclude: ["Minions"], wishes: [["Fire", "high"]] });
+    expect(names(r)).toEqual(["Plain", "Talker"]);
+    expect(r.rows[1]!.warnings[0]).toContain('WARNING: the text mentions excluded "Minions"');
+    expect(r.exclusions[0]).toMatchObject({ applied: true, removed: 1, keptWithWarning: 1 });
+    expect(r.counts).toMatchObject({ removedByExclusions: 1, keptWithExclusionWarning: 1 });
+  });
+
+  it("states an exclusion that it cannot apply", () => {
+    for (const name of ["Zzzz", "Attack speed"]) {
+      const r = rank(skills, { exclude: [name] });
+      expect(r.exclusions[0]!.applied).toBe(false);
+      expect(formatRanking(r)).toContain(`${name}: NOT APPLIED.`);
+    }
+    expect(rank(skills, { exclude: ["Minions"], scope: ["passives"] }).exclusions[0]!.reason).toContain("does not include skills");
+  });
+
+  it("never shows an excluded skill with the real data", () => {
+    const parsed = parseBuildIntent(JSON.parse(readFileSync(join(fixtures, "bleeding.json"), "utf8")));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const r = rankSkills(mapIntent(parsed.intent, real, undefined, modifiers), real, { negated: new Map(), top: 10_000 });
+    const minions = new Set(real.skills.filter((s) => s.tags.includes("minion")).map((s) => s.id));
+    expect(minions.size).toBeGreaterThan(0);
+    expect(r.rows.filter((x) => minions.has(x.id))).toEqual([]);
+    expect(r.rows).toHaveLength(real.skills.length - minions.size - r.counts.developerSkills);
+  });
+});
+
+describe("hard requirements", () => {
+  const skills = [skill("Zap", ["lightning"]), skill("Talker", ["projectile"], ["Lightning"]), skill("Other", ["projectile"])];
+
+  it("keeps only tagged skills before ranking and counts the text mentions that it drops", () => {
+    const r = rank(skills, { require: ["Lightning"], wishes: [["Projectile", "high"]] });
+    expect(names(r)).toEqual(["Zap"]);
+    expect(r.requirements[0]).toMatchObject({ applied: true, dropped: 2, droppedWithTextMention: 1 });
+    expect(r.counts).toMatchObject({ droppedByRequirements: 2, droppedByRequirementsWithTextMention: 1 });
+  });
+
+  it("does not count a text mention of a requirement that it cannot apply", () => {
+    const r = rank([skill("Zap", ["lightning"]), skill("Cut", [], ["Bleeding"])], { require: ["Lightning", "Bleeding"] });
+    expect(r.counts).toMatchObject({ droppedByRequirements: 1, droppedByRequirementsWithTextMention: 0 });
+  });
+
+  it("states a requirement that it cannot apply and does not make it a preference", () => {
+    const r = rank(skills, { require: ["Bleeding"] });
+    expect(r.requirements[0]!.applied).toBe(false);
+    expect(r.preferences).toEqual([]);
+    expect(r.rows.map((x) => x.score)).toEqual([0, 0, 0]);
+    expect(formatRanking(r)).toContain("Bleeding: NOT APPLIED.");
+  });
+});
+
+describe("main skill", () => {
+  it("shows first as locked, with no score, and is not in the ranked rows", () => {
+    const r = rank([skill("Arc", ["projectile"]), skill("Other", ["projectile"])], { main: "Arc", wishes: [["Projectile", "high"]] });
+    expect(r.locked).toMatchObject({ name: "Arc", score: null, matches: [] });
+    expect(names(r)).toEqual(["Other"]);
+    const text = formatRanking(r);
+    expect(text.indexOf("LOCKED")).toBeLessThan(text.indexOf("Other"));
+  });
+
+  it("stays locked when it conflicts with an exclusion or a requirement, and says so", () => {
+    const r = rank([skill("Arc", ["minion"])], { main: "Arc", exclude: ["Minions"], require: ["Fire"] });
+    expect(r.locked!.warnings.filter((w) => w.startsWith("CONFLICT"))).toHaveLength(2);
+  });
+
+  it("states a main skill that it cannot find", () => {
+    const r = rank([skill("Arc", [])], { main: "Nope" });
+    expect(r.locked).toBeNull();
+    expect(r.lockedProblem).toContain("did not lock");
+  });
+});
+
+describe("top and ties", () => {
+  const skills = Array.from({ length: 20 }, (_, i) => skill(`S${String(i).padStart(2, "0")}`, []));
+
+  it("shows 15 by default and counts the rest with the same score", () => {
+    const r = rank(skills, {});
+    expect(r.rows).toHaveLength(15);
+    expect(r.counts.sameScoreNotShown).toBe(5);
+    expect(rank(skills, {}, 18).counts.sameScoreNotShown).toBe(2);
+    expect(rank(skills, {}, 30).counts.sameScoreNotShown).toBe(0);
+  });
+
+  it("does not depend on the order of the skills", () => {
+    expect(serializeRanking(rank([...skills].reverse(), {}))).toBe(serializeRanking(rank(skills, {})));
+  });
+});
+
+describe("command", () => {
+  it("writes one skill in the singular", () => {
+    const text = formatRanking(rank([skill("A", ["fire"]), skill("B", ["fire"], ["Minion"]), skill("C", ["minion"])], { exclude: ["Minions"] }, 1));
+    expect(text).toContain("removed 1 skill (tag minion). 1 ranked skill stays");
+    expect(text).toContain("1 more skill has the same score");
+  });
+
+  it("stops with code 1 for an unknown option", () => {
+    expect(() => execFileSync(process.execPath, ["--import", "tsx", join(here, "rank-cli.ts"), "--file", join(fixtures, "bleeding.json"), "--tpo", "3"], { cwd: packageRoot, encoding: "utf8", stdio: "pipe" })).toThrow(/Unknown option: --tpo/);
+  });
+
+  it("gives the same bytes in two processes, for both fixture files", () => {
+    for (const file of ["lightning-bow.json", "bleeding.json"]) {
+      const run = (): string =>
+        execFileSync(process.execPath, ["--import", "tsx", join(here, "rank-cli.ts"), "--file", join(fixtures, file), "--allow-unverified", "--json"], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const a = run();
+      expect(run()).toBe(a);
+      expect((JSON.parse(a) as Ranking).rows).toHaveLength(15);
+    }
+  }, 120_000);
+});
+
+describe("weapon answer without a PoB list", () => {
+  let set: ReturnType<typeof loadSnapshotSet>;
+  let lists: ReturnType<typeof loadWeaponLists>;
+  let ids: Set<string>;
+  let grants: ReturnType<typeof loadItemGrants>;
+  beforeAll(() => {
+    set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    lists = loadWeaponLists(set);
+    ids = new Set(real.weaponTypes.map((w) => w.id));
+    grants = loadItemGrants(set, ids);
+  });
+  const named = (name: string): SkillObject => real.skills.find((s) => s.displayName === name)!;
+  const answer = (name: string, weapon: string) => weaponAnswer(named(name), weapon, { requirements: loadWeaponRequirements(set), lists, grants, weaponTypeIds: ids });
+
+  it("agrees with weaponTypes for each skill that has both craftingTypes and a list", () => {
+    let both = 0;
+    let plain = 0;
+    for (const s of real.skills) {
+      const pob = new Set(s.grantsSkills.filter((id) => !isSupportPart(id)).flatMap((id) => lists.get(id) ?? []).map((n) => weaponIdOfPobName(n, ids)!));
+      const groups = (s.craftingTypes ?? []).filter((c) => CRAFTING_TYPE_WEAPONS[c] !== undefined);
+      if (pob.size === 0 || groups.length === 0) continue;
+      both++;
+      // Each weapon group of craftingTypes is in the list.
+      for (const g of groups) expect(CRAFTING_TYPE_WEAPONS[g]!.some((w) => pob.has(w)), s.displayName).toBe(true);
+      // For a plain Attack, the list has no other weapon. Only then can craftingTypes say "not-usable".
+      if (isPlainAttack(s) && groups.length === s.craftingTypes!.length) {
+        plain++;
+        const allowed = new Set(groups.flatMap((g) => CRAFTING_TYPE_WEAPONS[g]!));
+        expect([...pob].filter((w) => !allowed.has(w)), s.displayName).toEqual([]);
+      }
+    }
+    expect(both).toBeGreaterThan(50);
+    expect(plain).toBeGreaterThan(50);
+  });
+
+  it("makes a Spell usable with every weapon and labels the evidence", () => {
+    expect(answer("Arc", "Bow")).toEqual({ state: "usable", source: "spell-inferred" });
+    expect(answer("Arc", "Dagger")).toEqual({ state: "usable", source: "spell-inferred" });
+    expect(answer("Spark", "Dagger")).toEqual({ state: "usable", source: "spell-inferred" });
+  });
+
+  it("takes an Attack from the skill types, then from craftingTypes, else unknown", () => {
+    // Galvanic Rounds has a gem text, so the text answers before the skill type.
+    expect(answer("Galvanic Rounds", "Crossbow")).toEqual({ state: "usable", source: "gem-text" });
+    expect(answer("Galvanic Rounds", "Bow")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(answer("Viper Strike", "Bow")).toEqual({ state: "unknown", source: null });
+    expect(answer("Cyclone", "One Hand Sword")).toEqual({ state: "usable", source: "crafting-type" });
+    expect(answer("Cyclone", "Bow")).toEqual({ state: "not-usable", source: "crafting-type" });
+    // No Attack and no Spell: unknown, never dropped.
+    expect(answer("Sniper's Mark", "Crossbow")).toEqual({ state: "unknown", source: null });
+  });
+
+  it("makes a skill usable with the weapon type whose base item grants it", () => {
+    expect(answer("Chaos Bolt", "Wand")).toEqual({ state: "usable", source: "base-item" });
+    expect(answer("Discipline", "Sceptre")).toEqual({ state: "usable", source: "base-item" });
+    expect(answer("Firebolt", "Staff")).toEqual({ state: "usable", source: "base-item" });
+    // The grant does not make the skill not usable with another weapon.
+    expect(answer("Discipline", "Bow").state).toBe("unknown");
+    expect(answer("Chaos Bolt", "Bow").state).toBe("unknown");
+    // Each granted gem ID is a skill object.
+    expect([...grants.keys()].filter((id) => !real.skills.some((s) => s.id === id))).toEqual([]);
+  });
+
+  it("does not drop a shield attack on craftingTypes", () => {
+    expect(["Shield Charge", "Shield Wall", "Resonating Shield"].map((n) => answer(n, "Bow").state)).toEqual(["unknown", "unknown", "unknown"]);
+  });
+
+  it("gives unknown for a spell that is linked to other weapons", () => {
+    expect(answer("Chaos Bolt", "Wand")).toEqual({ state: "usable", source: "base-item" });
+    expect(["Chaos Bolt", "Echoing Strikes"].map((n) => answer(n, "Bow").state)).toEqual(["unknown", "unknown"]);
+    // Reflection has craftingTypes null in the data. No link to a weapon group exists.
+    expect(named("Reflection").craftingTypes).toBeNull();
+  });
+
+  it("gives not-usable from each skill type flag, the same for each weapon type", () => {
+    const made = (types: string[]): SkillObject => ({ ...skill("Made", []), grantedSkills: [{ id: "Made", activeSkillTypes: types }] }) as unknown as SkillObject;
+    const state = (types: string[], weapon: string) => inferredAnswer(made(types), weapon, new Map()).state;
+    expect(state(["Attack", "Bow"], "Bow")).toBe("usable");
+    expect(state(["Attack", "Bow"], "Spear")).toBe("not-usable");
+    expect(state(["Attack", "ShieldSkill", "Bow"], "Bow")).toBe("unknown");
+    for (const flag of ["CrossbowSkill", "CrossbowAmmoSkill", "Spear", "Grenade"]) expect(state(["Attack", flag], "Bow"), flag).toBe("not-usable");
+  });
+
+  it("shows the source in each row", () => {
+    const r = rank([skill("Shoot", [])], { weapon: "Bow", lists: { Shoot: ["Bow"] } });
+    expect(r.rows[0]!.weaponSource).toBe("pob");
+    expect(formatRanking(r)).not.toContain("your Bow");
+    expect(formatRanking(r)).not.toContain("PoB weaponTypes)");
+  });
+});
+
+describe("exclusion of a keyword with no mechanic tag", () => {
+  it("removes each skill whose text names it, not only negated, and lists the names", () => {
+    const skills = [skill("Zed", [], ["Bleeding"]), skill("Cut", [], ["Bleeding"]), skill("Never", [], ["Bleeding"]), skill("Dry", [])];
+    const r = rank(skills, { exclude: ["Bleeding"], negated: { Never: ["Bleeding"] } });
+    expect(names(r)).toEqual(["Dry", "Never"]);
+    expect(r.exclusions[0]).toMatchObject({ applied: true, evidence: "text", removed: 2, removedNames: [{ name: "Cut", count: 1 }, { name: "Zed", count: 1 }], reason: null });
+    expect(formatRanking(r)).toContain("Bleeding: removed 2 skills by skill text (no tag exists): Cut (1), Zed (1).");
+  });
+
+  it("shows CONFLICT for a locked skill whose text names it", () => {
+    const r = rank([skill("Cut", [], ["Bleeding"])], { main: "Cut", exclude: ["Bleeding"] });
+    expect(r.locked!.warnings[0]).toContain('CONFLICT: the skill text names excluded "Bleeding"');
+  });
+});
+
+describe("a quality text mention", () => {
+  it("never removes a skill in a text exclusion and gives a warning", () => {
+    const quality = { ...skill("Maybe", []), keywords: [{ id: "Bleeding", found: ["quality-text"] }] } as unknown as SkillObject;
+    const r = rank([quality, skill("Cut", [], ["Bleeding"])], { exclude: ["Bleeding"] });
+    expect(names(r)).toEqual(["Maybe"]);
+    expect(r.rows[0]!.warnings[0]).toContain('only the quality text mentions excluded "Bleeding"');
+    expect(r.exclusions[0]).toMatchObject({ removed: 1, keptWithWarning: 1 });
+  });
+
+  it("keeps the real skills", () => {
+    for (const [name, word] of [["Lightning Arrow", "Shock"], ["Ice Shards", "Freeze"], ["Flicker Strike", "Critical"]] as const) {
+      const r = rank([real.skills.find((s) => s.displayName === name)!], { exclude: [word] });
+      expect(r.exclusions[0], name).toMatchObject({ evidence: "text", removed: 0, keptWithWarning: 1 });
+    }
+  });
+});
+
+describe("tag decisions", () => {
+  let decisions: ReturnType<typeof loadTagDecisions>;
+  beforeAll(() => {
+    decisions = loadTagDecisions(loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true }), real);
+  });
+  const run = (name: string, extra: { preferences?: string; require?: string; exclude?: string }): Ranking => {
+    const rule = (m: string | undefined) => (m === undefined ? [] : [{ requestedMechanic: m, scope: ["skills"], semanticMatchRequired: true }]);
+    const parsed = parseBuildIntent({
+      ...JSON.parse(readFileSync(join(fixtures, "lightning-bow.json"), "utf8")),
+      weapon: { mode: "engine_select", requestedName: null },
+      hardRequirements: rule(extra.require),
+      exclusions: rule(extra.exclude),
+      preferences: extra.preferences === undefined ? [] : [{ mechanic: extra.preferences, weight: "high" }],
+    });
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const objects = { ...real, skills: [real.skills.find((s) => s.displayName === name)!] };
+    return rankSkills(mapIntent(parsed.intent, objects, undefined, modifiers), objects, { negated: new Map(), tagDecisions: decisions });
+  };
+
+  it("add: scores, satisfies a requirement and removes", () => {
+    const r = run("Galvanic Rounds", { preferences: "Chaining" });
+    expect(r.rows[0]!.matches).toEqual([{ preference: "Chaining", points: 4, evidence: "added" }]);
+    expect(formatRanking(r)).toContain("Chaining +4 [added from skill text]");
+    expect(run("Galvanic Rounds", { require: "Chaining" }).rows).toHaveLength(1);
+    const x = run("Galvanic Rounds", { exclude: "Chaining" });
+    expect(x.rows).toEqual([]);
+    expect(x.exclusions[0]).toMatchObject({ removed: 1, removedNames: [{ name: "Galvanic Rounds", count: 1 }] });
+  });
+
+  it("uses (Lightning Rod, chaining): scores, does not satisfy a requirement, stays with a warning", () => {
+    const r = run("Lightning Rod", { preferences: "Chaining" });
+    expect(r.rows[0]!.matches).toEqual([{ preference: "Chaining", points: 4, evidence: "uses" }]);
+    expect(formatRanking(r)).toContain("Chaining +4 [uses it (from skill text)]");
+    expect(run("Lightning Rod", { require: "Chaining" }).rows).toEqual([]);
+    const x = run("Lightning Rod", { exclude: "Chaining" });
+    expect(x.rows[0]!.warnings[0]).toContain('the skill uses excluded "Chaining"');
+    expect(x.exclusions[0]).toMatchObject({ removed: 0, keptWithWarning: 1 });
+  });
+
+  it("unsure (Cluster Grenade, lightning): no score, no removal, a note", () => {
+    const r = run("Cluster Grenade", { preferences: "Lightning" });
+    expect(r.rows[0]).toMatchObject({ score: 0, warnings: ["unsure: Lightning"] });
+    expect(run("Cluster Grenade", { exclude: "Lightning" }).rows[0]!.warnings).toEqual(["unsure: Lightning"]);
+    expect(run("Cluster Grenade", { require: "Lightning" }).rows).toEqual([]);
+  });
+
+  it("no (Ice Shards, chaining): nothing, also no text mention note", () => {
+    for (const extra of [{ preferences: "Chaining" }, { exclude: "Chaining" }]) {
+      const r = run("Ice Shards", extra);
+      expect(r.rows[0]).toMatchObject({ score: 0, matches: [], warnings: [] });
+    }
+    expect(run("Ice Shards", { require: "Chaining" }).requirements[0]).toMatchObject({ dropped: 1, droppedWithTextMention: 0 });
+  });
+
+  it("leaves out developer entries and counts them", () => {
+    const r = rank([skill("Playtest Spell", ["fire"]), skill("Real", ["fire"])], {});
+    expect(names(r)).toEqual(["Real"]);
+    expect(r.counts).toMatchObject({ skills: 2, developerSkills: 1 });
+    expect(formatRanking(r)).toContain("1 developer entry (Playtest) is not in the list.");
+  });
+});
+
+describe("needs", () => {
+  let data: Parameters<typeof skillNeeds>[1];
+  let links: ReturnType<typeof loadAscendancyLinks>;
+  beforeAll(() => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const weaponTypeIds = new Set(real.weaponTypes.map((w) => w.id));
+    links = loadAscendancyLinks(set, real);
+    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links, sources: loadItemSources(set, weaponTypeIds), weaponTypeIds };
+  });
+  const needs = (name: string): string[] => skillNeeds(real.skills.find((s) => s.displayName === name)!, data);
+
+  it("names the weapons, the ascendancy, the weapon grant and the trigger", () => {
+    expect(needs("Lightning Arrow")).toEqual(["Bow"]);
+    expect(needs("Arc")).toEqual(["weapon: not stated (inferred: any weapon)"]);
+    expect(needs("Bleeding Concoction")).toEqual(["Unarmed", "ascendancy skill (Pathfinder)"]);
+    expect(needs("Elemental Expression")).toEqual(["weapon: not stated", "ascendancy skill (Invoker)", "triggered"]);
+    expect(needs("Chaos Bolt")).toEqual(["weapon skill (Wand)"]);
+    expect(needs("Boneshatter")).toEqual(["One Hand Mace, Two Hand Mace"]);
+  });
+
+  it("says triggered only for the first granted skill", () => {
+    for (const name of ["Infernal Cry", "Arohongui's Bloodmoon", "Blade Plunge", "Fire Trap"]) expect(needs(name), name).not.toContain("triggered");
+    expect(needs("Elemental Expression")).toContain("triggered");
+  });
+
+  it("shows a shield requirement as written and an inferred weapon group as not stated", () => {
+    for (const name of ["Shield Charge", "Shield Wall", "Fortifying Cry"]) expect(needs(name), name).toEqual(["Armoured Shield"]);
+    expect(needs("Infernal Cry")).toEqual(["weapon: not stated (inferred: Mace)"]);
+  });
+
+  it("shows an ascendancy and a weapon grant as alternatives, in one phrase", () => {
+    expect(needs("Exsanguinate")).toEqual(["granted by Blood Mage or Wand"]);
+  });
+
+  it("shows the needs for each row and the locked skill, with no required weapon too", () => {
+    const r = rank([skill("Arc", []), skill("Other", [])], { main: "Arc" });
+    expect(formatRanking(r)).not.toContain("not stated");
+  });
+});
+
+// D-052: these tests run over each skill and each weapon type.
+describe("requirements over all skills", () => {
+  let data: Parameters<typeof skillNeeds>[1];
+  let weaponIds: string[];
+  beforeAll(() => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const weaponTypeIds = new Set(real.weaponTypes.map((w) => w.id));
+    weaponIds = [...weaponTypeIds].sort();
+    data = { requirements: loadWeaponRequirements(set), lists: loadWeaponLists(set), grants: loadItemGrants(set, weaponTypeIds), links: loadAscendancyLinks(set, real), sources: loadItemSources(set, weaponTypeIds), weaponTypeIds };
+  });
+  const listIds = (s: SkillObject): string[] => [...new Set(s.grantsSkills.filter((id) => !isSupportPart(id)).flatMap((id) => data.lists.get(id) ?? []).map((n) => weaponIdOfPobName(n, data.weaponTypeIds)!))].sort();
+
+  it("has a meaning for each gem text, uses each meaning and joins each entry to a skill", () => {
+    const texts = [...new Set(data.requirements.values())].sort();
+    expect(texts).toEqual(Object.keys(REQUIREMENT_TEXTS).sort());
+    expect(() => requirementOf("Any Wand")).toThrow(/has no meaning/);
+    const skills = new Set(real.skills.map((s) => s.id));
+    expect([...data.requirements.keys()].filter((id) => !skills.has(id))).toEqual([]);
+    expect(data.requirements.size).toBe(172);
+  });
+
+  it("holds each conflict between the gem text and weaponTypes", () => {
+    let both = 0;
+    const conflicts = real.skills.flatMap((s) => {
+      const text = data.requirements.get(s.id);
+      const list = listIds(s);
+      if (text === undefined || list.length === 0) return [];
+      both++;
+      const r = requirementOf(text);
+      const clash =
+        r.kind === "shield" ? true
+        : r.kind === "weapons" ? [...r.ids].sort().join() !== list.join()
+        : list.some((w) => r.excluded.includes(w) || (w === "Unarmed" && !text.includes("Unarmed")) || (text.includes("Melee") && (w === "Bow" || w === "Crossbow")));
+      return clash ? [`${s.displayName}: ${text} / ${list.join(", ")}`] : [];
+    });
+    expect(both).toBeGreaterThan(150);
+    expect(conflicts).toEqual([]);
+  });
+
+  it("gives no inferred answer that contradicts a statement of the sources", () => {
+    const inferred = ["spell-inferred", "skill-type", "crafting-type"];
+    const bad: string[] = [];
+    for (const s of real.skills) {
+      const stated = data.requirements.has(s.id) || listIds(s).length > 0;
+      const shield = requirementOf(data.requirements.get(s.id) ?? "Bow").kind === "shield" || s.grantedSkills.some((g) => g.activeSkillTypes?.includes("ShieldSkill"));
+      for (const w of weaponIds) {
+        const a = weaponAnswer(s, w, data);
+        if (a.source !== null && inferred.includes(a.source) && (stated || shield || data.grants.get(s.id)?.has(w))) bad.push(`${s.displayName} ${w}`);
+        if (shield && data.requirements.has(s.id) && a.state !== "unknown") bad.push(`shield ${s.displayName} ${w}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  // The inferred rules do not answer for these skills. This list shows where a rule would be wrong about a skill that has data.
+  it("holds each skill where an inferred rule differs from the data", () => {
+    const wrong = real.skills.filter((s) =>
+      weaponIds.some((w) => {
+        const a = weaponAnswer(s, w, data);
+        const guess = inferredAnswer(s, w, data.grants);
+        return (a.source === "gem-text" || a.source === "pob") && guess.state !== "unknown" && guess.state !== a.state;
+      }),
+    );
+    // Artillery Ballista has the type Bow and needs a Crossbow. Supercharged Slam has the group Mace and needs a Two Hand Mace.
+    expect(wrong.map((s) => s.displayName).sort()).toEqual(["Artillery Ballista", "Supercharged Slam"]);
+  });
+
+  it("shows a source for each unique skill, each base item grant and each modifier grant", () => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; name: string; release_state: string; skills_granted?: string[] | null }>;
+    const shown = (s: SkillObject): string => skillNeeds(s, data).join(" · ");
+    const unique = real.skills.filter((s) => s.isUnique);
+    expect(unique.length).toBeGreaterThan(0);
+    for (const s of unique) expect(shown(s), s.id).toContain("unique item skill");
+    let grants = 0;
+    for (const item of Object.values(items)) {
+      if (item.release_state !== "released" || item.name.startsWith("[DNT")) continue;
+      for (const id of item.skills_granted ?? []) {
+        const s = real.skills.find((x) => x.id === id);
+        if (s === undefined) continue;
+        grants++;
+        // A weapon class shows by its weapon name, after "weapon skill" or "granted by". Another class shows in "granted by item".
+        const label = data.weaponTypeIds.has(item.item_class) ? new RegExp(`(weapon skill \\(|granted by )[^·]*${weaponName(item.item_class)}`) : new RegExp(`granted by item \\([^)]*${item.item_class}`);
+        expect(shown(s), `${s.id} ${item.item_class}`).toMatch(label);
+        // A gem that the player can make never shows the item as the only source.
+        if ((s.craftingLevel ?? 0) > 0) expect(shown(s), s.id).toContain("skill gem or ");
+      }
+    }
+    expect(grants).toBeGreaterThan(100);
+    for (const id of data.sources.keys()) {
+      const s = real.skills.find((x) => x.id === id);
+      if (s !== undefined) expect(shown(s), id).toMatch(/granted by item|unique item skill|modifier with no spawn weight/);
+    }
+  });
+
+  it("says granted by item modifier only for a modifier with a spawn weight above 0", () => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const mods = readSnapshotJson(set, "repoe-poe2", "data/mods.json") as Record<string, { generation_type: string; spawn_weights: { weight: number }[]; grants_skill_gems?: string[] | null }>;
+    const weighted = new Map<string, boolean>();
+    for (const mod of Object.values(mods)) {
+      for (const id of mod.grants_skill_gems ?? []) {
+        if (mod.generation_type === "unique") continue;
+        weighted.set(id, (weighted.get(id) ?? false) || mod.spawn_weights.some((w) => w.weight > 0));
+      }
+    }
+    let checked = 0;
+    for (const s of real.skills) {
+      const has = weighted.get(s.id);
+      const ways = skillNeeds(s, data).join(" · ");
+      expect(ways.includes("granted by item modifier"), s.id).toBe(has === true);
+      expect(ways.includes("modifier with no spawn weight"), s.id).toBe(has === false);
+      if (has !== undefined) checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("names the part when only a secondary part has a weapon list", () => {
+    const needs = (name: string): string => skillNeeds(real.skills.find((s) => s.displayName === name)!, data)[0]!;
+    expect(needs("Summon Companion")).toContain("Crossbow (for part: Basic Bolt)");
+    expect(needs("Savage Fury")).toContain("(for part: Savage Fury)");
+  });
+
+  it("never shows not stated for a skill with a data requirement, and never shows a guess as a requirement", () => {
+    for (const s of real.skills) {
+      const needs = skillNeeds(s, data);
+      const stated = data.requirements.has(s.id) || listIds(s).length > 0;
+      const first = needs[0] ?? "";
+      if (stated) expect(needs.join(), s.displayName).not.toContain("not stated");
+      else if (!data.grants.has(s.id)) expect(first, s.displayName).toMatch(/^weapon: not stated( \(inferred: .+\))?$/);
+      const text = data.requirements.get(s.id);
+      if (text !== undefined) expect(first, s.displayName).toBe(text);
+    }
+  });
+});
+
+describe("the word Area", () => {
+  it("resolves to the mechanic tag area", () => {
+    const r = rank([skill("Wide", ["area"]), skill("Thin", [])], { wishes: [["Area", "high"]] });
+    expect(r.preferences[0]).toMatchObject({ used: true, keywordId: "AoESkill", tagIds: ["area"] });
+    expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Wide", 4], ["Thin", 0]]);
+  });
+});
+

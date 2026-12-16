@@ -35,6 +35,14 @@ export const SYNONYMS: readonly Synonym[] = [
     evidenceLevel: "main-source",
   },
   {
+    from: "Area",
+    toType: "keyword",
+    toId: "AoESkill",
+    evidence:
+      'gem_tags.json (main source, 2A snapshot of 2026-12-16): the tag key is area and its value is the mark [AoESkill|AoE]. The player word is the tag key. The tag area links to the keyword AoESkill.',
+    evidenceLevel: "main-source",
+  },
+  {
     from: "Trap",
     toType: "weaponType",
     toId: "TrapTool",

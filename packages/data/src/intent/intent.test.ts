@@ -830,8 +830,8 @@ describe("intent mapper: modifier rule (phase 2C)", () => {
     expect(text).toContain("Note: Unscoped means no extra words in the text, not that the stat applies to all skills.");
   });
 
-  it("does not resolve the words area, speed, cast and charge by prefix", () => {
-    const m = withMods(prefs("area", "speed", "cast", "charge"));
+  it("does not resolve the words speed, cast and charge by prefix", () => {
+    const m = withMods(prefs("speed", "cast", "charge"));
     for (const x of m.preferences.mechanics) {
       expect(x.status, x.requestedName ?? "").toBe("unresolved");
       expect(x.resolvedId).toBeNull();
@@ -839,12 +839,10 @@ describe("intent mapper: modifier rule (phase 2C)", () => {
     }
     const why = (i: number): string => m.preferences.mechanics[i]!.reason ?? "";
     expect(why(0)).toContain("Modifier lookup: only-scoped");
-    expect(why(0)).toContain("Did you mean: area damage, area of effect");
-    expect(why(1)).toContain("Modifier lookup: only-scoped");
-    expect(why(1)).toContain("Did you mean: speed of recoup effects");
-    expect(why(2)).toContain("Modifier lookup: no-match");
-    expect(why(2)).toContain("Did you mean: cast speed");
-    expect(why(3)).toContain("Did you mean: charge duration");
+    expect(why(0)).toContain("Did you mean: speed of recoup effects");
+    expect(why(1)).toContain("Modifier lookup: no-match");
+    expect(why(1)).toContain("Did you mean: cast speed");
+    expect(why(2)).toContain("Did you mean: charge duration");
     expect(m.report.every((e) => e.resolvedType !== "modifier")).toBe(true);
     expect(m.summary.byRule["modifier"]).toBeUndefined();
   });
@@ -937,9 +935,9 @@ it("resolves the old wording 'Critical strike chance' to critical hit chance and
     expect(m.report.find((x) => x.path === "exclusions[0].requestedMechanic")).toMatchObject({ section: "hard", mode: "must_not_use", note: MODIFIER_HARD_NOTE });
   });
 
-  it("keeps a prefix word in a hard slot unresolved and blocking (speed, cast, charge, area)", () => {
+  it("keeps a prefix word in a hard slot unresolved and blocking (speed, cast, charge)", () => {
     for (const list of ["hardRequirements", "exclusions"] as const) {
-      for (const w of ["speed", "cast", "charge", "area"]) {
+      for (const w of ["speed", "cast", "charge"]) {
         const m = withMods(slot(list, w));
         const slotName = list === "hardRequirements" ? m.hard.requiredMechanics[0]! : m.hard.excludedMechanics[0]!;
         expect(slotName, w).toMatchObject({ status: "unresolved", resolvedId: null });
