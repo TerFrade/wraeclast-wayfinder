@@ -1,0 +1,93 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "2b.1",
+  "gamePatch": "<resolve-current-patch-before-use>",
+  "acquisitionMode": "ssf",
+  "character": {
+    "class": {
+      "mode": "must_use",
+      "requestedName": "Ranger",
+      "resolvedId": null
+    },
+    "ascendancy": {
+      "mode": "engine_select",
+      "requestedName": null,
+      "resolvedId": null
+    }
+  },
+  "unarmed": {
+    "mode": "engine_select"
+  },
+  "weapon": {
+    "mode": "must_use",
+    "requestedName": "Bow",
+    "resolvedId": null
+  },
+  "target": {
+    "mainSkill": {
+      "mode": "engine_select",
+      "requestedName": null,
+      "resolvedId": null
+    }
+  },
+  "inspirationSkills": [],
+  "hardRequirements": [
+    {
+      "requestedMechanic": "Lightning damage",
+      "resolvedMechanicId": null,
+      "scope": [
+        "skills"
+      ],
+      "semanticMatchRequired": true
+    }
+  ],
+  "exclusions": [
+    {
+      "requestedMechanic": "Minions",
+      "resolvedMechanicId": null,
+      "scope": [
+        "skills",
+        "supports",
+        "passives",
+        "equipment",
+        "jewels"
+      ],
+      "semanticMatchRequired": true
+    }
+  ],
+  "preferences": [
+    {
+      "mechanic": "Projectile",
+      "weight": "high",
+      "resolvedMechanicId": null
+    },
+    {
+      "mechanic": "Chaining",
+      "weight": "medium",
+      "resolvedMechanicId": null
+    },
+    {
+      "mechanic": "Attack speed",
+      "weight": "medium",
+      "resolvedMechanicId": null
+    },
+    {
+      "mechanic": "Area damage",
+      "weight": "medium",
+      "resolvedMechanicId": null
+    }
+  ],
+  "playstyle": {
+    "manualCombatActionLimit": 3,
+    "preferSimpleRotation": true,
+    "clearFocus": "high",
+    "bossFocus": "medium",
+    "defensivePreference": "balanced"
+  },
+  "campaign": {
+    "scope": "start_to_endgame",
+    "generateMilestones": true,
+    "allowTemporaryBridgeSetup": true
+  },
+  "playerDescription": "I want a lightning bow character that fires lots of projectiles and chains through groups of enemies. I want a simple combat rotation."
+}

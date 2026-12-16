@@ -1,0 +1,43 @@
+{
+  "exampleOnly": true,
+  "schemaVersion": "2b.1",
+  "gamePatch": "<resolve-current-patch-before-use>",
+  "acquisitionMode": "ssf",
+  "character": {
+    "class": { "mode": "engine_select", "requestedName": null, "resolvedId": null },
+    "ascendancy": { "mode": "engine_select", "requestedName": null, "resolvedId": null }
+  },
+  "unarmed": { "mode": "engine_select" },
+  "weapon": { "mode": "engine_select", "requestedName": null, "resolvedId": null },
+  "target": {
+    "mainSkill": { "mode": "engine_select", "requestedName": null, "resolvedId": null }
+  },
+  "inspirationSkills": [],
+  "hardRequirements": [],
+  "exclusions": [
+    {
+      "requestedMechanic": "Minions",
+      "resolvedMechanicId": null,
+      "scope": ["skills", "supports", "passives", "equipment", "jewels"],
+      "semanticMatchRequired": true
+    }
+  ],
+  "preferences": [
+    { "mechanic": "Bleeding", "weight": "high", "resolvedMechanicId": null },
+    { "mechanic": "Physical", "weight": "high", "resolvedMechanicId": null },
+    { "mechanic": "Projectile", "weight": "medium", "resolvedMechanicId": null }
+  ],
+  "playstyle": {
+    "manualCombatActionLimit": 3,
+    "preferSimpleRotation": true,
+    "clearFocus": "medium",
+    "bossFocus": "high",
+    "defensivePreference": "balanced"
+  },
+  "campaign": {
+    "scope": "start_to_endgame",
+    "generateMilestones": true,
+    "allowTemporaryBridgeSetup": true
+  },
+  "playerDescription": "I want a ranged character that makes enemies bleed with physical hits."
+}

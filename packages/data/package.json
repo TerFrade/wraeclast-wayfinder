@@ -18,7 +18,9 @@
     "refresh": "tsx src/refresh-cli.ts",
     "objects": "tsx src/objects/objects-cli.ts",
     "modifiers": "tsx src/objects/modifiers-cli.ts",
-    "intent": "tsx src/intent/intent-cli.ts"
+    "intent": "tsx src/intent/intent-cli.ts",
+    "rank": "tsx src/rank/rank-cli.ts",
+    "tag-gaps": "tsx src/tags/tag-gaps-cli.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
