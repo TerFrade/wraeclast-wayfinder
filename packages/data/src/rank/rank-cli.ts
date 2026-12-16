@@ -2,10 +2,11 @@
 //   tsx src/rank/rank-cli.ts --file <intent.json> [--allow-unverified] [--top N] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { makeBlueprint } from "../blueprint/blueprint.js";
 import { mapIntent } from "../intent/map.js";
+import { readJsonFile } from "../intent/read-json.js";
 import { formatIntentErrors } from "../intent/report.js";
 import { parseBuildIntent } from "../intent/schema.js";
 import { buildObjects } from "../objects/build.js";
@@ -40,7 +41,7 @@ export function main(rawArgv: string[]): number {
   const path = resolve(process.env["INIT_CWD"] ?? process.cwd(), argv[fileAt + 1]!);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
+    raw = readJsonFile(path);
   } catch (e) {
     console.error(`Cannot read the Build Intent file ${path}: ${(e as Error).message}`);
     return 1;
@@ -54,7 +55,11 @@ export function main(rawArgv: string[]): number {
   const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified });
   const objects = buildObjects(set);
   const mapped = mapIntent(parsed.intent, objects, undefined, loadModifiers({ allowUnverified }));
-  const ranking = rankSkills(mapped, objects, { top, weaponRequirements: loadWeaponRequirements(set), weaponLists: loadWeaponLists(set), negated: negatedMentions(set, objects), tagDecisions: loadTagDecisions(set, objects), ascendancyLinks: loadAscendancyLinks(set, objects), itemSources: loadItemSources(set, new Set(objects.weaponTypes.map((w) => w.id))), itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))) });
+  const negated = negatedMentions(set, objects);
+  const tagDecisions = loadTagDecisions(set, objects);
+  const data = { negated, tagDecisions, weaponRequirements: loadWeaponRequirements(set), weaponLists: loadWeaponLists(set), itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))) };
+  const blueprint = makeBlueprint(parsed.intent, mapped, objects, data);
+  const ranking = rankSkills(blueprint, objects, { ...data, top, ascendancyLinks: loadAscendancyLinks(set, objects), itemSources: loadItemSources(set, new Set(objects.weaponTypes.map((w) => w.id))) });
   process.stdout.write(argv.includes("--json") ? serializeRanking(ranking) : formatRanking(ranking));
   return 0;
 }

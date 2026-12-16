@@ -1,32 +1,24 @@
-// Skill ranking (phase 2D, D-048). It ranks the skill objects (active and spirit) from a mapped Build Intent. It does not rank supports.
-// A mechanic tag counts. For a keyword with a tag, a text mention without the tag follows its tag decision (tag-decisions.ts).
+// Skill ranking (phase 2D, D-048). It ranks the skill objects (active and spirit). It does not rank supports.
+// It reads the player input only from the build input blueprint (phase 2E, D-055). The match rules are in blueprint/rules.ts.
 // A mention with no decision is "text mention, not proof": it gives no score and removes nothing.
-// A preference whose keyword has no mechanic tag scores by skill text (weaker evidence). A negative mention does not count.
-// An exclusion of a keyword with no mechanic tag removes by skill text.
 // Order of the steps: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter, then scores.
-// The output is a pure function of the mapped intent, the object set and the options. It has no timestamp.
+// The output is a pure function of the blueprint, the object set and the options. It has no timestamp.
 
-import type { Mapped, MappedIntent, MappedMechanicRule } from "../intent/map.js";
+import type { Blueprint, RuleEntry } from "../blueprint/blueprint.js";
+import { makeFilters, type GameData } from "../blueprint/filters.js";
+import { byText, DEVELOPER_PREFIX, type Evidence, type Target } from "../blueprint/rules.js";
 import type { WeightLevel } from "../intent/schema.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
-import type { Decision } from "../tags/decisions.js";
-import type { NegatedMentions } from "./mentions.js";
 import { skillNeeds, weaponName, type AscendancyLinks, type ItemSources } from "./needs.js";
-import type { TagDecisions } from "./tag-decisions.js";
-import { WEAPON_SOURCE_LABEL, weaponAnswer, type ItemGrants, type WeaponAnswer, type WeaponLists, type WeaponRequirements, type WeaponSource, type WeaponState } from "./weapons.js";
+import { WEAPON_SOURCE_LABEL, type WeaponSource, type WeaponState } from "./weapons.js";
+
+export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
 /** Version of the ranking output. Change it when a field or a rule changes. */
 export const RANKING_SCHEMA_VERSION = "2d.5";
-export const LEVEL_POINTS: Readonly<Record<WeightLevel, number>> = { low: 1, medium: 2, high: 4 };
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
-/** "added" and "uses" come from a tag decision on the skill text. "text" is for a keyword with no tag. */
-export type Evidence = "tag" | "text" | "added" | "uses";
 export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = { text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)" };
-/** Developer entries have a name that starts with this text. The list leaves them out. */
-const DEVELOPER_PREFIX = "Playtest";
-const DECISION_ORDER: readonly Decision[] = ["add", "uses", "unsure", "no"];
-
 export interface RankPreference {
   requestedName: string;
   level: WeightLevel;
@@ -103,7 +95,7 @@ export interface RankRow {
 
 export interface Ranking {
   rankingSchemaVersion: typeof RANKING_SCHEMA_VERSION;
-  snapshot: MappedIntent["snapshot"];
+  snapshot: Blueprint["snapshot"];
   /** Parts of the Build Intent that this list does not apply. */
   notApplied: string[];
   /** The blocking entries of the mapper report. */
@@ -133,94 +125,33 @@ export interface Ranking {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-interface Target {
-  keywordId: string | null;
-  tagIds: string[];
-  /** Why no tag can apply. null when tagIds is not empty. */
-  reason: string | null;
-}
-
-/**
- * The mechanic tags of a keyword: the tags that link to it, and the tags whose ID or display name equals its key or name.
- * The second part is for Link (the tag has no keyword) and Pack (the tag links to PackCompanion).
- */
-export function mechanicTagIds(keywordId: string, objects: ObjectSet): string[] {
-  const k = objects.keywords.find((x) => x.id === keywordId);
-  const names = new Set([keywordId, k?.term ?? ""].filter((n) => n !== "").map((n) => n.toLowerCase()));
-  return objects.tags
-    .filter((t) => t.class === "mechanic" && (t.keywordId === keywordId || names.has(t.id.toLowerCase()) || (t.display !== null && names.has(t.display.toLowerCase()))))
-    .map((t) => t.id)
-    .sort(cmp);
-}
-
-/** The mechanic tags of a mapped name. */
-function targetOf(m: Mapped, objects: ObjectSet): Target {
-  const none = (keywordId: string | null, reason: string): Target => ({ keywordId, tagIds: [], reason });
-  if (m.status !== "resolved" || m.resolvedId === null) return none(null, `The name is ${m.status}. ${m.reason ?? ""}`.trim());
-  if (m.rule === "modifier") return none(null, `"${m.resolvedName}" is a modifier, not a mechanic tag. The list cannot check a modifier.`);
-  const tagIds = mechanicTagIds(m.resolvedId, objects);
-  if (tagIds.length === 0) return none(m.resolvedId, `No mechanic tag links to the keyword "${m.resolvedId}".`);
-  return { keywordId: m.resolvedId, tagIds, reason: null };
-}
-
-export function rankSkills(mapped: MappedIntent, objects: ObjectSet, options: { negated: NegatedMentions; tagDecisions?: TagDecisions; top?: number; weaponRequirements?: WeaponRequirements; weaponLists?: WeaponLists; itemGrants?: ItemGrants; ascendancyLinks?: AscendancyLinks; itemSources?: ItemSources }): Ranking {
+export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: GameData & { top?: number; ascendancyLinks?: AscendancyLinks; itemSources?: ItemSources }): Ranking {
   const top = options.top ?? DEFAULT_TOP;
   if (!Number.isInteger(top) || top < 1) throw new Error("top must be a whole number of 1 or more.");
 
-  const hasTag = (s: SkillObject, t: Target): boolean => t.tagIds.some((id) => s.tags.includes(id));
-  /** The strongest tag decision for a skill without the tag. null when there is none. */
-  const decision = (s: SkillObject, t: Target): Decision | null => {
-    if (hasTag(s, t)) return null;
-    const found = t.tagIds.map((id) => options.tagDecisions?.get(s.id)?.get(id));
-    return DECISION_ORDER.find((x) => found.includes(x)) ?? null;
-  };
-  /** The tag, or the decision "add". Only these satisfy a requirement or remove by tag. */
-  const isMechanic = (s: SkillObject, t: Target): boolean => hasTag(s, t) || decision(s, t) === "add";
-  /** The skill text names the keyword and the skill does not have the tag. */
-  const textOnly = (s: SkillObject, t: Target): boolean =>
-    t.keywordId !== null && !hasTag(s, t) && s.keywords.some((k) => k.id === t.keywordId && k.found.some((p) => p !== "tag"));
-  /** A text mention that is evidence: not only in a negation. */
-  const textEvidence = (s: SkillObject, t: Target): boolean => textOnly(s, t) && !(options.negated.get(s.id)?.has(t.keywordId!) ?? false);
+  const filters = makeFilters(objects, options);
+  const { hasTag, decision, isMechanic, textOnly, textEvidence, matchOf, excluded, warned, meets, listed } = filters;
 
-  const main = mapped.hard.mainSkill;
-  const lockedSkill = main.mode === "must_use" && main.resolvedId !== null ? objects.skills.find((s) => s.id === main.resolvedId) : undefined;
-  const lockedProblem = main.mode === "must_use" && lockedSkill === undefined ? `The list did not lock the main skill "${main.requestedName}": ${main.reason ?? `the status is ${main.status}.`} The list does not replace it.` : null;
+  const main = blueprint.mainSkill;
+  const lockedSkill = filters.lockedSkill(main);
+  const lockedProblem = main.mode === "must_use" && lockedSkill === undefined ? `The list did not lock the main skill "${main.requestedName}": ${main.mapReason ?? `the status is ${main.status}.`} The list does not replace it.` : null;
 
-  const scoped = (r: MappedMechanicRule): Target & { inScope: boolean } => {
-    const inScope = r.scope.includes("skills");
-    const t = targetOf(r, objects);
-    return inScope ? { ...t, inScope } : { keywordId: null, tagIds: [], reason: `The scope (${r.scope.join(", ")}) does not include skills.`, inScope };
-  };
-  const excl = mapped.hard.excludedMechanics.map((r) => ({ name: r.requestedName!, t: scoped(r) }));
-  const reqs = mapped.hard.requiredMechanics.map((r) => ({ name: r.requestedName!, t: scoped(r) }));
+  const excl = blueprint.exclusions.items.map((r: RuleEntry) => ({ name: r.requestedName!, t: r.target }));
+  const reqs = blueprint.hardRequirements.items.map((r: RuleEntry) => ({ name: r.requestedName!, t: r.target }));
 
-  /** A keyword with a mechanic tag removes by tag. A keyword with no mechanic tag removes by skill text. */
-  const byText = (t: Target): boolean => t.tagIds.length === 0 && t.keywordId !== null;
-  /** The quality text is the only text that names the keyword. It never removes a skill. */
-  const qualityOnly = (s: SkillObject, t: Target): boolean => s.keywords.some((k) => k.id === t.keywordId && k.found.every((p) => p === "tag" || p === "quality-text"));
-  const excluded = (s: SkillObject, t: Target): boolean => (byText(t) ? textEvidence(s, t) && !qualityOnly(s, t) : isMechanic(s, t));
-  /** The skill stays for this exclusion, but the list warns. */
-  const warned = (s: SkillObject, t: Target): boolean => {
-    if (byText(t)) return textEvidence(s, t) && qualityOnly(s, t);
-    const d = decision(s, t);
-    return d === null ? textOnly(s, t) : d === "uses";
-  };
   const unsureNote = (s: SkillObject, t: Target, name: string): string[] => (decision(s, t) === "unsure" ? [`unsure: ${name}`] : []);
 
-  const isDeveloper = (s: SkillObject): boolean => s.displayName.startsWith(DEVELOPER_PREFIX);
-  const listed = objects.skills.filter((s) => !isDeveloper(s));
   const pool = listed.filter((s) => s !== lockedSkill);
   const afterExclusions = pool.filter((s) => !excl.some((x) => excluded(s, x.t)));
-  const afterRequirements = afterExclusions.filter((s) => reqs.every((r) => r.t.tagIds.length === 0 || isMechanic(s, r.t)));
+  const afterRequirements = afterExclusions.filter((s) => reqs.every((r) => meets(s, r.t)));
   const dropped = afterExclusions.filter((s) => !afterRequirements.includes(s));
 
-  const hardWeapon = mapped.hard.weapon;
-  const weaponId = hardWeapon.mode === "must_use" ? hardWeapon.resolvedId : null;
-  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
-  const answerOf = (s: SkillObject): WeaponAnswer | null => (weaponId === null ? null : weaponAnswer(s, weaponId, needsData));
-  const needsData = { requirements: options.weaponRequirements ?? new Map(), lists: options.weaponLists ?? new Map(), grants: options.itemGrants ?? new Map(), links: options.ascendancyLinks ?? new Map(), sources: options.itemSources ?? new Map(), weaponTypeIds };
+  const hardWeapon = blueprint.weapon;
+  const weaponId = filters.requiredWeapon(hardWeapon);
+  const answerOf = (s: SkillObject) => filters.answerOf(s, weaponId);
+  const needsData = { ...filters.weaponData, links: options.ascendancyLinks ?? new Map(), sources: options.itemSources ?? new Map() };
   const states = new Map(afterRequirements.map((s) => [s, answerOf(s)]));
-  const ranked = afterRequirements.filter((s) => states.get(s)?.state !== "not-usable");
+  const ranked = afterRequirements.filter((s) => filters.weaponKeeps(states.get(s) ?? null));
   const stateCount = (w: WeaponState): number => [...states.values()].filter((x) => x?.state === w).length;
   const weapon: RankWeapon = {
     weaponTypeId: weaponId,
@@ -235,42 +166,11 @@ export function rankSkills(mapped: MappedIntent, objects: ObjectSet, options: { 
     unknown: stateCount("unknown"),
   };
 
-  const named = (keywordId: string): boolean => listed.some((k) => textEvidence(k, { keywordId, tagIds: [], reason: null }));
-  /** The same keyword, or a shared tag (Pack and PackCompanion). */
-  const sameTarget = (a: Target, b: Target): boolean => a.keywordId !== null && (a.keywordId === b.keywordId || a.tagIds.some((id) => b.tagIds.includes(id)));
-  const preferences: (RankPreference & { t: Target })[] = mapped.preferences.mechanics.map((p) => {
-    const t = targetOf(p, objects);
-    let evidence: Evidence | null = t.tagIds.length > 0 ? "tag" : null;
-    let reason = t.reason;
-    if (excl.some((x) => sameTarget(t, x.t))) {
-      evidence = null;
-      reason = `The Build Intent also excludes the keyword "${t.keywordId}".`;
-    } else if (evidence === null && t.keywordId !== null) {
-      // No mechanic tag exists for the keyword. The skill text is the only evidence. A modifier has no keywordId.
-      if (named(t.keywordId)) {
-        evidence = "text";
-        reason = null;
-      } else reason = `${reason} ${listed.some((k) => textOnly(k, t)) ? "Each skill text that names it is a negative mention." : "No skill text names it."}`;
-    }
-    return { requestedName: p.requestedName!, level: p.weight, points: LEVEL_POINTS[p.weight], used: evidence !== null, evidence, keywordId: t.keywordId, tagIds: t.tagIds, reason, t };
+  const preferences = blueprint.preferences.items.map((p) => {
+    const t: Target = { keywordId: p.keywordId, tagIds: p.tagIds, reason: null };
+    const used = p.match !== null;
+    return { requestedName: p.requestedName!, level: p.level, points: p.points, used, evidence: p.match, keywordId: p.keywordId, tagIds: p.tagIds, reason: p.matchReason, t };
   });
-  /** How one skill matches a used preference. null when it does not. */
-  const matchOf = (s: SkillObject, w: (typeof preferences)[number]): Evidence | null => {
-    if (w.evidence === "text") return textEvidence(s, w.t) ? "text" : null;
-    if (hasTag(s, w.t)) return "tag";
-    const d = decision(s, w.t);
-    return d === "add" ? "added" : d === "uses" ? "uses" : null;
-  };
-  // Two names can reach one keyword. It counts one time, with the highest level.
-  for (const w of preferences) {
-    if (!w.used) continue;
-    const same = preferences.filter((o) => o.used && sameTarget(o.t, w.t)).sort((a, b) => b.points - a.points)[0]!;
-    if (same !== w) {
-      w.used = false;
-      w.evidence = null;
-      w.reason = `"${same.requestedName}" names the same mechanic as "${w.requestedName}". The mechanic counts one time.`;
-    }
-  }
 
   const textWarnings = (s: SkillObject): string[] => [
     ...excl.filter((x) => warned(s, x.t)).map((x) => (decision(s, x.t) === "uses" ? `WARNING: the skill uses excluded "${x.name}" (from skill text). The list keeps it. Check it.` : `WARNING: ${byText(x.t) ? "only the quality text" : "the text"} mentions excluded "${x.name}". The skill has no tag for it. Check it.`)),
@@ -282,7 +182,7 @@ export function rankSkills(mapped: MappedIntent, objects: ObjectSet, options: { 
 
   const scored = ranked.map((s): RankRow => {
     const hits = preferences.flatMap((w) => {
-      const evidence = w.used ? matchOf(s, w) : null;
+      const evidence = matchOf(s, w.evidence, w.t);
       return evidence === null ? [] : [{ preference: w.requestedName, points: w.points, evidence }];
     });
     return { id: s.id, name: s.displayName, kind: s.kind, score: hits.reduce((n, m) => n + m.points, 0), matches: hits, weapon: states.get(s)?.state ?? null, weaponSource: states.get(s)?.source ?? null, needs: skillNeeds(s, needsData), warnings: textWarnings(s) };
@@ -314,9 +214,9 @@ export function rankSkills(mapped: MappedIntent, objects: ObjectSet, options: { 
 
   return {
     rankingSchemaVersion: RANKING_SCHEMA_VERSION,
-    snapshot: mapped.snapshot,
+    snapshot: blueprint.snapshot,
     notApplied,
-    blocking: mapped.report.filter((e) => e.blocking).map((e) => `${e.path} "${e.requestedName}": ${e.status}. ${e.reason ?? e.note ?? ""}`.trim()),
+    blocking: blueprint.blocking,
     locked,
     lockedProblem,
     preferences: preferences.map(({ t: _t, ...w }) => ({ ...w, tagIds: w.evidence === "tag" ? w.tagIds : [] })),
