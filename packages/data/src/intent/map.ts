@@ -2,17 +2,33 @@
 // Rules, in this order: exact name, case-insensitive unique match, tag display names (keywords only), the 2A link-mark rules (keywords only), the synonym table.
 // The keyword index holds only keywords of class mechanic (D-041).
 // A rule that fits no object, or more than one object, does not apply. The mapper never guesses.
+// Phase 2C adds a last rule for mechanic words: modifier (lookupModifier on the modifier objects). It runs only when the caller gives a modifier set, and only after every rule above.
 // The mapper never changes a mode. A hard requirement stays a hard requirement, also when its name does not resolve.
 // The output is a pure function of the Build Intent, the object set and the synonym table. It has no timestamp.
 
 import { makeMarkResolver, type MarkResolver } from "../objects/marks.js";
+import { lookupModifier } from "../objects/modifier-lookup.js";
+import { DIRECTIONS, STAT_KINDS, type ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet } from "../objects/schemas.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
 import { INTENT_SCHEMA_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
 import { KNOWN_UNRESOLVED, SYNONYMS, type EvidenceLevel, type Synonym, type SynonymTargetType } from "./synonyms.js";
 
-export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym";
+export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier";
+/** The type of a resolved object. "modifier" is a phase 2C modifier object. It is not a synonym target type. */
+export type ResolvedType = SynonymTargetType | "modifier";
+export const MODIFIER_HARD_NOTE = "modifier objects are not checked against skills yet. The mapper records the modifier only. No build check uses it.";
+
+/** What a resolved modifier word covers. Counts are of the unscoped stats (global and local). The word always equals the name core. */
+export interface ModifierDetail {
+  unscopedStats: number;
+  scopedStats: number;
+  /** The unscoped stats by kind and direction, with their counts. Only present pairs. In the order of the kinds, then increase before decrease. */
+  unscopedKinds: { kind: (typeof STAT_KINDS)[number]; direction: (typeof DIRECTIONS)[number]; count: number }[];
+  /** The core alias that the word used (D-046). Absent when the word is the core itself, so such an entry keeps its bytes. */
+  alias?: { from: string; to: string; evidenceLevel: string; verifiedInGame: boolean; decision: string };
+}
 export type MapStatus = "resolved" | "unresolved" | "ambiguous" | "not-requested" | "not-checkable";
 export type ReportStatus = MapStatus | "conflict";
 export type ReportSection = "hard" | "preference" | "inspiration";
@@ -29,6 +45,8 @@ export interface Mapped {
   reason: string | null;
   /** true when a family name (a keyword that more than one weapon type shares, such as Sword) gave the candidates. Absent otherwise. */
   familyMatch?: true;
+  /** Set when the rule is modifier. Absent otherwise. */
+  modifier?: ModifierDetail;
 }
 
 export interface ReportEntry {
@@ -40,7 +58,7 @@ export interface ReportEntry {
   requestedName: string;
   status: ReportStatus;
   rule: NameRule | null;
-  resolvedType: SynonymTargetType | null;
+  resolvedType: ResolvedType | null;
   resolvedId: string | null;
   candidates: string[];
   reason: string | null;
@@ -55,6 +73,9 @@ export interface ReportEntry {
   notInGame?: true;
   /** A note on the entry, for example the in-game flag text. Absent otherwise. */
   note?: string;
+  /** The resolved modifier name and what it covers. Absent unless the rule is modifier. */
+  modifierName?: string;
+  modifier?: ModifierDetail;
 }
 
 export interface MappedMechanicRule extends Mapped {
@@ -71,6 +92,8 @@ export interface MappedIntent {
     patch: string;
     hasUnverifiedPatch: boolean;
     sources: { sourceId: string; commit: string }[];
+    /** The modifier layer, when at least one entry used the rule modifier. Absent otherwise, so an intent in which each name resolves without that rule has the same bytes as in 2B. */
+    modifiers?: { schemaVersion: string; nameRule: string; patch: string };
   };
   gamePatch: string | null;
   acquisitionMode: string;
@@ -155,11 +178,32 @@ function cmp(a: string, b: string): number {
 }
 
 type Outcome =
-  | { status: "resolved"; id: string; rule: NameRule; synonym: Synonym | null }
-  | { status: "ambiguous"; candidates: string[]; rule: NameRule; family?: true }
+  | { status: "resolved"; id: string; rule: NameRule; synonym: Synonym | null; modifier?: { name: string; detail: ModifierDetail } }
+  | { status: "ambiguous"; candidates: string[]; rule: NameRule; family?: true; reason?: string }
   | { status: "unresolved"; reason: string };
 
-function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, synonyms: readonly Synonym[]): Outcome {
+function modifierOutcome(modifiers: ModifierSet, word: string): Outcome | { status: "none"; text: string } {
+  const r = lookupModifier(modifiers, word);
+  if (r.status === "resolved") {
+    const unscopedKinds: ModifierDetail["unscopedKinds"] = [];
+    for (const k of STAT_KINDS) {
+      for (const d of DIRECTIONS) {
+        const n = r.unscopedStats.filter((x) => x.kind === k && x.direction === d).length;
+        if (n > 0) unscopedKinds.push({ kind: k, direction: d, count: n });
+      }
+    }
+    return {
+      status: "resolved",
+      id: r.modifier.id,
+      rule: "modifier",
+      synonym: null,
+      modifier: { name: r.modifier.name, detail: { unscopedStats: r.unscopedStats.length, scopedStats: r.scopedCount, unscopedKinds, ...(r.alias !== null ? { alias: { from: r.alias.from, to: r.alias.to, evidenceLevel: r.alias.evidenceLevel, verifiedInGame: r.alias.verifiedInGame, decision: r.alias.decision } } : {}) } },
+    };
+  }
+  return { status: "none", text: `Modifier lookup: ${r.reason}. ${r.detail}` };
+}
+
+function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, synonyms: readonly Synonym[], modifiers: ModifierSet | null): Outcome {
   const pick = (set: Set<string> | undefined, rule: NameRule): Outcome | null => {
     if (set === undefined || set.size === 0) return null;
     if (set.size === 1) return { status: "resolved", id: [...set][0]!, rule, synonym: null };
@@ -207,15 +251,22 @@ function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, s
   if (left !== undefined) {
     return { status: "unresolved", reason: `Not a mechanic: the name fits ${left.join(", ")}, which the data does not class as a mechanic. The mapper does not use it.` };
   }
-  const gap = idx.type === "keyword" ? KNOWN_UNRESOLVED.find((g) => g.from.toLowerCase() === name.toLowerCase()) : undefined;
+  // Phase 2C: the modifier rule is the last rule. It runs for mechanic words only, and only when the caller gave a modifier set.
+  let modifierText = "";
+  if (modifiers !== null && idx.type === "keyword") {
+    const m = modifierOutcome(modifiers, name);
+    if (m.status !== "none") return m;
+    modifierText = ` ${m.text}`;
+  }
+  const gap = idx.type === "keyword" && modifiers === null ? KNOWN_UNRESOLVED.find((g) => g.from.toLowerCase() === name.toLowerCase()) : undefined;
   if (gap !== undefined) return { status: "unresolved", reason: `${gap.reason} No mechanic keyword fits this name.` };
-  const tried = ["exact name", "case-insensitive match", ...(idx.tagDisplay !== null ? ["tag display name"] : []), ...(marks !== null ? ["link-mark rules"] : []), "synonym table"].join(", ");
-  return { status: "unresolved", reason: `No ${idx.label} object fits this name. Rules tried: ${tried}.` };
+  const tried = ["exact name", "case-insensitive match", ...(idx.tagDisplay !== null ? ["tag display name"] : []), ...(marks !== null ? ["link-mark rules"] : []), "synonym table", ...(modifiers !== null && idx.type === "keyword" ? ["modifier lookup"] : [])].join(", ");
+  return { status: "unresolved", reason: `No ${idx.label} object fits this name. Rules tried: ${tried}.${modifierText}` };
 }
 
 // ---- Mapping ----
 
-export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS): MappedIntent {
+export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS, modifiers: ModifierSet | null = null): MappedIntent {
   const classIdx = makeIndex("class", "class", objects.classes.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   const ascIdx = makeIndex("ascendancy", "ascendancy", objects.ascendancies.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   // A weapon type has a display name (often a plural) and a key such as "Bow". Both are names.
@@ -241,29 +292,44 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   const marks = makeMarkResolver(objects.keywords.map((k) => k.id), []);
 
   const report: ReportEntry[] = [];
+  const notes: string[] = [];
 
   const run = (idx: NameIndex, section: ReportSection, mode: IntentMode | null, path: string, name: string, useMarks: boolean): Mapped => {
-    const o = resolveName(idx, name, useMarks ? marks : null, synonyms);
+    const o = resolveName(idx, name, useMarks ? marks : null, synonyms, modifiers);
     const hard = section === "hard";
     const base = { path, section, mode, requestedName: name, evidence: null, evidenceLevel: null } as const;
     if (o.status === "resolved") {
       const syn = o.synonym;
+      const mod = o.modifier;
+      // A modifier word in a hard slot resolves, but nothing checks it against skills yet. The entry says so.
+      if (mod !== undefined && hard) notes.push(`Modifier in a hard slot at ${path}: "${name}" resolves to ${o.id}. The mode stays ${mode}. ${MODIFIER_HARD_NOTE}`);
       report.push({
         ...base,
         status: "resolved",
         rule: o.rule,
-        resolvedType: idx.type,
+        resolvedType: mod !== undefined ? "modifier" : idx.type,
         resolvedId: o.id,
         candidates: [],
         reason: null,
         evidence: syn?.evidence ?? null,
         evidenceLevel: syn?.evidenceLevel ?? null,
         blocking: false,
+        ...(mod !== undefined ? { modifierName: mod.name, modifier: mod.detail } : {}),
+        ...(mod !== undefined && hard ? { note: MODIFIER_HARD_NOTE } : {}),
       });
-      return { requestedName: name, status: "resolved", resolvedId: o.id, resolvedName: idx.display.get(o.id)!, rule: o.rule, candidates: [], reason: null };
+      return {
+        requestedName: name,
+        status: "resolved",
+        resolvedId: o.id,
+        resolvedName: mod !== undefined ? mod.name : idx.display.get(o.id)!,
+        rule: o.rule,
+        candidates: [],
+        reason: null,
+        ...(mod !== undefined ? { modifier: mod.detail } : {}),
+      };
     }
     if (o.status === "ambiguous") {
-      let reason = `${o.candidates.length} ${idx.label} objects fit this name (rule ${o.rule}). The mapper does not pick one.`;
+      let reason = o.reason ?? `${o.candidates.length} ${idx.label} objects fit this name (rule ${o.rule}). The mapper does not pick one.`;
       if (o.family === true) {
         const flags = o.candidates.map((c) => `${c} ${objects.weaponTypes.find((w) => w.id === c)?.inGame.state ?? "unknown"}`).join(", ");
         reason += ` Family name: all references in the game data use the family, not the hand (keywords Sword, Axe, Mace; item class marks [Sword|One Hand Sword]). In-game flags: ${flags}.`;
@@ -287,7 +353,6 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   const classes = weaponClassTable(objects);
   const weaponClass: WeaponClass | null = weaponBase.resolvedId === null ? null : (classes.byId.get(weaponBase.resolvedId) ?? "unknown");
   const weapon = { ...weaponBase, weaponClass };
-  const notes: string[] = [];
 
   // An ascendancy that belongs to another class makes the two requirements impossible together.
   if (intent.character.class.mode === "must_use" && intent.character.ascendancy.mode === "must_use" && cls.resolvedId !== null && asc.resolvedId !== null) {
@@ -456,10 +521,10 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
       requestedName: name,
       status: "conflict",
       rule: null,
-      resolvedType: "keyword",
+      resolvedType: id.startsWith("modifier:") ? "modifier" : "keyword",
       resolvedId: id,
       candidates: [],
-      reason: `This name resolves to the keyword "${id}", which ${otherPath} also names. A mechanic cannot be required and excluded, or excluded and preferred.`,
+      reason: `This name resolves to the ${id.startsWith("modifier:") ? "modifier" : "keyword"} "${id}", which ${otherPath} also names. A mechanic cannot be required and excluded, or excluded and preferred.`,
       evidence: null,
       evidenceLevel: null,
       blocking: true,
@@ -514,6 +579,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
       patch: objects.patch,
       hasUnverifiedPatch: objects.hasUnverifiedPatch,
       sources: objects.sources.map((s) => ({ sourceId: s.sourceId, commit: s.commit })),
+      ...(modifiers !== null && report.some((e) => e.rule === "modifier") ? { modifiers: { schemaVersion: modifiers.schemaVersion, nameRule: modifiers.nameRule, patch: modifiers.patch } } : {}),
     },
     gamePatch: intent.gamePatch ?? null,
     acquisitionMode: intent.acquisitionMode,

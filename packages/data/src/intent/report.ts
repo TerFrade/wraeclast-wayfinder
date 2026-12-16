@@ -1,5 +1,6 @@
 // Text report of a mapped Build Intent. The text is a pure function of the mapped intent.
 
+import { UNSCOPED_CAVEAT, aliasText } from "../objects/modifier-report.js";
 import type { MappedIntent, ReportEntry } from "./map.js";
 import type { IntentError } from "./schema.js";
 
@@ -9,10 +10,17 @@ export function formatIntentErrors(errors: readonly IntentError[]): string {
   return lines.join("\n") + "\n";
 }
 
+/** The modifier part of a report line: name and what the word covers. */
+const modifierText = (e: ReportEntry): string => {
+  if (e.modifier === undefined) return "";
+  const kinds = e.modifier.unscopedKinds.map((k) => `${k.kind} ${k.direction} ${k.count}`).join(", ");
+  return ` Modifier "${e.modifierName}". Unscoped stats ${e.modifier.unscopedStats} (${kinds}). Scoped stats ${e.modifier.scopedStats}.${e.modifier.alias !== undefined ? ` ${aliasText(e.modifier.alias)}` : ""}`;
+};
+
 const line = (e: ReportEntry): string => {
   const mode = e.mode === null ? e.section : e.mode;
   const head = `  ${e.path} [${mode}] "${e.requestedName}": ${e.status}`;
-  if (e.status === "resolved") return `${head} -> ${e.resolvedType} ${e.resolvedId} (rule ${e.rule}${e.evidenceLevel !== null ? `, evidence ${e.evidenceLevel}` : ""})${e.blocking ? " (BLOCKING)" : ""}${e.note !== undefined ? ` Note: ${e.note}` : ""}`;
+  if (e.status === "resolved") return `${head} -> ${e.resolvedType} ${e.resolvedId} (rule ${e.rule}${e.evidenceLevel !== null ? `, evidence ${e.evidenceLevel}` : ""})${e.blocking ? " (BLOCKING)" : ""}${modifierText(e)}${e.note !== undefined ? ` Note: ${e.note}` : ""}`;
   const cand = e.candidates.length > 0 ? ` Candidates: ${e.candidates.join(", ")}.` : "";
   return `${head}${e.blocking ? " (BLOCKING)" : ""}. ${e.reason ?? ""}${cand}`;
 };
@@ -24,6 +32,7 @@ export function formatIntentReport(m: MappedIntent): string {
   out.push(`Hard requirements not checked yet: ${m.summary.hardNotCheckedYet}.`);
   out.push(`Hard weapon requirements not in the game: ${m.summary.hardNotInGame}.`);
   for (const n of m.notes) out.push(`Note: ${n}`);
+  if (m.report.some((e) => e.modifier !== undefined)) out.push(`Note: ${UNSCOPED_CAVEAT}`);
   out.push(`Status counts: ${Object.entries(m.summary.byStatus).map(([k, v]) => `${k} ${v}`).join(", ")}.`);
   out.push(`Rules used: ${Object.keys(m.summary.byRule).length === 0 ? "none" : Object.entries(m.summary.byRule).map(([k, v]) => `${k} ${v}`).join(", ")}.`);
   out.push(`Unarmed state: mode ${m.hard.unarmed.mode}. ${m.hard.unarmed.definition === null ? "The keyword Unarmed is not in the data." : `Rule text: ${m.hard.unarmed.definition}`}`);

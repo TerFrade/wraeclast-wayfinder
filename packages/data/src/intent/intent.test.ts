@@ -6,8 +6,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadObjects } from "../objects/build.js";
+import { loadModifiers } from "../objects/modifiers.js";
+import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet } from "../objects/schemas.js";
-import { assertHardPreserved, mapIntent, serializeMappedIntent, type MappedIntent } from "./map.js";
+import { MODIFIER_HARD_NOTE, assertHardPreserved, mapIntent, serializeMappedIntent, type MappedIntent } from "./map.js";
 import { formatIntentReport } from "./report.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable } from "./weapon-check.js";
@@ -776,4 +778,216 @@ describe("intent output: determinism", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("intent mapper: modifier rule (phase 2C)", () => {
+  let modifiers: ModifierSet;
+  beforeAll(() => {
+    modifiers = loadModifiers({ allowUnverified: true });
+  }, 120_000);
+
+  const withMods = (input: Record<string, any>): MappedIntent => {
+    const p = parseBuildIntent(input);
+    if (!p.ok) throw new Error(JSON.stringify(p.errors));
+    return mapIntent(p.intent, objects, undefined, modifiers);
+  };
+  const prefs = (...words: string[]): Record<string, any> => {
+    const b = base();
+    b["preferences"] = words.map((w) => ({ mechanic: w, weight: "medium", resolvedMechanicId: null }));
+    return b;
+  };
+  const slot = (list: "hardRequirements" | "exclusions", word: string): Record<string, any> => {
+    const b = base();
+    b["preferences"] = [];
+    b["exclusions"] = [];
+    b["hardRequirements"] = [];
+    b[list] = [{ requestedMechanic: word, resolvedMechanicId: null, scope: ["skills"], semanticMatchRequired: true }];
+    return b;
+  };
+
+  it("keeps the intent schema version 2b.1 (only the report grows)", () => {
+    expect(INTENT_SCHEMA_VERSION).toBe("2b.1");
+    expect(withMods(base()).schemaVersion).toBe("2b.1");
+  });
+
+  it("resolves Attack speed and Area damage to modifier objects, with kind and direction counts", () => {
+    const m = withMods(prefs("Attack speed", "Area damage"));
+    expect(m.preferences.mechanics[0]).toMatchObject({ status: "resolved", resolvedId: "modifier:attack speed", resolvedName: "Attack Speed", rule: "modifier" });
+    expect(m.preferences.mechanics[1]).toMatchObject({ status: "resolved", resolvedId: "modifier:area damage", rule: "modifier" });
+    const e = m.report.find((x) => x.requestedName === "Attack speed")!;
+    expect(e).toMatchObject({ resolvedType: "modifier", modifierName: "Attack Speed", blocking: false });
+    expect(e.modifier).not.toHaveProperty("match");
+    expect(e.modifier!.unscopedStats).toBeGreaterThan(0);
+    expect(e.modifier!.unscopedKinds.every((k) => ["INC", "MORE", "FLAT", "CHANCE"].includes(k.kind) && ["increase", "decrease"].includes(k.direction))).toBe(true);
+    expect(e.modifier!.unscopedKinds.reduce((a, b) => a + b.count, 0)).toBe(e.modifier!.unscopedStats);
+    expect(m.summary.byRule["modifier"]).toBe(2);
+    expect(m.snapshot.modifiers).toMatchObject({ schemaVersion: modifiers.schemaVersion });
+    const text = formatIntentReport(m);
+    expect(text).toContain('resolved -> modifier modifier:attack speed (rule modifier)');
+    expect(text).not.toContain("match exact");
+    expect(text).toContain("Unscoped stats");
+    expect(text).toMatch(/\(INC increase \d+/);
+    expect(text).toContain("Note: Unscoped means no extra words in the text, not that the stat applies to all skills.");
+  });
+
+  it("does not resolve the words area, speed, cast and charge by prefix", () => {
+    const m = withMods(prefs("area", "speed", "cast", "charge"));
+    for (const x of m.preferences.mechanics) {
+      expect(x.status, x.requestedName ?? "").toBe("unresolved");
+      expect(x.resolvedId).toBeNull();
+      expect(x.candidates).toEqual([]);
+    }
+    const why = (i: number): string => m.preferences.mechanics[i]!.reason ?? "";
+    expect(why(0)).toContain("Modifier lookup: only-scoped");
+    expect(why(0)).toContain("Did you mean: area damage, area of effect");
+    expect(why(1)).toContain("Modifier lookup: only-scoped");
+    expect(why(1)).toContain("Did you mean: speed of recoup effects");
+    expect(why(2)).toContain("Modifier lookup: no-match");
+    expect(why(2)).toContain("Did you mean: cast speed");
+    expect(why(3)).toContain("Did you mean: charge duration");
+    expect(m.report.every((e) => e.resolvedType !== "modifier")).toBe(true);
+    expect(m.summary.byRule["modifier"]).toBeUndefined();
+  });
+
+  it("keeps Freeze chance and Crit chance unresolved, with the lookup reason", () => {
+    const m = withMods(prefs("Freeze chance", "Crit chance", "chance to freeze"));
+    expect(m.preferences.mechanics.map((x) => x.status)).toEqual(["unresolved", "unresolved", "unresolved"]);
+    expect(m.preferences.mechanics[0]!.reason).toContain("Modifier lookup: no-match");
+    expect(m.preferences.mechanics[1]!.reason).toContain("Modifier lookup: no-match");
+    expect(m.preferences.mechanics[2]!.reason).toContain("Modifier lookup: only-scoped");
+  });
+
+it("resolves the old wording 'Critical strike chance' to critical hit chance and shows the alias evidence (D-046)", () => {
+    const m = withMods(prefs("Critical strike chance", "Critical hit chance"));
+    expect(m.preferences.mechanics[0]).toMatchObject({ status: "resolved", resolvedId: "modifier:critical hit chance", resolvedName: "Critical Hit Chance", rule: "modifier" });
+    expect(m.preferences.mechanics[1]).toMatchObject({ status: "resolved", resolvedId: "modifier:critical hit chance" });
+    const old = m.report.find((x) => x.requestedName === "Critical strike chance")!;
+    expect(old.modifier!.alias).toMatchObject({ from: "critical strike chance", to: "critical hit chance", evidenceLevel: "owner-direction", verifiedInGame: false, decision: "D-046" });
+    expect(m.preferences.mechanics[0]!.modifier!.alias).toBeDefined();
+    // The word with the new wording has no alias field. The entry keeps its shape.
+    const fresh = m.report.find((x) => x.requestedName === "Critical hit chance")!;
+    expect(fresh.modifier).not.toHaveProperty("alias");
+    expect(m.preferences.mechanics[1]!.modifier).not.toHaveProperty("alias");
+    const text = formatIntentReport(m);
+    expect(text).toContain('Alias: "critical strike chance" is read as "critical hit chance" (evidence owner-direction, D-046, not verified in game).');
+    expect(text.split("\n").filter((l) => l.includes("Critical hit chance") && l.includes("Alias:"))).toEqual([]);
+  });
+
+  it("keeps the old wording in a hard slot as a modifier word, with the mode, the note and the alias", () => {
+    const req = withMods(slot("hardRequirements", "Critical strike chance"));
+    expect(req.hard.requiredMechanics[0]).toMatchObject({ mode: "must_use", status: "resolved", resolvedId: "modifier:critical hit chance" });
+    const e = req.report.find((x) => x.path === "hardRequirements[0].requestedMechanic")!;
+    expect(e).toMatchObject({ section: "hard", mode: "must_use", resolvedType: "modifier", blocking: false, note: MODIFIER_HARD_NOTE });
+    expect(e.modifier!.alias).toMatchObject({ decision: "D-046" });
+    expect(req.preferences.mechanics).toEqual([]);
+    const ex = withMods(slot("exclusions", "Critical strike chance"));
+    expect(ex.hard.excludedMechanics[0]).toMatchObject({ mode: "must_not_use", status: "resolved", resolvedId: "modifier:critical hit chance" });
+  });
+
+  it("does not use the alias for the other critical strike words", () => {
+    const m = withMods(prefs("Critical strike multiplier", "Crit chance"));
+    // "critical strike multiplier" has scoped stats only, so it stays unresolved. It is not read as "critical hit multiplier".
+    expect(m.preferences.mechanics[0]).toMatchObject({ status: "unresolved", resolvedId: null });
+    expect(m.preferences.mechanics[0]!.reason).toContain("Modifier lookup: only-scoped");
+    expect(m.preferences.mechanics[0]!.reason).not.toContain("Alias:");
+    expect(m.preferences.mechanics[1]).toMatchObject({ status: "unresolved" });
+  });
+
+
+  it("without a modifier set, Attack speed stays unresolved as in 2B", () => {
+    const p = parseBuildIntent(prefs("Attack speed"));
+    if (!p.ok) throw new Error("bad fixture");
+    const m = mapIntent(p.intent, objects);
+    expect(m.preferences.mechanics[0]).toMatchObject({ status: "unresolved" });
+    expect(m.preferences.mechanics[0]!.reason).toContain("No stat layer in 2A");
+    expect(m.snapshot.modifiers).toBeUndefined();
+  });
+
+  it("gives the same bytes as 2B for an intent with no modifier word, also with the modifier set loaded", () => {
+    const p = parseBuildIntent(base());
+    if (!p.ok) throw new Error("bad fixture");
+    expect(serializeMappedIntent(mapIntent(p.intent, objects, undefined, modifiers))).toBe(serializeMappedIntent(mapIntent(p.intent, objects)));
+  });
+
+  it("does not change a name that a mechanic rule resolves", () => {
+    const words = ["Projectile", "Chaining", "Minions", "Lightning damage"];
+    const input = prefs(...words);
+    input["exclusions"] = [];
+    const without = mapped(input);
+    const withM = withMods(input);
+    expect(withM.preferences.mechanics.map(({ modifier: _m, ...x }) => x)).toEqual(without.preferences.mechanics);
+    expect(withM.report).toEqual(without.report);
+    expect(withM.summary).toEqual(without.summary);
+  });
+
+  it("keeps a modifier word in a hard requirement hard, resolved, with a note and no preference", () => {
+    const m = withMods(slot("hardRequirements", "Attack speed"));
+    expect(m.hard.requiredMechanics[0]).toMatchObject({ mode: "must_use", status: "resolved", resolvedId: "modifier:attack speed" });
+    expect(m.preferences.mechanics).toEqual([]);
+    const e = m.report.find((x) => x.path === "hardRequirements[0].requestedMechanic")!;
+    expect(e).toMatchObject({ section: "hard", mode: "must_use", resolvedType: "modifier", blocking: false, note: MODIFIER_HARD_NOTE });
+    expect(m.notes.some((n) => n.includes("hardRequirements[0].requestedMechanic") && n.includes("not checked against skills"))).toBe(true);
+    expect(m.summary.blocking).toBe(0);
+  });
+
+  it("keeps a modifier word in an exclusion as must_not_use with a note", () => {
+    const m = withMods(slot("exclusions", "Area damage"));
+    expect(m.hard.excludedMechanics[0]).toMatchObject({ mode: "must_not_use", status: "resolved", resolvedId: "modifier:area damage" });
+    expect(m.preferences.mechanics).toEqual([]);
+    expect(m.report.find((x) => x.path === "exclusions[0].requestedMechanic")).toMatchObject({ section: "hard", mode: "must_not_use", note: MODIFIER_HARD_NOTE });
+  });
+
+  it("keeps a prefix word in a hard slot unresolved and blocking (speed, cast, charge, area)", () => {
+    for (const list of ["hardRequirements", "exclusions"] as const) {
+      for (const w of ["speed", "cast", "charge", "area"]) {
+        const m = withMods(slot(list, w));
+        const slotName = list === "hardRequirements" ? m.hard.requiredMechanics[0]! : m.hard.excludedMechanics[0]!;
+        expect(slotName, w).toMatchObject({ status: "unresolved", resolvedId: null });
+        expect(m.report.find((x) => x.path === `${list}[0].requestedMechanic`), w).toMatchObject({ section: "hard", status: "unresolved", blocking: true });
+        expect(m.summary.blocking, w).toBe(1);
+      }
+    }
+  });
+
+  it("reports a conflict when two names resolve to one modifier ID", () => {
+    const b = slot("exclusions", "Attack speed");
+    b["preferences"] = [{ mechanic: "attack speed", weight: "low", resolvedMechanicId: null }];
+    // The schema blocks the same name in two lists. A different case is the same name too.
+    const p = parseBuildIntent(b);
+    expect(p.ok).toBe(false);
+    // A prefix word does not resolve, so it gives no conflict.
+    b["preferences"] = [{ mechanic: "attack", weight: "low", resolvedMechanicId: null }];
+    expect(withMods(b).report.some((e) => e.status === "conflict")).toBe(false);
+    // The lookup folds the spaces. The schema does not. So two spaces give a second name for the same modifier.
+    b["preferences"] = [{ mechanic: "attack  speed", weight: "low", resolvedMechanicId: null }];
+    const m = withMods(b);
+    expect(m.report.some((e) => e.status === "conflict")).toBe(true);
+  });
+
+  it("gives the same bytes in two separate processes for the example words", () => {
+    const dir = mkdtempSync(join(tmpdir(), "intent-mod-"));
+    try {
+      const file = join(dir, "intent.json");
+      writeFileSync(file, JSON.stringify(prefs("Attack speed", "Area damage", "area", "Freeze chance")));
+      const run = (): string =>
+        execFileSync(process.execPath, ["--import", "tsx", cliPath, "--file", file, "--allow-unverified", "--report"], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const a = run();
+      expect(run()).toBe(a);
+      expect(a).toContain("modifier:attack speed");
+      expect(a).toContain("modifier:area damage");
+      const j = execFileSync(process.execPath, ["--import", "tsx", cliPath, "--file", file, "--allow-unverified", "--json"], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      expect(j).toBe(serializeMappedIntent(withMods(prefs("Attack speed", "Area damage", "area", "Freeze chance"))));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  const examplePath = resolve(packageRoot, "..", "..", "examples", "build-intent.example.json");
+  it.skipIf(!existsSync(examplePath))("resolves every word of the example file", () => {
+    const m = withMods(JSON.parse(readFileSync(examplePath, "utf8")));
+    expect(m.summary.byStatus).toMatchObject({ resolved: 8, unresolved: 0, ambiguous: 0 });
+    expect(m.summary.blocking).toBe(0);
+    expect(m.preferences.mechanics.find((x) => x.requestedName === "Attack speed")?.resolvedId).toBe("modifier:attack speed");
+    expect(m.preferences.mechanics.find((x) => x.requestedName === "Area damage")?.resolvedId).toBe("modifier:area damage");
+  });
 });

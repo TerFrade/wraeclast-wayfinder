@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadObjects } from "../objects/build.js";
+import { loadModifiers } from "../objects/modifiers.js";
 import { mapIntent, serializeMappedIntent } from "./map.js";
 import { formatIntentErrors, formatIntentReport } from "./report.js";
 import { parseBuildIntent } from "./schema.js";
@@ -31,8 +32,11 @@ export function main(rawArgv: string[]): number {
     process.stderr.write(formatIntentErrors(parsed.errors));
     return 1;
   }
-  const objects = loadObjects({ allowUnverified: argv.includes("--allow-unverified") });
-  const mapped = mapIntent(parsed.intent, objects);
+  const allowUnverified = argv.includes("--allow-unverified");
+  const objects = loadObjects({ allowUnverified });
+  // The modifier layer (phase 2C) resolves words such as "Attack speed". It reads the same snapshot set.
+  const modifiers = loadModifiers({ allowUnverified });
+  const mapped = mapIntent(parsed.intent, objects, undefined, modifiers);
   if (argv.includes("--json")) process.stdout.write(serializeMappedIntent(mapped));
   else if (argv.includes("--report")) process.stdout.write(formatIntentReport(mapped));
   else {

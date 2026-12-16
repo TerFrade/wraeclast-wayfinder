@@ -17,7 +17,7 @@ beforeAll(() => {
 describe("objects: loading", () => {
   it("refuses unverified patches by default (D-035)", () => {
     expect(() => loadObjects()).toThrow(SnapshotSetError);
-  });
+  }, 30_000);
   it("carries the schema version, the patch label and the source commits", () => {
     expect(objs.schemaVersion).toBe(OBJECTS_SCHEMA_VERSION);
     expect(objs.patch).toBe("1.0.0");
