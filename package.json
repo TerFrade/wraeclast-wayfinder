@@ -15,7 +15,8 @@
     "data:check": "pnpm --filter @wayfinder/data check",
     "data:refresh": "pnpm --filter @wayfinder/data refresh",
     "intent": "pnpm --filter @wayfinder/data intent",
-    "objects": "pnpm --filter @wayfinder/data objects"
+    "objects": "pnpm --filter @wayfinder/data objects",
+    "modifiers": "pnpm --filter @wayfinder/data modifiers"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
