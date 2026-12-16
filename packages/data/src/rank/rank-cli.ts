@@ -16,7 +16,7 @@ import { negatedMentions } from "./mentions.js";
 import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "./needs.js";
 import { DEFAULT_TOP, formatRanking, rankSkills, serializeRanking } from "./rank.js";
 import { loadTagDecisions } from "./tag-decisions.js";
-import { loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "./weapons.js";
+import { loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "./weapons.js";
 
 export function main(rawArgv: string[]): number {
   // pnpm can pass a bare "--" to the script. Skip it.
@@ -61,7 +61,16 @@ export function main(rawArgv: string[]): number {
   const itemGrants = loadItemGrants(set, weaponTypeIds);
   const ascendancyLinks = loadAscendancyLinks(set, objects);
   const itemSources = loadItemSources(set, weaponTypeIds);
-  const data = { negated, tagDecisions, weaponRequirements: loadWeaponRequirements(set), weaponLists: loadWeaponLists(set), itemGrants, poe2dbRequirements: loadPoe2dbRequirements(objects), grantOnly: grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks) };
+  const data = {
+    negated,
+    tagDecisions,
+    weaponRequirements: loadWeaponRequirements(set),
+    weaponLists: loadWeaponLists(set),
+    itemGrants,
+    poe2dbRequirements: loadPoe2dbRequirements(objects),
+    grantOnly: grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks),
+    ...(mapped.hard.equipmentPair === null ? {} : { inherentOffHandGrants: loadInherentOffHandGrants(set) }),
+  };
   const blueprint = makeBlueprint(parsed.intent, mapped, objects, data);
   const ranking = rankSkills(blueprint, objects, { ...data, top, ascendancyLinks, itemSources });
   process.stdout.write(argv.includes("--json") ? serializeRanking(ranking) : formatRanking(ranking));

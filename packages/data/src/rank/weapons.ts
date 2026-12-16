@@ -7,7 +7,7 @@
 import type { WeaponClass } from "../intent/weapon-check.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
-import { pairRule, type PairRule } from "./weapon-pairs.js";
+import { isGiantsBloodWeapon, isOffHandItem, pairRule, PASSIVE_SHIELD_IDS, type EquipmentPairCheck, type PairRule } from "./weapon-pairs.js";
 import { POE2DB_LABEL, POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
 
 export const WEAPON_SKILL_FILES: readonly string[] = ["act_str", "act_dex", "act_int", "other", "glove"].map((f) => `pob-data/poe2/Skills/${f}.json`);
@@ -78,16 +78,47 @@ export function loadItemGrants(set: LoadedSnapshotSet, weaponTypeIds: ReadonlySe
   return out;
 }
 
+/** The pinned RePoE implicit IDs and the corresponding PoB granted skill IDs. */
+const INHERENT_SHIELD_SKILLS = {
+  ShieldImplicitDisplayRaiseShield1: "ShieldBlockPlayer",
+  BucklerImplicitDisplayParry1: "ParryPlayer",
+} as const;
+
+export type InherentOffHandGrants = ReadonlyMap<string, ReadonlyMap<string, WeaponState>>;
+
+export function loadInherentOffHandGrants(set: LoadedSnapshotSet): InherentOffHandGrants {
+  const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; name: string; release_state: string; implicits: string[] | null }>;
+  const released = Object.values(items).filter((item) => item.release_state === "released" && !item.name.startsWith("[DNT"));
+  const classes = new Map(PASSIVE_SHIELD_IDS.map((id) => [id, released.filter((item) => item.item_class === id)]));
+  classes.set("Shield", PASSIVE_SHIELD_IDS.filter((id) => id !== "Buckler").flatMap((id) => classes.get(id)!));
+  return new Map(Object.entries(INHERENT_SHIELD_SKILLS).map(([implicit, skillId]) => [
+    skillId,
+    new Map([...classes].map(([id, candidates]): [string, WeaponState] => {
+      const grants = candidates.filter((item) => item.implicits?.includes(implicit)).length;
+      const missingData = candidates.length === 0 || candidates.some((item) => item.implicits === null);
+      return [id, missingData ? "unknown" : grants === 0 ? "not-usable" : grants === candidates.length ? "usable" : "unknown"];
+    })),
+  ]));
+}
+
+interface EquipmentOption {
+  main: string;
+  offHand?: readonly string[];
+}
+
 /** What one requirement text means. "group" is an "Any ... Martial Weapon" text. Its words give the three flags. */
 export type Requirement =
-  | { kind: "weapons"; ids: readonly string[] }
+  | { kind: "weapons"; ids: readonly string[]; equipment?: readonly EquipmentOption[] }
   | { kind: "group"; excluded: readonly string[]; melee: boolean; unarmed: boolean }
-  | { kind: "shield" };
+  | { kind: "shield"; shields: "any" | "armoured" | "parrying" | "parrying-or-thrown" };
 
 const only = (...ids: string[]): Requirement => ({ kind: "weapons", ids });
 const group = (text: string): Requirement => ({ kind: "group", excluded: text.includes("non-Talisman") ? ["Talisman"] : [], melee: text.includes("Melee"), unarmed: text.includes("Unarmed") });
 const groups = (...texts: string[]): Record<string, Requirement> => Object.fromEntries(texts.map((t) => [t, group(t)]));
-const SHIELD: Requirement = { kind: "shield" };
+const ANY_SHIELD: Requirement = { kind: "shield", shields: "any" };
+const ARMOURED_SHIELD: Requirement = { kind: "shield", shields: "armoured" };
+const SWORDS = ["One Hand Sword", "Two Hand Sword"] as const;
+const DUAL_SWORDS: readonly EquipmentOption[] = SWORDS.map((main) => ({ main, offHand: SWORDS }));
 
 /** Each weaponRequirements value of the snapshot. A new value stops the load. */
 export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
@@ -103,8 +134,8 @@ export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   "Spear, Bow": only("Spear", "Bow"),
   "Spear, Bow, Crossbow": only("Spear", "Bow", "Crossbow"),
   ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
-  "Armoured Shield": SHIELD,
-  "Any Shield": SHIELD,
+  "Armoured Shield": ARMOURED_SHIELD,
+  "Any Shield": ANY_SHIELD,
 };
 
 export function requirementOf(text: string): Requirement {
@@ -114,8 +145,8 @@ export function requirementOf(text: string): Requirement {
 }
 
 /**
- * Each weapon text of the poe2db lines. A new text stops the load. "Dual Swords" and "Dual Daggers" mean that the player
- * holds the one-hand weapon. A text with a shield only (Bucklers, Targes) does not name a weapon.
+ * Each weapon text of the poe2db lines. A new text stops the load. The ids keep the single-weapon answers.
+ * The equipment alternatives also consider two-handed swords where the pair can depend on Giant's Blood.
  */
 export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   Bows: only("Bow"),
@@ -138,14 +169,14 @@ export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   "One Hand Swords, Two Hand Swords": only("One Hand Sword", "Two Hand Sword"),
   "Bows, Spears": only("Bow", "Spear"),
   "Bows, Spears, Crossbows": only("Bow", "Spear", "Crossbow"),
-  "Dual Swords": only("One Hand Sword"),
-  "Dual Swords, Two Hand Sword": only("One Hand Sword", "Two Hand Sword"),
-  "Dagger & Parrying Shield, Dual Daggers": only("Dagger"),
+  "Dual Swords": { kind: "weapons", ids: ["One Hand Sword"], equipment: DUAL_SWORDS },
+  "Dual Swords, Two Hand Sword": { kind: "weapons", ids: SWORDS, equipment: [...DUAL_SWORDS, { main: "Two Hand Sword" }] },
+  "Dagger & Parrying Shield, Dual Daggers": { kind: "weapons", ids: ["Dagger"], equipment: [{ main: "Dagger", offHand: ["Dagger", "Buckler", "Targe"] }] },
   ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
-  "Armoured Shield": SHIELD,
-  "Any Shield": SHIELD,
-  "Bucklers, Targes": SHIELD,
-  "Bucklers, Thrown Shield, Targes": SHIELD,
+  "Armoured Shield": ARMOURED_SHIELD,
+  "Any Shield": ANY_SHIELD,
+  "Bucklers, Targes": { kind: "shield", shields: "parrying" },
+  "Bucklers, Thrown Shield, Targes": { kind: "shield", shields: "parrying-or-thrown" },
 };
 
 export function poe2dbRequirementOf(text: string): Requirement {
@@ -200,16 +231,18 @@ export interface WeaponData {
   classes: ReadonlyMap<string, WeaponClass>;
   /** The skills whose only way is a weapon base item grant (needs.ts, grantOnlySkills). */
   grantOnly: ReadonlySet<string>;
+  inherentOffHandGrants?: InherentOffHandGrants;
 }
 
 /** A spell that one of these base items grants is not proved for another weapon. */
 const CASTER_GRANT_TYPES: readonly string[] = ["Wand", "Sceptre", "Staff"];
 
-export type WeaponSource = "gem-text" | "base-item" | "pob" | "poe2db" | "owner-statement" | "weapon-pair" | "spell-inferred" | "skill-type" | "crafting-type";
+export type WeaponSource = "gem-text" | "base-item" | "inherent-off-hand" | "pob" | "poe2db" | "owner-statement" | "weapon-pair" | "spell-inferred" | "skill-type" | "crafting-type" | "hand-requirement";
 
 export const WEAPON_SOURCE_LABEL: Readonly<Record<WeaponSource, string>> = {
   "gem-text": "PoB weaponRequirements",
   "base-item": "weapon base item grants the skill",
+  "inherent-off-hand": "inherent skill from the RePoE base item data",
   pob: "PoB weaponTypes",
   poe2db: `poe2db, ${POE2DB_LABEL}`,
   "owner-statement": "owner statement, not checked in game",
@@ -217,6 +250,7 @@ export const WEAPON_SOURCE_LABEL: Readonly<Record<WeaponSource, string>> = {
   "spell-inferred": "Spell rule, inferred",
   "skill-type": "active skill type, inferred",
   "crafting-type": "gem craftingTypes, inferred",
+  "hand-requirement": "RePoE active skill type",
 };
 
 export interface WeaponAnswer {
@@ -309,6 +343,10 @@ export const isTriggerMeta = (s: SkillObject): boolean => {
 };
 
 export function weaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData): WeaponAnswer {
+  return itemWeaponAnswer(s, weaponTypeId, data, false);
+}
+
+function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData, explicit: boolean): WeaponAnswer {
   const { requirements, lists, grants, weaponTypeIds, poe2db, classes, grantOnly } = data;
   const listed = hasWeaponList(s, lists);
   const fromList = (): WeaponAnswer => {
@@ -335,7 +373,9 @@ export function weaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponD
   const text = requirements.get(s.id);
   if (text !== undefined) return fromText(requirementOf(text), "gem-text");
   if (grants.get(s.id)?.has(weaponTypeId)) return { state: "usable", source: "base-item" };
-  if (grantOnly.has(s.id)) return pairAnswer([...(grants.get(s.id) ?? [])], weaponTypeId);
+  if (grantOnly.has(s.id)) {
+    return explicit ? { state: "not-usable", source: "base-item" } : pairAnswer([...(grants.get(s.id) ?? [])], weaponTypeId);
+  }
   if (listed) {
     const answer = fromList();
     if (answer.state !== "unknown") return answer;
@@ -346,4 +386,63 @@ export function weaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponD
   // No source states a weapon for the gem.
   if (!grants.has(s.id) && isTriggerMeta(s)) return { state: "usable", source: "owner-statement" };
   return inferredAnswer(s, weaponTypeId, grants);
+}
+
+function shieldState(offHand: string | null, shields: Extract<Requirement, { kind: "shield" }>["shields"]): WeaponState {
+  if (offHand === null || (offHand !== "Shield" && !PASSIVE_SHIELD_IDS.includes(offHand))) return "not-usable";
+  if (shields === "any") return "usable";
+  if (shields === "armoured") return offHand === "Buckler" ? "not-usable" : "usable";
+  if (offHand === "Buckler" || offHand === "Targe") return "usable";
+  return offHand === "Shield" || shields === "parrying-or-thrown" ? "unknown" : "not-usable";
+}
+
+/** The selected equipment occupies both slots. No third item can supply a requirement or grant. */
+export function loadoutWeaponAnswer(s: SkillObject, main: string, offHand: string, pair: EquipmentPairCheck, data: WeaponData): WeaponAnswer {
+  const equippedOffHand = pair.state === "conflict" ? null : offHand;
+  const forOffHand = (state: WeaponState, source: WeaponSource): WeaponAnswer =>
+    state === "usable" && pair.state === "warning" ? UNKNOWN : { state, source };
+
+  const types = s.grantedSkills.filter((part) => part.isSupport !== true && !isSupportPart(part.id)).map((part) => part.activeSkillTypes ?? []);
+  const everyPartHas = (type: string): boolean => types.length > 0 && types.every((part) => part.includes(type));
+  const dualWieldOnly = everyPartHas("DualWieldOnly");
+  if (dualWieldOnly) {
+    const cannotDualWield = (id: string) => isOffHandItem(id) || id === "Unarmed" || data.classes.get(id) === "caster";
+    if (equippedOffHand === null || cannotDualWield(main) || cannotDualWield(equippedOffHand)) {
+      return { state: "not-usable", source: "hand-requirement" };
+    }
+  }
+  const mainDependsOnPair = dualWieldOnly || (isGiantsBloodWeapon(main) && everyPartHas("RequiresBothHands"));
+  const forMain = (answer: WeaponAnswer): WeaponAnswer =>
+    answer.state === "usable" && mainDependsOnPair && pair.state === "warning" ? UNKNOWN : answer;
+
+  const inherent = s.grantsSkills.map((id) => data.inherentOffHandGrants?.get(id)).find((states) => states !== undefined);
+  if (inherent !== undefined) {
+    return forOffHand(equippedOffHand === null ? "not-usable" : inherent.get(equippedOffHand) ?? "not-usable", "inherent-off-hand");
+  }
+
+  const gemText = data.requirements.get(s.id);
+  const databaseText = data.poe2db.get(s.id);
+  const stated = gemText !== undefined ? requirementOf(gemText) : databaseText !== undefined ? poe2dbRequirementOf(databaseText) : undefined;
+  const source = gemText !== undefined ? "gem-text" : "poe2db";
+  if (stated?.kind === "shield") {
+    const state = shieldState(equippedOffHand, stated.shields);
+    return forOffHand(state, source);
+  }
+  if (stated?.kind === "weapons" && stated.equipment !== undefined) {
+    const options = stated.equipment.filter((option) => option.main === main);
+    if (options.some((option) => option.offHand === undefined)) return forMain({ state: "usable", source });
+    if (equippedOffHand !== null && options.some((option) => option.offHand?.includes(equippedOffHand))) return forOffHand("usable", source);
+    if (equippedOffHand === "Shield" && options.some((option) => option.offHand?.includes("Targe"))) return { state: "unknown", source };
+    return { state: "not-usable", source };
+  }
+
+  const mainAnswer = forMain(itemWeaponAnswer(s, main, data, true));
+  if (mainAnswer.state === "usable" || equippedOffHand === null) return mainAnswer;
+  if (isOffHandItem(equippedOffHand)) {
+    return data.grants.get(s.id)?.has(equippedOffHand) ? forOffHand("usable", "base-item") : mainAnswer;
+  }
+  const offAnswer = itemWeaponAnswer(s, equippedOffHand, data, true);
+  if (offAnswer.state === "usable") return forOffHand("usable", offAnswer.source!);
+  if (mainAnswer.state === "unknown" || offAnswer.state === "unknown") return UNKNOWN;
+  return mainAnswer;
 }

@@ -73,3 +73,62 @@ export function pairRule(a: string, b: string): PairRule | undefined {
   const fits = (r: PairRule, one: string, other: string): boolean => r.weapon === one && (r.others === "any" || r.others.includes(other));
   return PAIR_RULES.find((r) => fits(r, a, b) || fits(r, b, a));
 }
+
+/** Shield is the broad player choice. The other names are RePoE item class IDs. */
+export const OFF_HAND_ITEM_IDS = ["Shield", "TowerShield", "CrestShield", "Targe", "Buckler", "Focus", "Quiver"] as const;
+export const PASSIVE_SHIELD_IDS: readonly string[] = ["TowerShield", "CrestShield", "Targe", "Buckler"];
+export const isOffHandItem = (id: string): boolean => OFF_HAND_ITEM_IDS.some((item) => item === id);
+
+export interface EquipmentPairCheck {
+  state: "allowed" | "conflict" | "warning";
+  source: string | null;
+  message: string | null;
+}
+
+const ONE_HAND_WEAPONS = ["Dagger", "One Hand Axe", "One Hand Mace", "One Hand Sword", "Spear", "Flail", "Claw", "Wand", "Sceptre"];
+const DUAL_WIELD_WEAPONS = ["Dagger", "One Hand Axe", "One Hand Mace", "One Hand Sword"];
+const GIANTS_BLOOD_WEAPONS = ["Two Hand Axe", "Two Hand Mace", "Two Hand Sword"];
+export const isGiantsBloodWeapon = (id: string): boolean => GIANTS_BLOOD_WEAPONS.includes(id);
+const TWO_HAND_WEAPONS = ["Bow", "Crossbow", "Warstaff", "Staff", "Talisman", "TrapTool"];
+const OFF_HAND_SOURCES = "https://www.poe2wiki.net/wiki/Weapon and https://www.poe2wiki.net/wiki/Off_Hand";
+const COMMUNITY = `${PAIR_LABELS.community} (${OFF_HAND_SOURCES})`;
+const PASSIVE = "pinned GGG passive tree, allocation unknown";
+
+/** Checks the two requested slots. The legacy pair lookup above serves single-weapon ranking. */
+export function checkEquipmentPair(main: string, offHand: string): EquipmentPairCheck {
+  const allowed = (source: string): EquipmentPairCheck => ({ state: "allowed", source, message: null });
+  const conflict = (source: string, message: string): EquipmentPairCheck => ({ state: "conflict", source, message });
+  const warning = (source: string | null, message: string): EquipmentPairCheck => ({ state: "warning", source, message });
+  const name = `${main} with ${offHand} in the off-hand`;
+  const cannot = `You cannot equip ${name}.`;
+  const unconfirmed = `The tool cannot confirm whether you can equip ${name}.`;
+  const passive = (skill: string, note = "") => warning(PASSIVE, `${name} can depend on ${skill}.${note}`);
+
+  if (offHand === "Unarmed" || (main === "Unarmed" && !isOffHandItem(offHand))) return conflict(PAIR_LABELS.noWeapon, cannot);
+  if (main === "Unarmed" && isOffHandItem(offHand) && offHand !== "Quiver") {
+    return allowed(`${PAIR_LABELS.community} (https://www.poe2wiki.net/wiki/Unarmed and https://poe2db.tw/us/Keywords)`);
+  }
+  if (main === "Dagger" && (offHand === "Dagger" || offHand === "Sceptre" || offHand === "Buckler")) return allowed(PAIR_LABELS.ownerFact);
+
+  if (main === "Talisman" && offHand === "Sceptre") return passive("Lord of the Wilds", " The passive requires a non-unique Sceptre.");
+  if (main === "Staff" && offHand === "Focus") return passive("Instruments of Power");
+  if (main === "Bow" && offHand === "Wand") return passive("Arcane Archery");
+  if (main === "Bow" && offHand === "Quiver") return allowed(COMMUNITY);
+  if (isGiantsBloodWeapon(main) || isGiantsBloodWeapon(offHand)) {
+    const other = isGiantsBloodWeapon(main) ? offHand : main;
+    if (other !== "Quiver" && other !== "Unarmed" && !TWO_HAND_WEAPONS.includes(other)) return passive("Giant's Blood");
+  }
+  if (TWO_HAND_WEAPONS.includes(main) || TWO_HAND_WEAPONS.includes(offHand)) return conflict(PAIR_LABELS.twoHandTag, cannot);
+
+  if (main === "Sceptre" && !isOffHandItem(offHand)) return warning(COMMUNITY, `Community sources report that you cannot equip ${name}.`);
+  if (main === offHand && DUAL_WIELD_WEAPONS.includes(main)) return allowed(COMMUNITY);
+  if (ONE_HAND_WEAPONS.includes(main) && isOffHandItem(offHand) && offHand !== "Quiver") return allowed(COMMUNITY);
+
+  const rule = pairRule(main, offHand);
+  if (rule?.state === "allowed") return allowed(rule.urls === undefined ? rule.source : `${rule.source} (${rule.urls.join(", ")})`);
+  if (rule?.state === "not-allowed" && rule.source === PAIR_LABELS.ownerFact) return conflict(rule.source, cannot);
+  if (ONE_HAND_WEAPONS.includes(main) && (ONE_HAND_WEAPONS.includes(offHand) || offHand === "Quiver")) {
+    return warning(COMMUNITY, `Community sources report that you cannot equip ${name}.`);
+  }
+  return warning(null, unconfirmed);
+}

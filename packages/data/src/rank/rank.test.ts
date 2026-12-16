@@ -20,7 +20,7 @@ import { POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
 import { PAIR_LABELS, PAIR_RULES, pairRule } from "./weapon-pairs.js";
 import { loadTagDecisions } from "./tag-decisions.js";
 import { formatRanking, mechanicTagIds, rankSkills, serializeRanking, type Ranking } from "./rank.js";
-import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
+import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packageRoot = resolve(here, "..", "..");
@@ -101,6 +101,20 @@ describe("score", () => {
     expect(r.rows[0]!.score).toBe(4);
     expect(r.preferences[0]).toMatchObject({ used: false });
     expect(r.preferences[0]!.reason).toContain("counts one time");
+  });
+
+  it("scores modifier preferences by the matching kind of skill and requires all matched tags", () => {
+    const r = rank(
+      [skill("Wide attack", ["attack", "area"]), skill("Physical melee", ["physical", "melee"]), skill("Physical spell", ["physical", "spell"]), skill("Melee only", ["melee"])],
+      { wishes: [["Attack speed", "high"], ["Area damage", "low"], ["Melee Physical Damage", "medium"]] },
+    );
+    expect(r.preferences).toMatchObject([
+      { used: true, evidence: "skill-kind", tagIds: ["attack"] },
+      { used: true, evidence: "skill-kind", tagIds: ["area"] },
+      { used: true, evidence: "skill-kind", tagIds: ["melee", "physical"] },
+    ]);
+    expect(r.rows.map((s) => [s.name, s.score])).toEqual([["Wide attack", 5], ["Physical melee", 2], ["Melee only", 0], ["Physical spell", 0]]);
+    expect(formatRanking(r)).toContain("Attack speed (high, 4): applied, matches the kind of skill (attack)");
   });
 });
 
@@ -873,5 +887,56 @@ describe("phase 2F weapon answers", () => {
     expect(dagger).not.toMatch(/\d\. Firebolt/);
     expect(dagger).toContain("2 not usable");
     expect(run("Talisman", ["Discipline"])).toMatch(/weapon: unknown \| needs: also needs a Sceptre with the passive Lord of the Wilds/);
+  });
+
+  it("uses the selected off-hand and keeps the legacy weapon answers when it is omitted", () => {
+    const raw = JSON.parse(readFileSync(join(fixtures, "lightning-bow.json"), "utf8"));
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const game: GameData = {
+      negated: new Map(),
+      weaponRequirements: data.requirements,
+      weaponLists: data.lists,
+      itemGrants: data.grants,
+      poe2dbRequirements: data.poe2db,
+      grantOnly: data.grantOnly,
+      inherentOffHandGrants: loadInherentOffHandGrants(set),
+    };
+    const objects = { ...real, skills: ["Discipline", "Chaos Bolt", "Magma Barrier", "Shield Charge"].map(named) };
+    const run = (main: string, offHand?: string, locked?: string): Ranking => {
+      const parsed = parseBuildIntent({
+        ...raw,
+        schemaVersion: offHand === undefined ? "2b.1" : "2g.1",
+        weapon: { mode: "must_use", requestedName: main },
+        ...(offHand === undefined ? {} : { offHand: { mode: "must_use", requestedName: offHand } }),
+        ...(locked === undefined ? {} : { target: { mainSkill: { mode: "must_use", requestedName: locked } } }),
+        hardRequirements: [], exclusions: [], preferences: [],
+      });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      return rankSkills(blueprintOf(parsed.intent, objects, game), objects, game);
+    };
+    const legacy = run("Dagger");
+    expect(legacy.weapon.equipmentPair).toBeNull();
+    expect(legacy.rows.map((s) => [s.name, s.weapon])).toEqual([["Discipline", "usable"], ["Magma Barrier", "unknown"], ["Shield Charge", "unknown"]]);
+    expect(legacy.rows[0]!.needs).toContain("also needs a Sceptre (owner fact, in game)");
+
+    const sceptre = run("Dagger", "Sceptre");
+    expect(sceptre.weapon.equipmentPair?.state).toBe("allowed");
+    expect(sceptre.rows.map((s) => [s.name, s.weapon])).toEqual([["Discipline", "usable"]]);
+    expect(sceptre.rows[0]!.needs.some((n) => n.startsWith("also needs"))).toBe(false);
+
+    const buckler = run("Dagger", "Buckler");
+    expect(buckler.rows.map((s) => [s.name, s.weapon])).toEqual([["Magma Barrier", "usable"]]);
+
+    const wrong = run("Dagger", "Wand", "Chaos Bolt");
+    expect(wrong.weapon.equipmentPair?.state).toBe("conflict");
+    expect(wrong.blocking).toHaveLength(1);
+    expect(wrong.locked).toMatchObject({ name: "Chaos Bolt", weapon: "not-usable" });
+
+    for (const main of ["Spear", "One Hand Sword", "One Hand Mace"]) {
+      const uncertain = run(main, "Wand");
+      expect(uncertain.blocking, main).toEqual([]);
+      expect(formatRanking(uncertain), main).toContain('Off-hand "Wand": WARNING');
+      expect(uncertain.rows, main).toContainEqual(expect.objectContaining({ name: "Chaos Bolt", weapon: "unknown" }));
+    }
   });
 });

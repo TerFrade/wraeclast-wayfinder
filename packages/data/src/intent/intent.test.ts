@@ -66,6 +66,68 @@ describe("intent schema: a valid intent", () => {
   });
 });
 
+describe("intent schema and mapper: off-hand equipment", () => {
+  const equipped = (offHand: string, mainHand = "Dagger"): Record<string, any> => {
+    const input = base();
+    input["schemaVersion"] = INTENT_SCHEMA_VERSION;
+    input["weapon"] = { mode: "must_use", requestedName: mainHand };
+    input["offHand"] = { mode: "must_use", requestedName: offHand };
+    return input;
+  };
+
+  it("accepts a legacy file without an off-hand choice and versions the mapped output", () => {
+    const m = mapped(base());
+    expect(m.schemaVersion).toBe(INTENT_SCHEMA_VERSION);
+    expect(m.hard.offHand).toBeUndefined();
+    expect(m.hard.equipmentPair).toBeNull();
+  });
+
+  it("requires the current version for an off-hand choice", () => {
+    const input = equipped("Buckler");
+    input["schemaVersion"] = "2b.1";
+    expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "schemaVersion", code: "schema_version" }] });
+  });
+
+  it("checks off-hand mode and name", () => {
+    const input = equipped("Buckler");
+    input["offHand"].mode = "must_not_use";
+    expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "offHand.mode", code: "invalid_value" }] });
+    input["offHand"].mode = "engine_select";
+    expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "offHand.requestedName", code: "name_not_allowed" }] });
+    input["offHand"].requestedName = null;
+    expect(mapped(input).hard.offHand).toMatchObject({ mode: "engine_select", status: "not-requested" });
+  });
+
+  it("resolves the appropriate equipment and retains a confirmed invalid pair", () => {
+    const buckler = mapped(equipped("Bucklers"));
+    expect(buckler.hard.offHand).toMatchObject({ resolvedId: "Buckler", weaponClass: null, mode: "must_use" });
+    expect(buckler.report).toContainEqual(expect.objectContaining({ path: "offHand.requestedName", resolvedType: "offHandItem" }));
+    expect(buckler.hard.equipmentPair?.state).toBe("allowed");
+    const wand = mapped(equipped("Wand"));
+    expect(wand.hard.offHand).toMatchObject({ resolvedId: "Wand", weaponClass: "caster", mode: "must_use" });
+    expect(wand.hard.equipmentPair?.state).toBe("conflict");
+    expect(wand.report).toContainEqual(expect.objectContaining({ path: "offHand.requestedName", status: "conflict", blocking: true }));
+  });
+
+  it("shows a nonblocking warning for a passive-dependent pair", () => {
+    const m = mapped(equipped("Wand", "Bow"));
+    expect(m.hard.equipmentPair?.state).toBe("warning");
+    expect(m.summary.blocking).toBe(0);
+    expect(formatIntentReport(m)).toContain("Off-hand warning");
+  });
+
+  it("checks Unarmed against a required off-hand weapon even when the main hand is open", () => {
+    const input = equipped("Sceptre");
+    input["unarmed"].mode = "must_use";
+    input["weapon"] = { mode: "engine_select", requestedName: null };
+    const m = mapped(input);
+    expect(m.hard.equipmentPair).toBeNull();
+    expect(m.report).toContainEqual(expect.objectContaining({ path: "offHand.requestedName", status: "conflict", blocking: true, resolvedId: "Sceptre" }));
+    input["offHand"].requestedName = "Buckler";
+    expect(mapped(input).report.find((e) => e.path === "offHand.requestedName" && e.status === "conflict")).toBeUndefined();
+  });
+});
+
 describe("intent schema: one test for each error type", () => {
   const cases: [string, (b: Record<string, any>) => void, string, IntentErrorCode][] = [
     ["a missing field", (b) => delete b["acquisitionMode"], "acquisitionMode", "missing_field"],
@@ -754,7 +816,7 @@ describe("intent output: determinism", () => {
       const b = run();
       expect(b).toBe(a);
       expect(a).toBe(serializeMappedIntent(mapped(base())));
-      expect(JSON.parse(a).schemaVersion).toBe("2b.1");
+      expect(JSON.parse(a).schemaVersion).toBe(INTENT_SCHEMA_VERSION);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -805,9 +867,8 @@ describe("intent mapper: modifier rule (phase 2C)", () => {
     return b;
   };
 
-  it("keeps the intent schema version 2b.1 (only the report grows)", () => {
-    expect(INTENT_SCHEMA_VERSION).toBe("2b.1");
-    expect(withMods(base()).schemaVersion).toBe("2b.1");
+  it("uses the current output version when modifiers are resolved from a legacy input", () => {
+    expect(withMods(base()).schemaVersion).toBe(INTENT_SCHEMA_VERSION);
   });
 
   it("resolves Attack speed and Area damage to modifier objects, with kind and direction counts", () => {
@@ -924,7 +985,7 @@ it("resolves the old wording 'Critical strike chance' to critical hit chance and
     expect(m.preferences.mechanics).toEqual([]);
     const e = m.report.find((x) => x.path === "hardRequirements[0].requestedMechanic")!;
     expect(e).toMatchObject({ section: "hard", mode: "must_use", resolvedType: "modifier", blocking: false, note: MODIFIER_HARD_NOTE });
-    expect(m.notes.some((n) => n.includes("hardRequirements[0].requestedMechanic") && n.includes("not checked against skills"))).toBe(true);
+    expect(m.notes.some((n) => n.includes("hardRequirements[0].requestedMechanic") && n.includes(MODIFIER_HARD_NOTE))).toBe(true);
     expect(m.summary.blocking).toBe(0);
   });
 

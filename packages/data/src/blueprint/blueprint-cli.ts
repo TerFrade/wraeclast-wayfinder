@@ -13,7 +13,7 @@ import { loadModifiers } from "../objects/modifiers.js";
 import { negatedMentions } from "../rank/mentions.js";
 import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "../rank/needs.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
-import { loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
+import { loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { formatBlueprint, makeBlueprint, serializeBlueprint } from "./blueprint.js";
 
@@ -57,6 +57,7 @@ export function main(rawArgv: string[]): number {
     weaponLists: loadWeaponLists(set),
     itemGrants,
     grantOnly,
+    ...(mapped.hard.equipmentPair === null ? {} : { inherentOffHandGrants: loadInherentOffHandGrants(set) }),
     poe2dbRequirements: loadPoe2dbRequirements(objects),
   });
   process.stdout.write(argv.includes("--json") ? serializeBlueprint(blueprint) : formatBlueprint(blueprint));

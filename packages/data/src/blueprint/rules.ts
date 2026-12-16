@@ -11,7 +11,8 @@ import type { Decision } from "../tags/decisions.js";
 
 export const LEVEL_POINTS: Readonly<Record<WeightLevel, number>> = { low: 1, medium: 2, high: 4 };
 /** "added" and "uses" come from a tag decision on the skill text. "text" is for a keyword with no tag. */
-export type Evidence = "tag" | "text" | "added" | "uses";
+export type Evidence = "tag" | "skill-kind" | "text" | "added" | "uses";
+export const SKILL_KIND_LABEL = "matches the kind of skill";
 /** Developer entries have a name that starts with this text. The list leaves them out. */
 export const DEVELOPER_PREFIX = "Playtest";
 export const isDeveloper = (s: SkillObject): boolean => s.displayName.startsWith(DEVELOPER_PREFIX);
@@ -55,6 +56,18 @@ export function scopedTarget(r: MappedMechanicRule, objects: ObjectSet): Target 
   return targetOf(r, objects);
 }
 
+/** A modifier preference matches tags whose names occur in the resolved modifier name. */
+export function preferenceTarget(m: Mapped, objects: ObjectSet): Target {
+  if (m.rule !== "modifier" || m.resolvedName === null) return targetOf(m, objects);
+  const words = (name: string): string => (name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
+  const name = ` ${words(m.resolvedName)} `;
+  const tagIds = objects.tags.filter((tag) => tag.class === "mechanic" && [tag.id, tag.display].some((alias) => {
+    const term = alias === null ? "" : words(alias);
+    return term.length > 0 && name.includes(` ${term} `);
+  })).map((tag) => tag.id).sort(cmp);
+  return { keywordId: null, tagIds, reason: tagIds.length === 0 ? `No skill tag matches the modifier "${m.resolvedName}".` : null };
+}
+
 /** The same keyword, or a shared tag (Pack and PackCompanion). */
 export const sameTarget = (a: Target, b: Target): boolean => a.keywordId !== null && (a.keywordId === b.keywordId || a.tagIds.some((id) => b.tagIds.includes(id)));
 
@@ -79,6 +92,7 @@ export function makeMatcher(data: { negated: NegatedMentions; tagDecisions?: Tag
   /** How one skill matches a preference. match is the way that the preference scores. null when the skill does not match. */
   const matchOf = (s: SkillObject, match: Evidence | null, t: Target): Evidence | null => {
     if (match === null) return null;
+    if (match === "skill-kind") return t.tagIds.length > 0 && t.tagIds.every((id) => s.tags.includes(id)) ? match : null;
     if (match === "text") return textEvidence(s, t) ? "text" : null;
     if (hasTag(s, t)) return "tag";
     const d = decision(s, t);

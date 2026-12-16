@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { buildObjects } from "../objects/build.js";
+import type { SkillObject } from "../objects/schemas.js";
+import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { checkEquipmentPair } from "./weapon-pairs.js";
+import { loadInherentOffHandGrants, loadoutWeaponAnswer, loadPoe2dbRequirements, loadWeaponRequirements, weaponAnswer, type WeaponData } from "./weapons.js";
+
+const skill = (id: string): SkillObject => ({ id, grantsSkills: [id], grantedSkills: [], tags: [], craftingTypes: null }) as unknown as SkillObject;
+const data: WeaponData = {
+  requirements: new Map([["Magma Barrier", "Any Shield"], ["Shield Charge", "Armoured Shield"]]),
+  lists: new Map([["Dagger Attack", ["Dagger"]]]),
+  grants: new Map([["Sceptre Skill", new Set(["Sceptre"])], ["Wand Skill", new Set(["Wand"])]]),
+  weaponTypeIds: new Set(["Dagger", "Sceptre", "Wand"]),
+  poe2db: new Map([["Duplicity", "Dagger & Parrying Shield, Dual Daggers"]]),
+  classes: new Map(),
+  grantOnly: new Set(["Sceptre Skill", "Wand Skill"]),
+};
+const answer = (name: string, main: string, offHand: string, weaponData = data) =>
+  loadoutWeaponAnswer(skill(name), main, offHand, checkEquipmentPair(main, offHand), weaponData);
+
+describe("explicit equipment pairs", () => {
+  it("uses the Dagger observations and respects hand order", () => {
+    expect(checkEquipmentPair("Dagger", "Sceptre").state).toBe("allowed");
+    expect(checkEquipmentPair("Dagger", "Buckler").state).toBe("allowed");
+    expect(checkEquipmentPair("Dagger", "Dagger").state).toBe("allowed");
+    expect(checkEquipmentPair("Dagger", "Wand").state).toBe("conflict");
+    expect(checkEquipmentPair("Sceptre", "Dagger").state).toBe("warning");
+  });
+
+  it("warns about unconfirmed pairs and keeps passive requirements", () => {
+    expect(checkEquipmentPair("Spear", "Wand").state).toBe("warning");
+    expect(checkEquipmentPair("Bow", "Wand").message).toContain("Arcane Archery");
+    expect(checkEquipmentPair("Talisman", "Sceptre").message).toContain("non-unique Sceptre");
+    expect(checkEquipmentPair("Two Hand Sword", "Shield").message).toContain("Giant's Blood");
+    expect(checkEquipmentPair("Bow", "Quiver").state).toBe("allowed");
+    expect(checkEquipmentPair("Staff", "Shield").state).toBe("conflict");
+    expect(checkEquipmentPair("Staff", "Focus")).toMatchObject({ state: "warning", message: expect.stringContaining("Instruments of Power") });
+  });
+
+  it.each(["Shield", "Buckler", "Focus"])("permits general Unarmed with %s", (item) => {
+    expect(checkEquipmentPair("Unarmed", item)).toMatchObject({ state: "allowed", source: expect.stringContaining("https://www.poe2wiki.net/wiki/Unarmed") });
+    expect(checkEquipmentPair("Unarmed", "Dagger").state).toBe("conflict");
+  });
+});
+
+describe("skill requirements for explicit equipment", () => {
+  it("keeps the supplied grant and removes a grant that would need another item", () => {
+    expect(weaponAnswer(skill("Sceptre Skill"), "Dagger", data).pair?.granting).toBe("Sceptre");
+    expect(answer("Sceptre Skill", "Dagger", "Sceptre")).toEqual({ state: "usable", source: "base-item" });
+    expect(answer("Sceptre Skill", "Dagger", "Buckler").state).toBe("not-usable");
+    expect(answer("Wand Skill", "Dagger", "Sceptre").state).toBe("not-usable");
+    expect(answer("Wand Skill", "Dagger", "Wand").state).toBe("not-usable");
+  });
+
+  it("keeps a main-hand result and leaves a grant from an unconfirmed pair unknown", () => {
+    expect(answer("Dagger Attack", "Dagger", "Focus").state).toBe("usable");
+    expect(answer("Wand Skill", "Spear", "Wand").state).toBe("unknown");
+  });
+
+  it("keeps Any Shield, Armoured Shield and compound Dagger requirements distinct", () => {
+    expect(answer("Magma Barrier", "Dagger", "Buckler").state).toBe("usable");
+    expect(answer("Shield Charge", "Dagger", "Buckler").state).toBe("not-usable");
+    expect(answer("Shield Charge", "Dagger", "Targe").state).toBe("usable");
+    expect(answer("Duplicity", "Dagger", "Buckler").state).toBe("usable");
+    expect(answer("Duplicity", "Dagger", "Dagger").state).toBe("usable");
+    expect(answer("Duplicity", "Dagger", "Shield").state).toBe("unknown");
+    expect(answer("Duplicity", "Dagger", "Sceptre").state).toBe("not-usable");
+  });
+
+  it("uses the pinned base items to distinguish inherent skills and keeps mixed categories unknown", () => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const weaponData = { ...data, inherentOffHandGrants: loadInherentOffHandGrants(set) };
+    expect(answer("ParryPlayer", "Dagger", "Buckler", weaponData).state).toBe("usable");
+    expect(answer("ShieldBlockPlayer", "Dagger", "Buckler", weaponData).state).toBe("not-usable");
+    expect(answer("ShieldBlockPlayer", "Dagger", "CrestShield", weaponData).state).toBe("usable");
+    expect(answer("ShieldBlockPlayer", "Dagger", "Shield", weaponData).state).toBe("unknown");
+  });
+
+  it("uses pinned hand requirements for Mace Strike and Cyclone", () => {
+    const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
+    const objects = buildObjects(set);
+    const { skills } = objects;
+    const weaponData = { ...data, requirements: loadWeaponRequirements(set), poe2db: loadPoe2dbRequirements(objects) };
+    const dual = skills.find((entry) => entry.grantsSkills.includes("MeleeMaceMacePlayer"))!;
+    const single = skills.find((entry) => entry.grantsSkills.includes("Melee1HMacePlayer"))!;
+    expect(dual.grantedSkills[0]?.activeSkillTypes).toContain("DualWieldOnly");
+    const check = (entry: SkillObject, offHand: string) =>
+      loadoutWeaponAnswer(entry, "One Hand Mace", offHand, checkEquipmentPair("One Hand Mace", offHand), weaponData);
+    expect(check(dual, "Shield")).toEqual({ state: "not-usable", source: "hand-requirement" });
+    expect(check(dual, "One Hand Mace").state).toBe("usable");
+    expect(check(single, "Shield").state).toBe("usable");
+    expect(weaponAnswer(dual, "One Hand Mace", weaponData).state).toBe("usable");
+    expect(loadoutWeaponAnswer(dual, "Dagger", "One Hand Sword", checkEquipmentPair("Dagger", "One Hand Sword"), weaponData).state).toBe("not-usable");
+    expect(loadoutWeaponAnswer(dual, "One Hand Mace", "One Hand Sword", checkEquipmentPair("One Hand Mace", "One Hand Sword"), weaponData).state).toBe("unknown");
+
+    const cyclone = skills.find((entry) => entry.displayName === "Cyclone")!;
+    expect(cyclone.grantedSkills.some((part) => part.activeSkillTypes?.includes("RequiresBothHands"))).toBe(true);
+    expect(loadoutWeaponAnswer(cyclone, "Two Hand Sword", "Shield", checkEquipmentPair("Two Hand Sword", "Shield"), weaponData).state).toBe("unknown");
+    const prowess = skills.find((entry) => entry.displayName === "Gladiator's Prowess")!;
+    expect(loadoutWeaponAnswer(prowess, "Two Hand Sword", "Two Hand Sword", checkEquipmentPair("Two Hand Sword", "Two Hand Sword"), weaponData).state).toBe("unknown");
+  });
+
+  it("only uses unanimous hand evidence to change the skill answer", () => {
+    const withParts = (id: string, ...types: string[][]): SkillObject => ({
+      ...skill(id),
+      grantedSkills: types.map((activeSkillTypes, index) => ({ id: `Part${index}`, found: true, displayName: null, description: null, isSupport: false, activeSkillTypes })),
+    });
+    const dataWithTwoHand = { ...data, requirements: new Map([["Mixed", "One Hand Mace"], ["Both Hands", "Two Hand Mace"]]) };
+    const mixed = loadoutWeaponAnswer(withParts("Mixed", ["DualWieldOnly"], ["Attack"]), "One Hand Mace", "Buckler", checkEquipmentPair("One Hand Mace", "Buckler"), dataWithTwoHand);
+    expect(mixed.state).toBe("usable");
+    const bothHands = loadoutWeaponAnswer(withParts("Both Hands", ["RequiresBothHands"]), "Two Hand Mace", "Buckler", checkEquipmentPair("Two Hand Mace", "Buckler"), dataWithTwoHand);
+    expect(bothHands.state).toBe("unknown");
+  });
+});

@@ -7,11 +7,12 @@ import { assertHardPreserved, mapIntent, type Mapped, type MappedIntent, type Ma
 import { buildIntentSchema, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "../intent/schema.js";
 import type { EvidenceLevel } from "../intent/synonyms.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
+import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { makeFilters, type GameData } from "./filters.js";
-import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, type Evidence, type Target } from "./rules.js";
+import { LEVEL_POINTS, sameTarget, scopedTarget, preferenceTarget, SKILL_KIND_LABEL, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "2e.3";
+export const BLUEPRINT_SCHEMA_VERSION = "2g.1";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -83,6 +84,8 @@ export interface Blueprint {
   acquisitionMode: Field<string>;
   character: { class: ChoiceEntry; ascendancy: ChoiceEntry };
   weapon: ChoiceEntry;
+  offHand: ChoiceEntry | null;
+  equipmentPair: EquipmentPairCheck | null;
   unarmed: Stated & { mode: IntentMode; keywordId: string | null };
   /** notLocked tells why the tool did not lock a required main skill. */
   mainSkill: NameEntry & { mode: "must_use" | "engine_select"; sourceType: Field<SourceType>; notLocked: string | null };
@@ -161,7 +164,8 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
   const h = mapped.hard;
   const locked = tool.lockedSkill(h.mainSkill);
   const weaponId = tool.requiredWeapon(h.weapon);
-  const weaponKeeps = (s: SkillObject): boolean => tool.weaponKeeps(tool.answerOf(s, weaponId));
+  const offHandId = h.offHand === undefined ? null : tool.requiredWeapon(h.offHand);
+  const weaponKeeps = (s: SkillObject): boolean => tool.weaponKeeps(tool.answerOf(s, weaponId, offHandId, h.equipmentPair));
   const pool = listed.filter((s) => s !== locked);
   const weaponKept = pool.filter(weaponKeeps);
 
@@ -254,14 +258,15 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
   /** The skill text is evidence for this keyword in at least one skill. */
   const named = (keywordId: string): boolean => listed.some((s) => tool.textEvidence(s, { keywordId, tagIds: [], reason: null }));
   const drafts = mapped.preferences.mechanics.map((p, i) => {
-    const t = targetOf(p, objects);
-    let match: Evidence | null = t.tagIds.length > 0 ? "tag" : null;
+    const t = preferenceTarget(p, objects);
+    let match: Evidence | null = t.tagIds.length > 0 ? (p.rule === "modifier" ? "skill-kind" : "tag") : null;
     // reason is the text of the ranking. why is the text of the blueprint.
     let reason = t.reason;
-    let why = p.rule === "modifier" ? `"${p.resolvedName}" is a modifier. The tool cannot use a modifier yet.` : "This mechanic has no tag.";
-    if (exclusions.some((x) => sameTarget(t, x.target))) {
+    let why = p.rule === "modifier" ? t.reason ?? "" : "This mechanic has no tag.";
+    const excludesModifier = p.rule === "modifier" && excluded.some(({ r }) => r.scope.includes("skills") && r.resolvedId === p.resolvedId);
+    if (excludesModifier || exclusions.some((x) => sameTarget(t, x.target))) {
       match = null;
-      reason = `The Build Intent also excludes the keyword "${t.keywordId}".`;
+      reason = excludesModifier ? `The Build Intent also excludes "${p.requestedName}".` : `The Build Intent also excludes the keyword "${t.keywordId}".`;
       why = "You also exclude this mechanic.";
     } else if (match === null && t.keywordId !== null) {
       // No mechanic tag exists for the keyword. The skill text is the only evidence. A modifier has no keywordId.
@@ -274,12 +279,21 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
         why = `This mechanic has no tag. ${negative ? "Each skill text that names it says no to it." : "No skill text names it."}`;
       }
     }
+    if (match === "skill-kind" && !ranked.some((s) => tool.matchOf(s, match, t) !== null)) {
+      reason = listed.some((s) => tool.matchOf(s, match, t) !== null)
+        ? "Your other choices leave no skill that this modifier preference matches."
+        : `No listed skill has all the tags for this modifier: ${t.tagIds.join(", ")}.`;
+      why = reason;
+      match = null;
+    }
     return { p, path: `preferences[${i}].mechanic`, t, match, reason, why, points: LEVEL_POINTS[p.weight] };
   });
-  // Two names can reach one keyword. It counts one time, with the highest level.
+  // Two names can resolve to the same keyword or modifier. Use the highest level once.
   for (const w of drafts) {
     if (w.match === null) continue;
-    const best = drafts.filter((o) => o.match !== null && sameTarget(o.t, w.t)).sort((a, b) => b.points - a.points)[0]!;
+    const best = drafts.filter((o) => o.match !== null && (
+      o === w || sameTarget(o.t, w.t) || (w.p.rule === "modifier" && o.p.rule === "modifier" && w.p.resolvedId === o.p.resolvedId)
+    )).sort((a, b) => b.points - a.points)[0]!;
     if (best !== w) {
       w.match = null;
       w.reason = `"${best.p.requestedName}" names the same mechanic as "${w.p.requestedName}". The mechanic counts one time.`;
@@ -356,6 +370,12 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
       ascendancy: choice(h.ascendancy, "character.ascendancy.requestedName", () => waits(NO_CLASS_FILTER)),
     },
     weapon: choice(h.weapon, "weapon.requestedName", weaponState),
+    offHand: h.offHand === undefined ? null : choice(h.offHand, "offHand.requestedName", () => {
+      if (h.equipmentPair === null) return waits("Select a required main-hand weapon to apply this off-hand item.");
+      if (h.equipmentPair.state === "conflict") return waits("Resolve the equipment conflict to apply this off-hand item.");
+      return { ...USED, reason: h.equipmentPair.message };
+    }),
+    equipmentPair: h.equipmentPair,
     unarmed: { mode: h.unarmed.mode, keywordId: h.unarmed.keywordId, ...(h.unarmed.mode === "engine_select" ? empty("The tool selects.") : waits("The tool does not apply the Unarmed state.")) },
     mainSkill: {
       mode: main.mode,
@@ -429,6 +449,11 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   choice("Character", "Class", "character.class", bp.character.class);
   choice("Character", "Ascendancy", "character.ascendancy", bp.character.ascendancy);
   choice("Character", "Weapon", "weapon", bp.weapon);
+  if (bp.offHand === null) {
+    add("Character", "Off-hand", ["offHand.mode", "offHand.requestedName", "offHand.resolvedId"], empty("The file gives no off-hand choice."), "(empty)");
+  } else {
+    choice("Character", "Off-hand", "offHand", bp.offHand);
+  }
   add("Character", "Unarmed", ["unarmed.mode"], bp.unarmed, MODE_WORDS[bp.unarmed.mode]);
 
   const m = bp.mainSkill;
@@ -456,7 +481,8 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   bp.preferences.items.forEach((e, i) => {
     const p = `preferences[${i}]`;
     const ids = `${e.keywordId === null ? "" : `, keyword ${e.keywordId}`}${e.tagIds.length > 0 ? `, tags ${e.tagIds.join(", ")}` : ""}`;
-    add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${e.match === "text" ? ", scores by skill text" : ""}`);
+    const match = e.match === "text" ? ", scores by skill text" : e.match === "skill-kind" ? `, ${SKILL_KIND_LABEL}` : "";
+    add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${match}`);
   });
 
   const s = bp.playstyle;
