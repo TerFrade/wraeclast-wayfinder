@@ -15,8 +15,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground enabled:hover:bg-primary/85",
-        outline: "border border-input bg-transparent text-foreground enabled:hover:bg-muted",
+        default: "bg-primary text-primary-foreground enabled:hover:bg-primary-hover",
+        outline: "border border-input bg-transparent text-foreground enabled:hover:bg-accent enabled:hover:text-accent-foreground",
+        ghost: "bg-transparent text-muted-foreground enabled:hover:bg-accent enabled:hover:text-accent-foreground",
+        remove: "bg-transparent text-muted-foreground enabled:hover:bg-destructive/10 enabled:hover:text-destructive focus-visible:text-destructive focus-visible:ring-destructive/60",
       },
     },
     defaultVariants: { variant: "default" },
@@ -34,7 +36,7 @@ export function Input({ className, type, ...props }: ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "min-h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base shadow-xs ring-1 ring-[#81786b] transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40",
+        "min-h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base shadow-xs ring-1 ring-input-outline transition-[color,box-shadow] outline-none selection:bg-accent selection:text-accent-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40",
         "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
         className,
@@ -50,7 +52,7 @@ export function NativeSelect({ className, ...props }: ComponentProps<"select">) 
       <select
         data-slot="native-select"
         className={cn(
-          "min-h-10 w-full min-w-0 appearance-none rounded-md border border-input bg-background px-3 py-2 pr-9 text-base shadow-xs ring-1 ring-[#81786b] transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground disabled:pointer-events-none disabled:cursor-not-allowed",
+          "min-h-10 w-full min-w-0 appearance-none rounded-md border border-input bg-background px-3 py-2 pr-9 text-base shadow-xs ring-1 ring-input-outline transition-[color,box-shadow] outline-none selection:bg-accent selection:text-accent-foreground disabled:pointer-events-none disabled:cursor-not-allowed",
           "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
           "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
           className,

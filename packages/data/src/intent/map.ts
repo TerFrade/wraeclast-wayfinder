@@ -16,7 +16,7 @@ import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
 import { INTENT_SCHEMA_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
 import { KNOWN_UNRESOLVED, SYNONYMS, type EvidenceLevel, type Synonym, type SynonymTargetType } from "./synonyms.js";
 
-export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier";
+export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier" | "snapshot-selection";
 /** The type of a resolved object. "modifier" is a phase 2C modifier object. It is not a synonym target type. */
 export type ResolvedType = SynonymTargetType | "modifier" | "offHandItem";
 export const MODIFIER_HARD_NOTE = "The mapper records the modifier. Hard requirements and exclusions do not check modifiers against skills yet.";
@@ -113,6 +113,7 @@ export interface MappedIntent {
     /** Unarmed state (D-038). definition is the text of the keyword Unarmed. */
     unarmed: { mode: IntentMode; status: "resolved" | "unresolved"; keywordId: string | null; definition: string | null };
     mainSkill: Mapped & { mode: "must_use" | "engine_select"; sourceType: SourceType; sourceCheck: SourceCheck };
+    requiredSkills: Mapped[];
     requiredMechanics: MappedMechanicRule[];
     excludedMechanics: MappedMechanicRule[];
     manualCombatActionLimit: number | null;
@@ -617,7 +618,21 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   excludedMechanics.forEach((m, i) => twinNote(`exclusions[${i}].requestedMechanic`, m));
   prefMechanics.forEach((m, i) => twinNote(`preferences[${i}].mechanic`, m));
 
-  const inspirationSkills = intent.inspirationSkills.map((s, i) => run(skillIdx, "inspiration", null, `inspirationSkills[${i}].requestedName`, s.requestedName, false));
+  const additionalSkillIdx = intent.schemaVersion === INTENT_SCHEMA_VERSION ? mainSkillIdx : skillIdx;
+  const selectedSkill = (skill: BuildIntent["inspirationSkills"][number], section: ReportSection, mode: IntentMode | null, path: string): Mapped => {
+    if (skill.selection === undefined) return run(additionalSkillIdx, section, mode, path, skill.requestedName, false);
+    const record = objects.skills.find((item) => item.id === skill.selection!.recordId);
+    const valid = skill.selection.snapshotId === snapshotIdOf(objects) && record !== undefined;
+    const reason = valid ? null : "The selected skill record is not present in this snapshot. Select it again.";
+    const result: Mapped = { requestedName: skill.requestedName, status: valid ? "resolved" : "unresolved", resolvedId: valid ? record!.id : null, resolvedName: valid ? record!.displayName : null, rule: valid ? "snapshot-selection" : null, candidates: [], reason };
+    report.push({ path, section, mode, requestedName: skill.requestedName, status: result.status, rule: result.rule, resolvedType: valid ? "skill" : null, resolvedId: result.resolvedId, candidates: [], reason, evidence: null, evidenceLevel: null, blocking: false });
+    return result;
+  };
+  const requiredSkills = (intent.requiredSkills ?? []).map((s, i) => selectedSkill(s, "hard", "must_use", `requiredSkills[${i}].requestedName`));
+  const inspirationSkills = intent.inspirationSkills.map((s, i) => selectedSkill(s, "inspiration", null, `inspirationSkills[${i}].requestedName`));
+  for (const entry of report) {
+    if (entry.path.startsWith("requiredSkills[")) entry.blocking = false;
+  }
 
   const { manualCombatActionLimit, ...softPlaystyle } = intent.playstyle;
 
@@ -653,6 +668,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
       equipmentPair,
       unarmed,
       mainSkill: { ...mainMapped, mode: ms.mode, sourceType, sourceCheck },
+      requiredSkills,
       requiredMechanics,
       excludedMechanics,
       manualCombatActionLimit,

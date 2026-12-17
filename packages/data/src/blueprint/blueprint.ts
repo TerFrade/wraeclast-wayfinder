@@ -12,7 +12,7 @@ import { makeFilters, type GameData } from "./filters.js";
 import { LEVEL_POINTS, sameTarget, scopedTarget, preferenceTarget, SKILL_KIND_LABEL, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "2g.1";
+export const BLUEPRINT_SCHEMA_VERSION = "3b.1";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -34,6 +34,7 @@ export interface Field<V> extends Stated {
 /** A name that the player gave, and what the mapper found for it. */
 export interface NameEntry extends Stated {
   requestedName: string | null;
+  selection?: { recordId: string; snapshotId: string };
   status: MapStatus;
   resolvedId: string | null;
   resolvedName: string | null;
@@ -90,6 +91,7 @@ export interface Blueprint {
   /** notLocked tells why the tool did not lock a required main skill. */
   mainSkill: NameEntry & { mode: "must_use" | "engine_select"; sourceType: Field<SourceType>; notLocked: string | null };
   likedSkills: ListEntry<NameEntry>;
+  requiredSkills: ListEntry<NameEntry>;
   hardRequirements: ListEntry<RuleEntry>;
   exclusions: ListEntry<RuleEntry>;
   preferences: ListEntry<PreferenceEntry>;
@@ -384,7 +386,8 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
       sourceType: { value: sourceType, ...sourceState() },
       notLocked: main.mode === "must_use" && locked === undefined ? `The tool did not lock your main skill "${main.requestedName}". It does not replace it. Read the Main skill part.` : null,
     },
-    likedSkills: listEntry(mapped.inspiration.skills.map((s, i): NameEntry => ({ ...nameParts(s, `inspirationSkills[${i}].requestedName`), ...(nameProblem(s) ?? waits("The tool does not apply the inspiration skills.")) }))),
+    likedSkills: listEntry(mapped.inspiration.skills.map((s, i): NameEntry => ({ ...nameParts(s, `inspirationSkills[${i}].requestedName`), ...(intent.inspirationSkills[i]?.selection === undefined ? {} : { selection: intent.inspirationSkills[i].selection }), ...(nameProblem(s) ?? waits("The tool does not apply the inspiration skills.")) }))),
+    requiredSkills: listEntry(mapped.hard.requiredSkills.map((s, i): NameEntry => ({ ...nameParts(s, `requiredSkills[${i}].requestedName`), ...(intent.requiredSkills?.[i]?.selection === undefined ? {} : { selection: intent.requiredSkills[i].selection }), ...(nameProblem(s) ?? waits("The tool records this required skill but does not apply it to ranking.")) }))),
     hardRequirements: listEntry(requirements),
     exclusions: listEntry(exclusions),
     preferences: listEntry(preferences),
@@ -462,7 +465,10 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
 
   const liked = "Inspiration skills (the skills that you like)";
   if (bp.likedSkills.items.length === 0) add(liked, "Skills", ["inspirationSkills"], bp.likedSkills, "(empty)");
-  bp.likedSkills.items.forEach((e, i) => add(liked, `${i + 1}. Skill`, [`inspirationSkills[${i}].requestedName`, `inspirationSkills[${i}].resolvedId`], e, `"${e.requestedName}"${found(e)}`));
+  bp.likedSkills.items.forEach((e, i) => add(liked, `${i + 1}. Skill`, [`inspirationSkills[${i}].requestedName`, `inspirationSkills[${i}].resolvedId`, `inspirationSkills[${i}].selection.recordId`, `inspirationSkills[${i}].selection.snapshotId`], e, `"${e.requestedName}"${found(e)}`));
+
+  if (bp.requiredSkills.items.length === 0) add("Required skills", "Skills", ["requiredSkills"], bp.requiredSkills, "(empty)");
+  bp.requiredSkills.items.forEach((e, i) => add("Required skills", `${i + 1}. Skill`, [`requiredSkills[${i}].requestedName`, `requiredSkills[${i}].resolvedId`, `requiredSkills[${i}].selection.recordId`, `requiredSkills[${i}].selection.snapshotId`], e, `"${e.requestedName}"${found(e)}`));
 
   const ruleList = (section: string, path: string, list: ListEntry<RuleEntry>): void => {
     if (list.items.length === 0) add(section, "Mechanics", [path], list, "(empty)");

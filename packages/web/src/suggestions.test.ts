@@ -3,10 +3,31 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { previewSkills, readPreviewData } from "../../data/src/preview/browser.js";
 import { initialChoices, toBuildIntent } from "./form.js";
-import { duplicatePreferences, skillSuggestions } from "./suggestions.js";
+import { mapIntent } from "../../data/src/intent/map.js";
+import { duplicatePreferences, mainSkillConflicts, mainSkillOptions, skillOptionLabels, skillSuggestions } from "./suggestions.js";
 
 const file = new URL("../public/build/preview-data.json", import.meta.url);
 describe.skipIf(!existsSync(file))("skill suggestions from the local snapshot", () => {
+  it("prioritizes verified Martial Artist skills and keeps the remaining choices available", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const skills = data.objects.skills.filter(({ displayName }) => ["Ice Strike", "Hollow Form", "Hollow Resonance", "Hollow Focus"].includes(displayName));
+    const result = mainSkillOptions(skills, data.rules.ascendancyLinks, "Martial Artist", new Set(["hollow focus"]));
+    expect(result.options.slice(0, 2).sort()).toEqual(["Hollow Form", "Hollow Resonance"]);
+    expect(result.options[2]).toBe("Ice Strike");
+    expect(result.dividerBefore).toBe("Ice Strike");
+    expect(result.descriptions.get("Hollow Form")).toBe("Martial Artist skill");
+    const neutral = mainSkillOptions(skills, data.rules.ascendancyLinks, "Deadeye", new Set());
+    expect(neutral.dividerBefore).toBeUndefined();
+    expect(neutral.options).toContain("Hollow Form");
+    expect(neutral.descriptions.get("Hollow Form")).toBe("Martial Artist skill");
+  });
+  it("detects an additional skill chosen as the main skill", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const choices = { ...initialChoices, additionalSkills: [{ name: "Alchemist's Boon", mode: "required" as const }] };
+    expect(mainSkillConflicts(" alchemist's boon ", choices, data)).toBe(true);
+    expect(mainSkillConflicts("Ice Strike", choices, data)).toBe(false);
+    expect(mainSkillConflicts("", choices, data)).toBe(false);
+  });
   it("identifies duplicate names and resolved aliases without combining distinct preferences", () => {
     const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
     expect([...duplicatePreferences(["Chaining", " chaining ", "Attack", "Attack speed"], data)]).toEqual([[1, 0]]);
@@ -17,11 +38,33 @@ describe.skipIf(!existsSync(file))("skill suggestions from the local snapshot", 
   });
   it("shows recognised Ice Strike tags without inventing Chain", () => {
     const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
-    const suggestions = skillSuggestions("Ice Strike", data);
+    const suggestionsFor = (mainSkill: string) => skillSuggestions([mapIntent(toBuildIntent({ ...initialChoices, mainSkill }), data.objects).hard.mainSkill], data);
+    const suggestions = suggestionsFor("Ice Strike");
     expect(suggestions).toContain("Cold");
     expect(suggestions).not.toContain("Chaining");
-    expect(skillSuggestions("Icestrike", data)).toEqual([]);
-    expect(skillSuggestions("Spark", data)).toEqual([]);
+    expect(suggestionsFor("Icestrike")).toEqual([]);
+    expect(suggestionsFor("Spark")).toContain("Lightning");
+  });
+
+  it("combines the main skill and both additional roles with equivalent tags listed once", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const mapped = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [
+      { name: "Spark", mode: "required", selection: { recordId: "Metadata/Items/Gems/SkillGemSpark", snapshotId: data.snapshotId } },
+      { name: "Archmage", mode: "interested" },
+    ] }), data.objects);
+    const suggestions = skillSuggestions([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills], data);
+    expect(suggestions).toEqual(expect.arrayContaining(["Cold", "Lightning", "Persistent"]));
+    expect(duplicatePreferences(suggestions, data).size).toBe(0);
+  });
+
+  it("gives same-name gem and unique skill records distinct readable labels", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const labels = skillOptionLabels(data.objects.skills.filter((skill) => ["Spark", "Decompose", "Leylines"].includes(skill.displayName)), data);
+    expect(labels.get("Metadata/Items/Gems/SkillGemSpark")).toBe("Spark · Skill gem");
+    expect(labels.get("Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark")).toBe("Spark · Unique skill");
+    expect(labels.get("Metadata/Items/Gems/SkillGemCorpseCloud")).toBe("Decompose · Wand skill");
+    expect(labels.get("Metadata/Items/Gems/SkillGemCorpsewadeCorpseCloud")).toBe("Decompose · Item source");
+    expect(labels.get("Metadata/Items/Gem/SkillGemAscendancyLeylines")).toBe("Leylines · Infiltrator skill");
   });
 
   it("changes candidate scores when preference weights change", () => {
@@ -38,5 +81,23 @@ describe.skipIf(!existsSync(file))("skill suggestions from the local snapshot", 
     expect(row).toBeDefined();
     expect(row!.score).toBe(3);
     expect(second.ranking.rows.find((item) => item.id === row!.id)?.score).toBe(6);
+  });
+
+  it("keeps a required Ice Strike and distinguishes a Hollow Palm possibility from a baseline mismatch", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    for (const [weapon, state] of [["Quarterstaves", "usable"], ["Unarmed", "unknown"], ["Dagger", "not-usable"]] as const) {
+      const result = previewSkills(toBuildIntent({ ...initialChoices, mainSkill: "Ice Strike", weapon }), data, 1);
+      if (!result.ok) throw new Error("Expected valid input");
+      expect(result.ranking.locked).toMatchObject({ name: "Ice Strike", weapon: state });
+      expect(result.ranking.locked?.warnings.some((warning) => warning.startsWith("CONFLICT:"))).toBe(state === "not-usable");
+    }
+  });
+
+  it("reports uncertainty when only an unconfirmed weapon-pair rule rules out a required skill", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const result = previewSkills(toBuildIntent({ ...initialChoices, mainSkill: "Chaos Bolt", weapon: "Spears" }), data, 1);
+    if (!result.ok) throw new Error("Expected valid input");
+    expect(result.ranking.locked).toMatchObject({ name: "Chaos Bolt", weapon: "unknown" });
+    expect(result.ranking.locked?.warnings.some((warning) => warning.startsWith("CONFLICT:"))).toBe(false);
   });
 });
