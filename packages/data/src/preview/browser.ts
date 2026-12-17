@@ -1,0 +1,96 @@
+import { z } from "zod";
+import { makeBlueprint } from "../blueprint/blueprint.js";
+import { mapIntent, snapshotIdOf } from "../intent/map.js";
+import { parseBuildIntent } from "../intent/schema.js";
+import { modifierSet } from "../objects/modifier-schemas.js";
+import { objectSet } from "../objects/schemas.js";
+import { rankSkills } from "../rank/rank.js";
+import { unavailableSkillIds } from "./availability.js";
+import { hiddenSkillVariants, isBasicWeaponAttack } from "./skill-visibility.js";
+
+export const PREVIEW_DATA_VERSION = "3.1";
+
+// JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
+const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
+const strings = z.array(z.string());
+const previewDataSchema = z.strictObject({
+  schemaVersion: z.literal(PREVIEW_DATA_VERSION),
+  objects: objectSet,
+  modifiers: modifierSet,
+  negated: entries(strings),
+  tagDecisions: entries(entries(z.enum(["add", "uses", "no", "unsure"]))),
+  weaponRequirements: entries(z.string()),
+  weaponLists: entries(strings),
+  itemGrants: entries(strings),
+  poe2dbRequirements: entries(z.string()),
+  grantOnly: strings,
+  inherentOffHandGrants: entries(entries(z.enum(["usable", "not-usable", "unknown"]))),
+  ascendancyLinks: entries(strings),
+  itemSources: entries(z.strictObject({
+    itemClasses: strings,
+    uniqueModifier: z.boolean(),
+    otherModifier: z.boolean(),
+    unspawnedModifier: z.boolean(),
+  })),
+});
+
+export type PreviewDataFile = z.infer<typeof previewDataSchema>;
+
+export function readPreviewData(value: unknown) {
+  const data = previewDataSchema.parse(value);
+  const snapshotId = snapshotIdOf(data.objects);
+  if (snapshotIdOf(data.modifiers) !== snapshotId || data.modifiers.hasUnverifiedPatch !== data.objects.hasUnverifiedPatch) {
+    throw new Error("Preview objects and modifiers must use the same snapshot and patch verification status.");
+  }
+  const rules = {
+    negated: new Map(data.negated.map(([id, tags]) => [id, new Set(tags)])),
+    tagDecisions: new Map(data.tagDecisions.map(([id, tags]) => [id, new Map(tags)])),
+    weaponRequirements: new Map(data.weaponRequirements),
+    weaponLists: new Map(data.weaponLists),
+    itemGrants: new Map(data.itemGrants.map(([id, items]) => [id, new Set(items)])),
+    poe2dbRequirements: new Map(data.poe2dbRequirements),
+    grantOnly: new Set(data.grantOnly),
+    inherentOffHandGrants: new Map(data.inherentOffHandGrants.map(([id, grants]) => [id, new Map(grants)])),
+    ascendancyLinks: new Map(data.ascendancyLinks),
+    itemSources: new Map(data.itemSources),
+  };
+  return {
+    objects: data.objects,
+    modifiers: data.modifiers,
+    snapshotId,
+    rules,
+    unavailableSkillIds: unavailableSkillIds(data.objects, rules),
+    hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, new Set(data.itemSources.filter(([, source]) => source.uniqueModifier).map(([id]) => id))),
+  };
+}
+
+export type PreviewData = ReturnType<typeof readPreviewData>;
+
+export function previewSkills(input: unknown, data: PreviewData, top?: number, options?: { includeAllSkillRecords?: boolean }) {
+  const parsed = parseBuildIntent(input);
+  if (!parsed.ok) return parsed;
+  const { intent } = parsed;
+  const uniqueRequested = intent.target.mainSkill.sourceType === "unique";
+  const visibleSkills = data.objects.skills.filter((skill) => options?.includeAllSkillRecords || uniqueRequested || !data.hiddenSkillVariants.has(skill.id));
+  const mapped = mapIntent(intent, data.objects, undefined, data.modifiers, { mainSkillIds: new Set(visibleSkills.map((skill) => skill.id)) });
+  const blueprint = makeBlueprint(intent, mapped, data.objects, data.rules);
+  const lockedId = blueprint.mainSkill.resolvedId;
+  const eligibleSkills = data.objects.skills.filter((skill) => skill.id === lockedId || (!data.unavailableSkillIds.has(skill.id) && (options?.includeAllSkillRecords || !isBasicWeaponAttack(skill))));
+  // Check both records against the actual constraints before suppressing a duplicate.
+  // A normal gem that the filters reject must not hide a viable item-granted variant.
+  const allRanking = options?.includeAllSkillRecords ? null : rankSkills(blueprint, { ...data.objects, skills: eligibleSkills }, { ...data.rules, top: Math.max(1, eligibleSkills.length) });
+  const eligibleRows = new Map(allRanking?.rows.map((row) => [row.id, row]) ?? []);
+  if (allRanking?.locked && allRanking.locked.weapon !== "not-usable" && !data.unavailableSkillIds.has(allRanking.locked.id)) eligibleRows.set(allRanking.locked.id, allRanking.locked);
+  const skills = eligibleSkills.filter((skill) => {
+    if (!data.hiddenSkillVariants.has(skill.id) || options?.includeAllSkillRecords) return true;
+    const normal = eligibleRows.get(skill.id.replace("/UniqueSkillGem", "/SkillGem"));
+    const unique = eligibleRows.get(skill.id);
+    return normal === undefined || unique === undefined || normal.weapon === "unknown" || unique.weapon === "unknown" || normal.weapon !== unique.weapon;
+  });
+  const hiddenUnavailable = visibleSkills.filter((skill) => skill.id !== lockedId && data.unavailableSkillIds.has(skill.id)).length;
+  const ranking = rankSkills(blueprint, { ...data.objects, skills }, { ...data.rules, ...(top === undefined ? {} : { top }) });
+  if (ranking.locked !== null && data.unavailableSkillIds.has(ranking.locked.id)) {
+    ranking.locked.warnings.push("This skill requires equipment marked unavailable for this patch.");
+  }
+  return { ok: true as const, mapped, blueprint, ranking, hiddenUnavailable };
+}

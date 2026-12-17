@@ -1,6 +1,7 @@
 // Skill ranking (phase 2D, D-048). It ranks the skill objects (active and spirit). It does not rank supports.
 // It reads the player input only from the build input blueprint (phase 2E, D-055). The match rules are in blueprint/rules.ts.
-// A mention with no decision is "text mention, not proof": it gives no score and removes nothing.
+// For a keyword with a mechanic tag, a text-only mention with no tag decision gives no score and cannot remove a skill.
+// Keywords with no mechanic tag can match by skill text.
 // Order of the steps: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter, then scores.
 // The output is a pure function of the blueprint, the object set and the options. It has no timestamp.
 

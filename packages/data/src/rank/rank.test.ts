@@ -1,4 +1,5 @@
 // Tests of the phase 2D skill ranking. The small cases use a few made-up skills with the tags, keywords and modifiers of the real snapshot set.
+import { loadAscendancyLinks, loadItemSources, loadInherentOffHandGrants, loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "./load-ranking-data.js";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -15,12 +16,12 @@ import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
 import { negatedMentions, splitMentions } from "./mentions.js";
-import { grantOnlySkills, loadAscendancyLinks, loadItemSources, skillNeeds, weaponName } from "./needs.js";
+import { grantOnlySkills, skillNeeds, weaponName } from "./needs.js";
 import { POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
 import { PAIR_LABELS, PAIR_RULES, pairRule } from "./weapon-pairs.js";
 import { loadTagDecisions } from "./tag-decisions.js";
 import { formatRanking, mechanicTagIds, rankSkills, serializeRanking, type Ranking } from "./rank.js";
-import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
+import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadPoe2dbRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packageRoot = resolve(here, "..", "..");

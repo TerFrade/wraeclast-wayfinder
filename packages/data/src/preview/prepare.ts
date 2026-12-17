@@ -1,0 +1,33 @@
+import { buildObjects } from "../objects/build.js";
+import { buildModifiers } from "../objects/modifiers.js";
+import { loadAscendancyLinks, loadInherentOffHandGrants, loadItemGrants, loadItemSources, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
+import { negatedMentions } from "../rank/mentions.js";
+import { grantOnlySkills } from "../rank/needs.js";
+import { loadTagDecisions } from "../rank/tag-decisions.js";
+import { loadPoe2dbRequirements } from "../rank/weapons.js";
+import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { PREVIEW_DATA_VERSION, type PreviewDataFile } from "./browser.js";
+
+export function preparePreviewData(options: { allowUnverified?: boolean } = {}): PreviewDataFile {
+  const set = loadSnapshotSet(readSnapshotSetFile(), options);
+  const objects = buildObjects(set);
+  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
+  const itemGrants = loadItemGrants(set, weaponTypeIds);
+  const ascendancyLinks = loadAscendancyLinks(set, objects);
+  const itemSources = loadItemSources(set, weaponTypeIds);
+  return {
+    schemaVersion: PREVIEW_DATA_VERSION,
+    objects,
+    modifiers: buildModifiers(set),
+    negated: Array.from(negatedMentions(set, objects), ([id, tags]) => [id, [...tags]]),
+    tagDecisions: Array.from(loadTagDecisions(set, objects), ([id, tags]) => [id, [...tags]]),
+    weaponRequirements: [...loadWeaponRequirements(set)],
+    weaponLists: Array.from(loadWeaponLists(set), ([id, names]) => [id, [...names]]),
+    itemGrants: Array.from(itemGrants, ([id, items]) => [id, [...items]]),
+    poe2dbRequirements: [...loadPoe2dbRequirements(objects)],
+    grantOnly: [...grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks)],
+    inherentOffHandGrants: Array.from(loadInherentOffHandGrants(set), ([id, grants]) => [id, [...grants]]),
+    ascendancyLinks: Array.from(ascendancyLinks, ([id, names]) => [id, [...names]]),
+    itemSources: Array.from(itemSources, ([id, source]) => [id, { ...source, itemClasses: [...source.itemClasses] }]),
+  };
+}

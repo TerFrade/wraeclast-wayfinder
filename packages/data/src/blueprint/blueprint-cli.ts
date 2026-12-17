@@ -2,6 +2,7 @@
 //   tsx src/blueprint/blueprint-cli.ts --file <intent.json> [--allow-unverified] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
+import { loadAscendancyLinks, loadItemSources, loadInherentOffHandGrants, loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { mapIntent } from "../intent/map.js";
@@ -11,9 +12,9 @@ import { parseBuildIntent } from "../intent/schema.js";
 import { buildObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import { negatedMentions } from "../rank/mentions.js";
-import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "../rank/needs.js";
+import { grantOnlySkills } from "../rank/needs.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
-import { loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
+import { loadPoe2dbRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { formatBlueprint, makeBlueprint, serializeBlueprint } from "./blueprint.js";
 

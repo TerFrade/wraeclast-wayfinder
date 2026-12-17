@@ -284,7 +284,11 @@ const OFF_HAND_NAMES: Record<(typeof OFF_HAND_ITEM_IDS)[number], { display: stri
   Targe: { display: "Targe", plural: "Targes" },
 };
 
-export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS, modifiers: ModifierSet | null = null): MappedIntent {
+export function snapshotIdOf(objects: Pick<ObjectSet, "patch" | "sources">): string {
+  return [objects.patch, ...objects.sources.map((s) => `${s.sourceId}@${s.commit}`)].join("|");
+}
+
+export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS, modifiers: ModifierSet | null = null, options?: { mainSkillIds?: ReadonlySet<string> }): MappedIntent {
   const classIdx = makeIndex("class", "class", objects.classes.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   const ascIdx = makeIndex("ascendancy", "ascendancy", objects.ascendancies.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   // A weapon type has a display name (often a plural) and a key such as "Bow". Both are names.
@@ -302,6 +306,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   ]);
   offHandIdx.family = weaponIdx.family;
   const skillIdx = makeIndex("skill", "gem skill", objects.skills.map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
+  const mainSkillIdx = options?.mainSkillIds === undefined ? skillIdx : makeIndex("skill", "gem skill", objects.skills.filter((x) => options.mainSkillIds!.has(x.id)).map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
   // The keyword index holds only keywords of class mechanic (D-041). The other keywords are named in the reason when a name fits only them.
   const keywordIdx = makeIndex("keyword", "mechanic keyword", objects.keywords.filter((x) => x.class === "mechanic").map((x) => ({ id: x.id, display: x.term === "" ? x.id : x.term, names: [x.id, x.term] })));
   const leftOut = new Map<string, string[]>();
@@ -544,7 +549,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
     mainMapped = { requestedName: ms.requestedName, status: "not-checkable", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason };
     sourceCheck = "not-checkable-yet";
   } else {
-    mainMapped = run(skillIdx, "hard", ms.mode, "target.mainSkill.requestedName", ms.requestedName, false);
+    mainMapped = run(mainSkillIdx, "hard", ms.mode, "target.mainSkill.requestedName", ms.requestedName, false);
     sourceCheck = mainMapped.status === "resolved" ? "gem-found" : mainMapped.status === "ambiguous" ? "gem-ambiguous" : "gem-not-found";
     if (mainMapped.status === "unresolved" && sourceType === "unspecified") {
       // The source is open, so another source can still hold the skill. Say so.
@@ -631,7 +636,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   const result: MappedIntent = {
     schemaVersion: INTENT_SCHEMA_VERSION,
     snapshot: {
-      snapshotId: [objects.patch, ...objects.sources.map((s) => `${s.sourceId}@${s.commit}`)].join("|"),
+      snapshotId: snapshotIdOf(objects),
       objectsSchemaVersion: objects.schemaVersion,
       patch: objects.patch,
       hasUnverifiedPatch: objects.hasUnverifiedPatch,

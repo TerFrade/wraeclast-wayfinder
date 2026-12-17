@@ -5,6 +5,9 @@
   "scripts": {
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "build:data": "tsx packages/web/prepare-preview.ts",
+    "dev": "pnpm --filter @wayfinder/web dev",
+    "build": "pnpm --filter @wayfinder/web build",
     "data:pull": "pnpm --filter @wayfinder/data pull",
     "data:verify": "pnpm --filter @wayfinder/data verify",
     "data:migrate": "pnpm --filter @wayfinder/data migrate",

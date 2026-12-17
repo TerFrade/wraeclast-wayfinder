@@ -1,9 +1,10 @@
+import { loadInherentOffHandGrants, loadWeaponRequirements } from "./load-ranking-data.js";
 import { describe, expect, it } from "vitest";
 import { buildObjects } from "../objects/build.js";
 import type { SkillObject } from "../objects/schemas.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { checkEquipmentPair } from "./weapon-pairs.js";
-import { loadInherentOffHandGrants, loadoutWeaponAnswer, loadPoe2dbRequirements, loadWeaponRequirements, weaponAnswer, type WeaponData } from "./weapons.js";
+import { loadoutWeaponAnswer, loadPoe2dbRequirements, weaponAnswer, type WeaponData } from "./weapons.js";
 
 const skill = (id: string): SkillObject => ({ id, grantsSkills: [id], grantedSkills: [], tags: [], craftingTypes: null }) as unknown as SkillObject;
 const data: WeaponData = {

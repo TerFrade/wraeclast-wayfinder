@@ -1,5 +1,5 @@
 // Build Intent schema. Hard requirements, weighted preferences and inspiration stay in separate fields.
-// Weights are named levels. They are never numbers. The code never reads the free-text player description.
+// Weights are named levels. They are never numbers.
 
 import { z } from "zod";
 
@@ -92,7 +92,7 @@ export const buildIntentSchema = z.strictObject({
     generateMilestones: z.boolean(),
     allowTemporaryBridgeSetup: z.boolean(),
   }),
-  /** Stored. Never read in phase 2B. */
+  /** The blueprint displays this text. It has no effect on skill ranking. */
   playerDescription: z.string(),
 });
 export type BuildIntent = z.infer<typeof buildIntentSchema>;

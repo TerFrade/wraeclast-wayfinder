@@ -6,6 +6,9 @@ docs/
 examples/
 README.md
 .gitattributes
+AGENTS.md
+.codex/
+.agents/
 
 .env
 .env.*
