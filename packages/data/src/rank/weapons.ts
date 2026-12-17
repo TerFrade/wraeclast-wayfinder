@@ -6,11 +6,8 @@
 
 import type { WeaponClass } from "../intent/weapon-check.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
-import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
 import { isGiantsBloodWeapon, isOffHandItem, pairRule, PASSIVE_SHIELD_IDS, type EquipmentPairCheck, type PairRule } from "./weapon-pairs.js";
 import { POE2DB_LABEL, POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
-
-export const WEAPON_SKILL_FILES: readonly string[] = ["act_str", "act_dex", "act_int", "other", "glove"].map((f) => `pob-data/poe2/Skills/${f}.json`);
 
 /**
  * PoB names that differ from the weapon type ID. In PoB, "Staff" is the quarterstaff (MeleeQuarterstaffPlayer lists it), which is the item class Warstaff.
@@ -31,21 +28,6 @@ export type WeaponState = "usable" | "not-usable" | "unknown";
 
 /** Granted skill ID to the PoB weapon names, sorted. A skill with no list has no entry. */
 export type WeaponLists = ReadonlyMap<string, readonly string[]>;
-
-export function loadWeaponLists(set: LoadedSnapshotSet): WeaponLists {
-  const out = new Map<string, string[]>();
-  for (const file of WEAPON_SKILL_FILES) {
-    const dict = readSnapshotJson(set, "pob-data-poe2", file) as Record<string, { weaponTypes?: unknown }>;
-    for (const [id, entry] of Object.entries(dict)) {
-      const w = entry.weaponTypes;
-      if (w === undefined) continue;
-      if (typeof w !== "object" || w === null || Array.isArray(w)) throw new Error(`Source data is not valid: ${file}[${id}].weaponTypes is not an object`);
-      const names = Object.entries(w).filter(([, on]) => on === true).map(([n]) => n).sort();
-      if (names.length > 0) out.set(id, names);
-    }
-  }
-  return out;
-}
 
 /** The weapon type ID of a PoB name. null when the code cannot map the name. */
 export function weaponIdOfPobName(name: string, weaponTypeIds: ReadonlySet<string>): string | null {
@@ -68,38 +50,7 @@ export function weaponState(grantsSkills: readonly string[], weaponTypeId: strin
 /** Gem ID to the weapon type IDs of the base items that grant the skill (field skills_granted). */
 export type ItemGrants = ReadonlyMap<string, ReadonlySet<string>>;
 
-export function loadItemGrants(set: LoadedSnapshotSet, weaponTypeIds: ReadonlySet<string>): ItemGrants {
-  const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; name: string; release_state: string; skills_granted?: string[] | null }>;
-  const out = new Map<string, Set<string>>();
-  for (const item of Object.values(items)) {
-    if (item.release_state !== "released" || item.name.startsWith("[DNT") || !weaponTypeIds.has(item.item_class)) continue;
-    for (const gem of item.skills_granted ?? []) out.set(gem, (out.get(gem) ?? new Set<string>()).add(item.item_class));
-  }
-  return out;
-}
-
-/** The pinned RePoE implicit IDs and the corresponding PoB granted skill IDs. */
-const INHERENT_SHIELD_SKILLS = {
-  ShieldImplicitDisplayRaiseShield1: "ShieldBlockPlayer",
-  BucklerImplicitDisplayParry1: "ParryPlayer",
-} as const;
-
 export type InherentOffHandGrants = ReadonlyMap<string, ReadonlyMap<string, WeaponState>>;
-
-export function loadInherentOffHandGrants(set: LoadedSnapshotSet): InherentOffHandGrants {
-  const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; name: string; release_state: string; implicits: string[] | null }>;
-  const released = Object.values(items).filter((item) => item.release_state === "released" && !item.name.startsWith("[DNT"));
-  const classes = new Map(PASSIVE_SHIELD_IDS.map((id) => [id, released.filter((item) => item.item_class === id)]));
-  classes.set("Shield", PASSIVE_SHIELD_IDS.filter((id) => id !== "Buckler").flatMap((id) => classes.get(id)!));
-  return new Map(Object.entries(INHERENT_SHIELD_SKILLS).map(([implicit, skillId]) => [
-    skillId,
-    new Map([...classes].map(([id, candidates]): [string, WeaponState] => {
-      const grants = candidates.filter((item) => item.implicits?.includes(implicit)).length;
-      const missingData = candidates.length === 0 || candidates.some((item) => item.implicits === null);
-      return [id, missingData ? "unknown" : grants === 0 ? "not-usable" : grants === candidates.length ? "usable" : "unknown"];
-    })),
-  ]));
-}
 
 interface EquipmentOption {
   main: string;
@@ -206,20 +157,6 @@ export function loadPoe2dbRequirements(objects: Pick<ObjectSet, "skills">, lines
 
 /** Gem ID (field gameId, not the JSON key) to the weaponRequirements text. */
 export type WeaponRequirements = ReadonlyMap<string, string>;
-
-export function loadWeaponRequirements(set: LoadedSnapshotSet): WeaponRequirements {
-  const gems = readSnapshotJson(set, "pob-data-poe2", "pob-data/poe2/Gems.json") as Record<string, { gameId: string; weaponRequirements?: unknown }>;
-  const out = new Map<string, string>();
-  for (const [key, gem] of Object.entries(gems)) {
-    const text = gem.weaponRequirements;
-    if (text === undefined) continue;
-    if (typeof text !== "string") throw new Error(`Source data is not valid: Gems.json[${key}].weaponRequirements is not a text.`);
-    requirementOf(text);
-    if ((out.get(gem.gameId) ?? text) !== text) throw new Error(`Source data is not valid: Gems.json has two weaponRequirements values for "${gem.gameId}".`);
-    out.set(gem.gameId, text);
-  }
-  return out;
-}
 
 export interface WeaponData {
   requirements: WeaponRequirements;

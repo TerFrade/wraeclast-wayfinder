@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --neutral-830: #110f0a;
+  --neutral-50: #f1eee9;
+  --neutral-790: #1b1812;
+  --neutral-760: #241f14;
+  --neutral-340: #969288;
+  --neutral-700: #312d27;
+  --english-red-360: #d96629;
+  --english-red-350: #dc682c;
+  --ivory-buff-740: #2e2207;
+  --ivory-buff-130: #ebd3a2;
+  background: var(--neutral-830);
+  color: var(--neutral-50);
+  --background: var(--neutral-830);
+  --foreground: var(--neutral-50);
+  --card: var(--neutral-790);
+  --muted: var(--neutral-760);
+  --muted-foreground: var(--neutral-340);
+  --primary: var(--english-red-360);
+  --primary-foreground: var(--neutral-830);
+  --secondary: var(--ivory-buff-740);
+  --secondary-foreground: var(--ivory-buff-130);
+  --border: var(--neutral-700);
+  --input: var(--neutral-700);
+  --ring: var(--english-red-360);
+  --warning: #f0bf78;
+  --destructive: #ffab9b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --font-display: Georgia, Cambria, "Times New Roman", serif;
+}
+
+@layer base {
+  body {
+    min-width: 0;
+    min-height: 100vh;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+}

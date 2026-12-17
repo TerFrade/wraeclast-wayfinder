@@ -1,4 +1,5 @@
 // Tests of the phase 2E build input blueprint. They use the real snapshot set.
+import { loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,6 @@ import type { ObjectSet } from "../objects/schemas.js";
 import { negatedMentions } from "../rank/mentions.js";
 import { rankSkills } from "../rank/rank.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
-import { loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import type { GameData } from "./filters.js";
 import { assertComplete, ENTRY_STATES, formatBlueprint, inputPaths, listEntries, makeBlueprint, serializeBlueprint, type Blueprint } from "./blueprint.js";

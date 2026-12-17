@@ -161,7 +161,8 @@ function describeLock(p: string): string {
 
 /**
  * Throw when the prune lock exists. pull, migrate and repair-blob call this.
- * The code never deletes a lock. A stale lock needs a manual delete after the owner checks that no prune runs.
+ * This check leaves an existing lock in place. Prune releases its own lock when its cleanup runs.
+ * A stale lock needs a manual delete after the owner checks that no prune runs.
  */
 export function assertNoPruneLock(snapshotsDir: string): void {
   const p = pruneLockPath(snapshotsDir);

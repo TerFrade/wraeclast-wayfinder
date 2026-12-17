@@ -2,6 +2,7 @@
 //   tsx src/rank/rank-cli.ts --file <intent.json> [--allow-unverified] [--top N] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
+import { loadAscendancyLinks, loadItemSources, loadInherentOffHandGrants, loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "./load-ranking-data.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { makeBlueprint } from "../blueprint/blueprint.js";
@@ -13,10 +14,10 @@ import { buildObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { negatedMentions } from "./mentions.js";
-import { grantOnlySkills, loadAscendancyLinks, loadItemSources } from "./needs.js";
+import { grantOnlySkills } from "./needs.js";
 import { DEFAULT_TOP, formatRanking, rankSkills, serializeRanking } from "./rank.js";
 import { loadTagDecisions } from "./tag-decisions.js";
-import { loadInherentOffHandGrants, loadItemGrants, loadPoe2dbRequirements, loadWeaponLists, loadWeaponRequirements } from "./weapons.js";
+import { loadPoe2dbRequirements } from "./weapons.js";
 
 export function main(rawArgv: string[]): number {
   // pnpm can pass a bare "--" to the script. Skip it.

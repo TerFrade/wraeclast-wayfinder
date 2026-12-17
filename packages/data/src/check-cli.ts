@@ -1,7 +1,7 @@
 // Command line: check raw snapshot files against the schemas.
 //   tsx src/check-cli.ts [<source-id|all>] [--max-issues <n>] [--list-no-schema] [--record]
 // Without --record it prints only and writes nothing. With --record it stores the validation summary in the sidecar record.
-// Exit code 1 when any file fails.
+// Exit with code 1 if a snapshot cannot be read, a file fails validation, or the command throws.
 
 import { pathToFileURL } from "node:url";
 import { checkSources, formatReport, snapshotFailed } from "./check.js";
