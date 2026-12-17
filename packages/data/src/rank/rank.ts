@@ -225,7 +225,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
 
   let locked: RankRow | null = null;
   if (lockedSkill !== undefined) {
-    const answer = answerOf(lockedSkill);
+    const answer = filters.lockedAnswerOf(lockedSkill, weaponId, offHandId, equipmentPair);
     const lockedWeapon = answer?.state ?? null;
     const warnings = [
       ...(lockedWeapon === "not-usable" ? [`CONFLICT: the skill is not usable with ${equipmentPair === null ? `the weapon type "${weaponId}"` : "the selected equipment"} (source: ${WEAPON_SOURCE_LABEL[answer!.source!]}${answer!.pair === undefined ? "" : `, ${answer!.pair.rule.source}`}). The list keeps your main skill.${equipmentPair === null ? " Change one of the two." : ""}`] : []),

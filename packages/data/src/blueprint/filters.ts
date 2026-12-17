@@ -5,8 +5,8 @@ import { weaponClassTable } from "../intent/weapon-check.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { NegatedMentions } from "../rank/mentions.js";
 import type { TagDecisions } from "../rank/tag-decisions.js";
-import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
-import { loadoutWeaponAnswer, weaponAnswer, type InherentOffHandGrants, type ItemGrants, type Poe2dbRequirements, type WeaponAnswer, type WeaponData, type WeaponLists, type WeaponRequirements } from "../rank/weapons.js";
+import { PAIR_LABELS, type EquipmentPairCheck } from "../rank/weapon-pairs.js";
+import { loadoutWeaponAnswer, requirementOf, weaponAnswer, type InherentOffHandGrants, type ItemGrants, type Poe2dbRequirements, type WeaponAnswer, type WeaponData, type WeaponLists, type WeaponRequirements } from "../rank/weapons.js";
 import { byText, isDeveloper, makeMatcher, type Target } from "./rules.js";
 
 /** The game data that the filters read. It holds no player input. */
@@ -42,10 +42,31 @@ export function makeFilters(objects: ObjectSet, data: GameData) {
 
   /** The weapon type that the filter uses. null when the filter is off. */
   const requiredWeapon = (weapon: { mode: string; resolvedId: string | null }): string | null => (weapon.mode === "must_use" ? weapon.resolvedId : null);
+  const mayUseHollowPalm = (s: SkillObject, weaponId: string | null, offHandId: string | null): boolean => {
+    if (weaponId !== "Unarmed" || offHandId !== null) return false;
+    const text = weaponData.requirements.get(s.id);
+    const requirement = text === undefined ? undefined : requirementOf(text);
+    // Hollow Palm (D-038) requires both hands empty. This filter cannot establish passive allocation.
+    return requirement?.kind === "weapons" && requirement.equipment === undefined
+      && requirement.ids.includes("Warstaff") && !requirement.ids.includes("Unarmed");
+  };
   const answerOf = (s: SkillObject, weaponId: string | null, offHandId: string | null, pair: EquipmentPairCheck | null): WeaponAnswer | null => {
     if (weaponId === null) return null;
-    if (offHandId === null || pair === null) return weaponAnswer(s, weaponId, weaponData);
+    if (offHandId === null || pair === null) {
+      const answer = weaponAnswer(s, weaponId, weaponData);
+      if (answer.state === "not-usable" && mayUseHollowPalm(s, weaponId, offHandId)) return { state: "unknown", source: null };
+      return answer;
+    }
     return loadoutWeaponAnswer(s, weaponId, offHandId, pair, weaponData);
+  };
+  const lockedAnswerOf: typeof answerOf = (s, weaponId, offHandId, pair) => {
+    const answer = answerOf(s, weaponId, offHandId, pair);
+    if (answer?.state === "not-usable" && (pair?.state === "warning" || answer.source === "skill-type"
+      || answer.source === "crafting-type" || answer.source === "spell-inferred" || answer.source === "poe2db"
+      || answer.pair?.rule.source === PAIR_LABELS.community)) {
+      return { state: "unknown", source: answer.source };
+    }
+    return answer;
   };
   const weaponKeeps = (answer: WeaponAnswer | null): boolean => answer?.state !== "not-usable";
 
@@ -62,5 +83,5 @@ export function makeFilters(objects: ObjectSet, data: GameData) {
   /** The skill passes the hard requirement. A requirement with no tag does not apply. */
   const meets = (s: SkillObject, t: Target): boolean => t.tagIds.length === 0 || isMechanic(s, t);
 
-  return { ...matcher, hasTag, weaponData, listed, lockedSkill, requiredWeapon, answerOf, weaponKeeps, excluded, warned, meets };
+  return { ...matcher, hasTag, weaponData, listed, lockedSkill, requiredWeapon, answerOf, lockedAnswerOf, mayUseHollowPalm, weaponKeeps, excluded, warned, meets };
 }

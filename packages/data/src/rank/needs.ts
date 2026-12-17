@@ -94,6 +94,12 @@ function weaponNeed(s: SkillObject, data: NeedsData): string | null {
 }
 
 /** The parts of the "needs:" text of one skill. The weapon part comes first. */
+export function isTriggeredSkill(s: SkillObject): boolean {
+  // Only the first granted skill that is not a support part describes the skill the player uses.
+  const main = s.grantsSkills.find((id) => !isSupportPart(id));
+  return s.grantedSkills.find((g) => g.id === main)?.activeSkillTypes?.some((t) => t === "Triggered" || t === "InbuiltTrigger") ?? false;
+}
+
 export function skillNeeds(s: SkillObject, data: NeedsData): string[] {
   const { grants, links } = data;
   const items = grants.get(s.id);
@@ -121,9 +127,7 @@ export function skillNeeds(s: SkillObject, data: NeedsData): string[] {
   // A crafting level above 0 means that the player can make the gem. It shows only as an alternative to another way.
   if (ways.length > 0 && (s.craftingLevel ?? 0) > 0) ways.unshift("skill gem");
   if (ways.length > 0) parts.push(ways.join(" or "));
-  // Only the skill that the player uses counts: the first granted skill that is not a support part.
-  const main = s.grantsSkills.find((id) => !isSupportPart(id));
-  if (s.grantedSkills.find((g) => g.id === main)?.activeSkillTypes?.some((t) => t === "Triggered" || t === "InbuiltTrigger")) parts.push("triggered");
+  if (isTriggeredSkill(s)) parts.push("triggered");
   if (s.tags.includes("meta")) parts.push("meta gem");
   return parts;
 }

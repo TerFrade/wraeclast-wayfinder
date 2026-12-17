@@ -1,43 +1,44 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+﻿import { useMemo, useState } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { ChevronDownIcon } from "lucide-react";
 import { Input } from "./ui.js";
+import { ChoiceSelect, menuItemClass, menuPopupClass } from "./select-controls.js";
+import { pickerValueAfterInputEvent } from "./picker-state.js";
 
-export function Picker({ id, value, options, onChange, onSelect, disabled, describedBy, invalid, selectOnly, onEnter, placeholder }: {
+export function Picker({ id, value, options, onChange, onSelect, onBlur, disabled, describedBy, invalid, selectOnly, onEnter, placeholder, dividerBefore, descriptions }: {
   id: string; value: string; options: string[]; onChange: (value: string) => void;
-  disabled?: boolean; describedBy?: string; invalid?: boolean; selectOnly?: boolean; onEnter?: () => void; onSelect?: (value: string) => void; placeholder?: string;
+  disabled?: boolean; describedBy?: string; invalid?: boolean; selectOnly?: boolean; onEnter?: () => void; onSelect?: (value: string) => void; placeholder?: string; dividerBefore?: string;
+  onBlur?: () => void; descriptions?: ReadonlyMap<string, string>;
 }) {
-  const listId = useId();
-  const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [active, setActive] = useState(-1);
-  const matches = options.filter((option) => selectOnly || showAll || option.toLowerCase().includes(value.trim().toLowerCase())).slice(0, 30);
-  useEffect(() => {
-    if (open && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
-  }, [active, listId, open]);
-  function select(option: string) { if (onSelect) onSelect(option); else onChange(option); setOpen(false); setActive(-1); }
-  function keyboard(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") { setOpen(false); setActive(-1); return; }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setOpen(true);
-      setActive((index) => Math.max(0, Math.min(matches.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))));
-    }
-    if (event.key === "Enter" && open && matches[active] !== undefined) { event.preventDefault(); select(matches[active]); }
-    else if (event.key === "Enter" && onEnter !== undefined) { event.preventDefault(); onEnter(); }
-  }
-  return (
-    <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setActive(-1); } }}>
-      <Input id={id} className="pr-10" role="combobox" value={value} placeholder={placeholder} disabled={disabled} readOnly={selectOnly} aria-expanded={open && !disabled} aria-controls={open && !disabled ? listId : undefined}
-        aria-autocomplete="list" aria-activedescendant={open && !disabled && matches[active] !== undefined ? `${listId}-${active}` : undefined}
-        aria-describedby={describedBy} aria-invalid={invalid || undefined} onFocus={() => setOpen(true)} onKeyDown={keyboard}
-        onChange={(event) => { onChange(event.currentTarget.value); setShowAll(false); setActive(-1); setOpen(true); }} />
-      <button type="button" tabIndex={-1} disabled={disabled} aria-label="Show choices" className="absolute right-2 top-1/2 -translate-y-1/2 px-2 text-muted-foreground" onMouseDown={(event) => event.preventDefault()} onClick={() => { document.getElementById(id)?.focus(); setShowAll(true); setActive(-1); setOpen(true); }}>▾</button>
-      {open && !disabled && <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-border bg-card p-1 shadow-xl">
-        {matches.map((option, index) => <li key={option} id={`${listId}-${index}`} role="option" aria-selected={index === active}
-          className={`cursor-pointer rounded px-3 py-2 text-sm ${index === active ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-          onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setActive(index)} onClick={() => select(option)}>{option}</li>)}
-        {matches.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">No matching choices.</li>}
-      </ul>}
+  const [highlighted, setHighlighted] = useState<string | undefined>();
+  const query = value.trim().toLowerCase();
+  const matches = useMemo(() => showAll || !query ? options : options.filter((option) => option.toLowerCase().includes(query)), [options, showAll, query]);
+  const boundary = dividerBefore === undefined ? -1 : options.indexOf(dividerBefore);
+  const visibleDivider = useMemo(() => {
+    if (boundary <= 0) return undefined;
+    const visible = new Set(matches);
+    return options.slice(0, boundary).some((option) => visible.has(option))
+      ? options.slice(boundary).find((option) => visible.has(option)) : undefined;
+  }, [boundary, matches, options]);
+  if (selectOnly) return <ChoiceSelect id={id} value={value} options={options.map((option) => ({ value: option, label: option }))} onChange={onChange} disabled={disabled} describedBy={describedBy} invalid={invalid} dividerBefore={dividerBefore} />;
+
+  return <Combobox.Root<string> items={options} filteredItems={matches} value={null} inputValue={value} disabled={disabled}
+    onInputValueChange={(next, details) => { const result = pickerValueAfterInputEvent(value, next, details.reason); if (result !== value) { setShowAll(false); onChange(result); } }}
+    onValueChange={(next) => { if (next !== null) { if (onSelect) onSelect(next); else onChange(next); } }}
+    onItemHighlighted={(item) => setHighlighted(item)} onOpenChange={(open, details) => { if (open && details.reason !== "input-change") setShowAll(true); if (!open) { setShowAll(false); setHighlighted(undefined); } }}>
+    <div className="relative">
+      <Combobox.Input render={<Input />} id={id} className="pr-10" placeholder={placeholder} aria-describedby={describedBy} aria-invalid={invalid || undefined}
+        onBlur={onBlur}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && highlighted === undefined && onEnter) { event.preventDefault(); onEnter(); } }} />
+      <Combobox.Trigger aria-label="Show choices" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"><ChevronDownIcon className="size-4" /></Combobox.Trigger>
     </div>
-  );
+    <Combobox.Portal><Combobox.Positioner sideOffset={4} align="start" className="z-50"><Combobox.Popup className={menuPopupClass}>
+      <Combobox.Empty><span className="block px-3 py-2 text-sm text-muted-foreground">No matching choices.</span></Combobox.Empty>
+      <Combobox.List>{(option: string) => <div key={option}>
+        {option === visibleDivider && <Combobox.Separator className="my-1 h-px bg-border" />}
+        <Combobox.Item value={option} className={menuItemClass}>{option}{descriptions?.has(option) && <span className="text-muted-foreground"> · {descriptions.get(option)}</span>}</Combobox.Item>
+      </div>}</Combobox.List>
+    </Combobox.Popup></Combobox.Positioner></Combobox.Portal>
+  </Combobox.Root>;
 }

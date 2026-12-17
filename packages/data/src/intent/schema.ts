@@ -4,7 +4,8 @@
 import { z } from "zod";
 
 /** Version of the Build Intent schema. Change it when a field or a rule changes. */
-export const INTENT_SCHEMA_VERSION = "2g.1";
+export const INTENT_SCHEMA_VERSION = "3b.1";
+const PREVIOUS_INTENT_SCHEMA_VERSION = "2g.1";
 const LEGACY_INTENT_SCHEMA_VERSION = "2b.1";
 
 /** must_use and must_not_use are hard requirements. engine_select means that the player gave no requirement. */
@@ -60,12 +61,16 @@ const preference = z.strictObject({
   resolvedMechanicId: noResolvedId,
 });
 
-const inspirationSkill = z.strictObject({ requestedName: name, resolvedId: noResolvedId });
+const inspirationSkill = z.strictObject({
+  requestedName: name,
+  resolvedId: noResolvedId,
+  selection: z.strictObject({ recordId: name, snapshotId: name }).optional(),
+});
 
 export const buildIntentSchema = z.strictObject({
   /** The example file has this flag. It has no meaning for the engine. */
   exampleOnly: z.boolean().optional(),
-  schemaVersion: z.literal([LEGACY_INTENT_SCHEMA_VERSION, INTENT_SCHEMA_VERSION]),
+  schemaVersion: z.literal([LEGACY_INTENT_SCHEMA_VERSION, PREVIOUS_INTENT_SCHEMA_VERSION, INTENT_SCHEMA_VERSION]),
   gamePatch: z.string().nullable().optional(),
   acquisitionMode: z.enum(ACQUISITION_MODES),
   character: z.strictObject({ class: choice, ascendancy: choice }),
@@ -74,6 +79,7 @@ export const buildIntentSchema = z.strictObject({
   unarmed,
   target: z.strictObject({ mainSkill }),
   inspirationSkills: z.array(inspirationSkill),
+  requiredSkills: z.array(inspirationSkill).optional(),
   /** Hard requirement: a mechanic that the build must have. */
   hardRequirements: z.array(mechanicRule),
   /** Hard requirement: a mechanic that the build must not have. */
@@ -149,7 +155,7 @@ function structuralErrors(input: unknown, issues: readonly z.core.$ZodIssue[]): 
     } else if (i.code === "invalid_type") {
       out.push({ path, code: "invalid_type", message: `Wrong type. Expected ${i.expected}.` });
     } else if (i.path.length === 1 && i.path[0] === "schemaVersion") {
-      out.push({ path, code: "schema_version", message: `Supported schema versions are "${LEGACY_INTENT_SCHEMA_VERSION}" and "${INTENT_SCHEMA_VERSION}".` });
+      out.push({ path, code: "schema_version", message: `Supported schema versions are "${LEGACY_INTENT_SCHEMA_VERSION}", "${PREVIOUS_INTENT_SCHEMA_VERSION}" and "${INTENT_SCHEMA_VERSION}".` });
     } else if (i.code === "invalid_value") {
       out.push({ path, code: "invalid_value", message: `The value is not allowed. Allowed: ${i.values.map((v) => JSON.stringify(v)).join(", ")}.` });
     } else if (i.code === "too_small" || i.code === "too_big") {
@@ -184,6 +190,12 @@ function semanticErrors(intent: BuildIntent): IntentError[] {
     }
   }
   checkName("target.mainSkill", intent.target.mainSkill.mode, intent.target.mainSkill.requestedName);
+  if (intent.requiredSkills !== undefined && intent.schemaVersion !== INTENT_SCHEMA_VERSION) {
+    out.push({ path: "schemaVersion", code: "schema_version", message: `Additional required skills require schema "${INTENT_SCHEMA_VERSION}".` });
+  }
+  if (intent.schemaVersion !== INTENT_SCHEMA_VERSION && intent.inspirationSkills.some((skill) => skill.selection !== undefined)) {
+    out.push({ path: "schemaVersion", code: "schema_version", message: `Skill source selection requires schema "${INTENT_SCHEMA_VERSION}".` });
+  }
 
   // One mechanic name must not sit in two lists. A name in the hard list and in the preference list would be a hidden downgrade.
   const seen = new Map<string, { list: string; path: string }>();

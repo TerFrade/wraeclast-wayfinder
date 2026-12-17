@@ -6,6 +6,7 @@ import { main as rankCli } from "../rank/rank-cli.js";
 import { serializeRanking } from "../rank/rank.js";
 import { previewSkills, readPreviewData, type PreviewData, type PreviewDataFile } from "./browser.js";
 import { preparePreviewData } from "./prepare.js";
+import { serializeBlueprint } from "../blueprint/blueprint.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../rank/fixtures/lightning-bow.json", import.meta.url), "utf8"));
 const unset = { mode: "engine_select", requestedName: null };
@@ -35,6 +36,49 @@ function preview(input: unknown, top = 10_000) {
 }
 
 describe("build preview transport", () => {
+  it.each([
+    ["Spark", ["Metadata/Items/Gems/SkillGemSpark", "Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark"]],
+    ["Decompose", ["Metadata/Items/Gems/SkillGemCorpseCloud", "Metadata/Items/Gems/SkillGemCorpsewadeCorpseCloud"]],
+  ])("retains distinct selected source records for %s", (name, ids) => {
+    const records = ids.map((id) => data.objects.skills.find((skill) => skill.id === id));
+    expect(records.every((record) => record?.displayName === name && !data.hiddenSkillVariants.has(record.id))).toBe(true);
+    const skills = ids.map((recordId) => ({ requestedName: name, selection: { recordId, snapshotId: data.snapshotId } }));
+    const result = preview({ ...base, schemaVersion: "3b.1", requiredSkills: skills });
+    expect(result.mapped.hard.requiredSkills.map((skill) => skill.resolvedId)).toEqual(ids);
+    const stale = preview({ ...base, schemaVersion: "3b.1", requiredSkills: [{ ...skills[0], selection: { ...skills[0]!.selection, snapshotId: "wrong snapshot" } }] });
+    expect(stale.mapped.hard.requiredSkills[0]).toMatchObject({ status: "unresolved", resolvedId: null });
+    expect(JSON.parse(serializeBlueprint(stale.blueprint)).requiredSkills.items[0].selection).toEqual({ recordId: skills[0]!.selection.recordId, snapshotId: "wrong snapshot" });
+  });
+
+  it("keeps monster-only Spark effects out of the player gem set", () => {
+    expect(data.objects.skills.some((skill) => skill.id === "VaalZealotLightningSpark" || skill.grantsSkills.includes("VaalZealotLightningSpark"))).toBe(false);
+  });
+
+  it("uses the selected record identity independently of display text", () => {
+    const selection = { recordId: "Metadata/Items/Gems/SkillGemSpark", snapshotId: data.snapshotId };
+    const result = preview({ ...base, schemaVersion: "3b.1", requiredSkills: [{ requestedName: "Old skill name", selection }] });
+    expect(result.mapped.hard.requiredSkills[0]).toMatchObject({ status: "resolved", resolvedId: selection.recordId, resolvedName: "Spark" });
+    const missing = preview({ ...base, schemaVersion: "3b.1", requiredSkills: [{ requestedName: "Spark", selection: { ...selection, recordId: "missing" } }] });
+    expect(missing.mapped.hard.requiredSkills[0]).toMatchObject({ status: "unresolved", resolvedId: null });
+  });
+  it.each(["requiredSkills", "inspirationSkills"])("omits Ancestral Cry from suggestions when selected in %s", (role) => {
+    const rows = preview(base).ranking.rows;
+    const selected = rows.find((row) => row.name === "Ancestral Cry");
+    expect(selected).toBeDefined();
+    const result = preview({ ...base, schemaVersion: "3b.1", [role]: [{ requestedName: "Ancestral Cry" }] });
+    const choices = role === "requiredSkills" ? result.mapped.hard.requiredSkills : result.mapped.inspiration.skills;
+    expect(choices[0]).toMatchObject({ requestedName: "Ancestral Cry", resolvedId: selected!.id });
+    const expected = rows.filter((row) => row.id !== selected!.id);
+    expect(result.ranking.rows).toEqual(expected);
+    expect(preview({ ...base, schemaVersion: "3b.1", [role]: [{ requestedName: "Ancestral Cry" }] }, 15).ranking.rows).toEqual(expected.slice(0, 15));
+  });
+
+  it("keeps an unresolved required skill visible without changing the candidate ranking", () => {
+    const result = preview({ ...base, schemaVersion: "3b.1", requiredSkills: [{ requestedName: "Unknown skill name" }] });
+    expect(result.mapped.hard.requiredSkills[0]).toMatchObject({ requestedName: "Unknown skill name", status: "unresolved" });
+    expect(result.blueprint.blocking).toEqual([]);
+    expect(result.ranking.rows.map((row) => row.id)).toEqual(preview(base).ranking.rows.map((row) => row.id));
+  });
   it("retains patch provenance and requires opt-in at preparation", () => {
     expect(() => preparePreviewData()).toThrow(/patch not verified/i);
     const { ranking } = preview(base);

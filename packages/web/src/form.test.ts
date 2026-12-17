@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseBuildIntent } from "../../data/src/intent/schema.js";
-import { initialChoices, toBuildIntent } from "./form.js";
+import { ascendancyOptions, initialChoices, toBuildIntent } from "./form.js";
 
 describe("the build form", () => {
+  it("places the selected class ascendancies first and keeps the others available", () => {
+    const choices = [{ name: "Lich", className: "Witch" }, { name: "Deadeye", className: "Ranger" }, { name: "Pathfinder", className: "Ranger" }];
+    expect(ascendancyOptions("Ranger", choices)).toEqual({ options: ["Let the engine decide", "Deadeye", "Pathfinder", "Lich"], dividerBefore: "Lich" });
+    expect(ascendancyOptions("", choices)).toEqual({ options: ["Let the engine decide", "Lich", "Deadeye", "Pathfinder"], dividerBefore: undefined });
+  });
   it("accepts both acquisition modes with optional fields blank", () => {
     for (const acquisitionMode of ["ssf", "trade"] as const) {
       const input = toBuildIntent({ ...initialChoices, acquisitionMode });
@@ -30,5 +35,14 @@ describe("the build form", () => {
   it("lets the existing schema report an added but blank preference", () => {
     const input = toBuildIntent({ ...initialChoices, preferences: [{ mechanic: " ", weight: "medium" }] });
     expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "preferences[0].mechanic" }] });
+  });
+
+  it("preserves character choices and keeps required skills separate from interests", () => {
+    const input = toBuildIntent({ ...initialChoices, characterClass: "Monk", ascendancy: "Martial Artist", additionalSkills: [{ name: "Spark", mode: "required" }, { name: "Arc", mode: "interested" }] });
+    expect(parseBuildIntent(input).ok).toBe(true);
+    expect(input.character.class.requestedName).toBe("Monk");
+    expect(input.character.ascendancy.requestedName).toBe("Martial Artist");
+    expect(input.requiredSkills).toEqual([{ requestedName: "Spark" }]);
+    expect(input.inspirationSkills).toEqual([{ requestedName: "Arc" }]);
   });
 });

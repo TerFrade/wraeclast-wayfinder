@@ -81,7 +81,9 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   const allRanking = options?.includeAllSkillRecords ? null : rankSkills(blueprint, { ...data.objects, skills: eligibleSkills }, { ...data.rules, top: Math.max(1, eligibleSkills.length) });
   const eligibleRows = new Map(allRanking?.rows.map((row) => [row.id, row]) ?? []);
   if (allRanking?.locked && allRanking.locked.weapon !== "not-usable" && !data.unavailableSkillIds.has(allRanking.locked.id)) eligibleRows.set(allRanking.locked.id, allRanking.locked);
+  const selectedAdditionalIds = new Set([...mapped.hard.requiredSkills, ...mapped.inspiration.skills].map((skill) => skill.resolvedId));
   const skills = eligibleSkills.filter((skill) => {
+    if (skill.id !== lockedId && selectedAdditionalIds.has(skill.id)) return false;
     if (!data.hiddenSkillVariants.has(skill.id) || options?.includeAllSkillRecords) return true;
     const normal = eligibleRows.get(skill.id.replace("/UniqueSkillGem", "/SkillGem"));
     const unique = eligibleRows.get(skill.id);
