@@ -11,7 +11,7 @@ export function ChoiceSelect({ id, value, options, onChange, disabled, described
 }) {
   return <Select.Root value={value} onValueChange={(next) => { if (next !== null) onChange(next); }} disabled={disabled} items={options}>
     <Select.Trigger id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined}
-      className={`flex min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-field px-3 text-left shadow-well aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "min-h-8 w-[8.5rem] py-1 text-base md:text-sm mb-0" : "min-h-10 w-full py-2 text-base md:text-sm"} ${className ?? ""}`}>
+      className={`picker-select flex min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-field px-3 text-left shadow-well aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-40 ${compact ? "min-h-8 w-[8.5rem] py-1 text-base md:text-sm mb-0" : "min-h-10 w-full py-2 text-base md:text-sm"} ${className ?? ""}`}>
       <Select.Value /><Select.Icon><ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" /></Select.Icon>
     </Select.Trigger>
     <Select.Portal><Select.Positioner sideOffset={4} align="start" alignItemWithTrigger={false} className="z-50">

@@ -27,3 +27,5 @@ export * from "./objects/index.js";
 
 // Phase 2B Build Intent layer.
 export * from "./intent/index.js";
+
+export * from "./skill-sources.js";
