@@ -5,10 +5,11 @@ export interface BuildChoices {
   mainSkill: string;
   characterClass: string;
   ascendancy: string;
+  inferredCharacter: { characterClass: boolean; ascendancy: boolean };
   additionalSkills: { name: string; mode: "required" | "interested"; selection?: { recordId: string; snapshotId: string } }[];
   weapon: string;
   offHand: string;
-  preferences: { mechanic: string; weight: WeightLevel }[];
+  preferences: { mechanic: string; weight: WeightLevel; source?: "manual" | "skill" }[];
 }
 
 export const initialChoices: BuildChoices = {
@@ -16,6 +17,7 @@ export const initialChoices: BuildChoices = {
   mainSkill: "",
   characterClass: "",
   ascendancy: "",
+  inferredCharacter: { characterClass: false, ascendancy: false },
   additionalSkills: [],
   weapon: "",
   offHand: "",

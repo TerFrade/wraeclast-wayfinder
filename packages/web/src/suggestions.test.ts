@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { previewSkills, readPreviewData } from "../../data/src/preview/browser.js";
 import { initialChoices, toBuildIntent } from "./form.js";
 import { mapIntent } from "../../data/src/intent/map.js";
-import { duplicatePreferences, mainSkillConflicts, mainSkillOptions, skillOptionLabels, skillSuggestions } from "./suggestions.js";
+import { duplicatePreferences, reconcileSkillChoices, mainSkillConflicts, mainSkillOptions, skillOptionLabels, skillSuggestions } from "./suggestions.js";
 
 const file = new URL("../public/build/preview-data.json", import.meta.url);
 describe.skipIf(!existsSync(file))("skill suggestions from the local snapshot", () => {
@@ -27,6 +27,98 @@ describe.skipIf(!existsSync(file))("skill suggestions from the local snapshot", 
     expect(mainSkillConflicts(" alchemist's boon ", choices, data)).toBe(true);
     expect(mainSkillConflicts("Ice Strike", choices, data)).toBe(false);
     expect(mainSkillConflicts("", choices, data)).toBe(false);
+  });
+
+  it("fills open character choices for an exclusive required source and preserves conflicts", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
+    const fill = (choices: Parameters<typeof reconcileSkillChoices>[0]) => reconcileSkillChoices(choices, data, ids).choices;
+    const main = { ...initialChoices, mainSkill: "Demon Form" };
+    expect(fill(main)).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", mainSkill: "Demon Form" });
+    expect(fill({ ...main, characterClass: "Witch" })).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist" });
+    const locked = { ...main, characterClass: "Duelist", ascendancy: "Knight" };
+    expect(fill(locked)).toEqual(locked);
+    const switched = reconcileSkillChoices(locked, data, ids, true);
+    expect(switched.choices).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", inferredCharacter: { characterClass: true, ascendancy: true } });
+    expect(switched.notice).toContain("Demon Form requires Witch / Infernalist");
+    expect(reconcileSkillChoices({ ...switched.choices, mainSkill: "Ice Strike" }, data, ids, true).choices).toMatchObject({ characterClass: "", ascendancy: "" });
+    const incompatible = { ...locked, additionalSkills: [{ name: "Hollow Form", mode: "required" as const }] };
+    expect(reconcileSkillChoices(incompatible, data, ids, true).choices).toEqual(incompatible);
+    expect(fill({ ...main, characterClass: "Duelist" })).toMatchObject({ characterClass: "Duelist", ascendancy: "" });
+    const extra = { ...initialChoices, additionalSkills: [{ name: "Demon Form", mode: "required" as const }] };
+    const inferred = fill(extra);
+    expect(inferred).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", inferredCharacter: { characterClass: true, ascendancy: true } });
+    const interest = { ...extra, additionalSkills: [{ name: "Demon Form", mode: "interested" as const }] };
+    expect(fill(interest)).toEqual(interest);
+    expect(fill({ ...inferred, additionalSkills: interest.additionalSkills })).toEqual(interest);
+    expect(fill({ ...inferred, additionalSkills: [] })).toEqual(initialChoices);
+    const fixed = { ...inferred, inferredCharacter: initialChoices.inferredCharacter };
+    expect(fill({ ...fixed, additionalSkills: [] })).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist" });
+    const partial = fill({ ...extra, characterClass: "Witch" });
+    expect(fill({ ...partial, additionalSkills: [] })).toMatchObject({ characterClass: "Witch", ascendancy: "" });
+    expect(fill({ ...main, additionalSkills: [{ name: "Hollow Form", mode: "required" }] })).toMatchObject({ characterClass: "", ascendancy: "" });
+  });
+
+  it("finds a common source when skills individually fit different ascendancies of the selected class", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const demon = data.objects.skills.find((skill) => skill.displayName === "Demon Form")!;
+    const hollow = data.objects.skills.find((skill) => skill.displayName === "Hollow Form")!;
+    data.rules.ascendancyLinks.set(demon.id, ["Infernalist", "Invoker"]);
+    data.rules.ascendancyLinks.set(hollow.id, ["Infernalist", "Martial Artist"]);
+    const choices = { ...initialChoices, characterClass: "Monk", mainSkill: "Demon Form", additionalSkills: [{ name: "Hollow Form", mode: "required" as const }] };
+    const result = previewSkills(toBuildIntent(choices), data);
+    if (!result.ok) throw new Error("Expected a valid input");
+    expect(result.characterSources.common).toEqual([{ characterClass: "Witch", ascendancy: "Infernalist" }]);
+    expect(result.characterSources.compatible).toEqual([]);
+    expect(result.characterSources.blocking).toEqual(["No single required skill source matches the selected character."]);
+  });
+
+  it("keeps character choices open when the skill has another recorded source or cannot resolve", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
+    const demon = data.objects.skills.find((skill) => skill.displayName === "Demon Form")!;
+    const choices = { ...initialChoices, mainSkill: "Demon Form" };
+    data.rules.itemGrants.set(demon.id, new Set(["Wand"]));
+    expect(reconcileSkillChoices(choices, data, ids, true).choices).toEqual(choices);
+    data.rules.itemGrants.delete(demon.id);
+    const unknown = { ...initialChoices, mainSkill: "Unknown skill fixture" };
+    expect(reconcileSkillChoices(unknown, data, ids, true).choices).toEqual(unknown);
+    const boon = { ...initialChoices, mainSkill: "Alchemist's Boon" };
+    expect(reconcileSkillChoices(boon, data, ids, true).choices).toEqual(boon);
+  });
+
+  it.each(["required", "interested"] as const)("removes the last skill-derived preference but keeps manual preferences (%s)", (mode) => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const selected = { ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [{ name: "Alchemist's Boon", mode }] };
+    const from = (choices: typeof initialChoices) => {
+      const mapped = mapIntent(toBuildIntent(choices), data.objects, undefined, data.modifiers);
+      return skillSuggestions([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills], data);
+    };
+    expect(from(selected)).toContain("Aura");
+    const preference = { mechanic: "Aura", weight: "high" as const };
+    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
+    const removed = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [{ ...preference, source: "skill" }] }, data, ids).choices;
+    expect(from(removed)).not.toContain("Aura");
+    expect(toBuildIntent(removed).preferences).toEqual([]);
+    const manual = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [{ ...preference, source: "manual" }] }, data, ids).choices;
+    expect(toBuildIntent(manual).preferences).toEqual([preference]);
+    const legacy = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [preference] }, data, ids).choices;
+    expect(toBuildIntent(legacy).preferences).toEqual([preference]);
+  });
+  it("reconciles overlapping skill suggestions and preserves their weights through main and additional skill changes", () => {
+    const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
+    const choices = { ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [{ name: "Ancestral Cry", mode: "interested" as const }], preferences: [
+      { mechanic: "Attack", weight: "high" as const, source: "skill" as const },
+      { mechanic: "Strike", weight: "low" as const, source: "skill" as const },
+      { mechanic: "Warcry", weight: "medium" as const, source: "skill" as const },
+    ] };
+    const changedMain = reconcileSkillChoices({ ...choices, mainSkill: "Demon Form" }, data, ids, true).choices;
+    expect(changedMain.preferences).toEqual([choices.preferences[0], choices.preferences[2]]);
+    const removedExtra = reconcileSkillChoices({ ...choices, additionalSkills: [] }, data, ids).choices;
+    expect(removedExtra.preferences).toEqual([choices.preferences[0], choices.preferences[1]]);
+    const removedBoth = reconcileSkillChoices({ ...changedMain, additionalSkills: [] }, data, ids).choices;
+    expect(removedBoth.preferences).toEqual([]);
   });
   it("identifies duplicate names and resolved aliases without combining distinct preferences", () => {
     const data = readPreviewData(JSON.parse(readFileSync(file, "utf8")));

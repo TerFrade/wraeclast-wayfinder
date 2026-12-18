@@ -4,17 +4,19 @@ import { mapIntent, snapshotIdOf } from "../intent/map.js";
 import { parseBuildIntent } from "../intent/schema.js";
 import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";
-import { rankSkills } from "../rank/rank.js";
+import { hasSpecificHandRequirement, skillSourceWays, UNSTATED_WEAPON_NEED } from "../rank/needs.js";
+import { rankSkills, type RankRow } from "../rank/rank.js";
 import { unavailableSkillIds } from "./availability.js";
 import { hiddenSkillVariants, isBasicWeaponAttack } from "./skill-visibility.js";
+import { checkSkillAscendancies } from "./character.js";
 
-export const PREVIEW_DATA_VERSION = "3.1";
+export const PREVIEW_DATA_VERSION = "3.2";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
 const strings = z.array(z.string());
 const previewDataSchema = z.strictObject({
-  schemaVersion: z.literal(PREVIEW_DATA_VERSION),
+  schemaVersion: z.enum(["3.1", PREVIEW_DATA_VERSION]),
   objects: objectSet,
   modifiers: modifierSet,
   negated: entries(strings),
@@ -28,10 +30,12 @@ const previewDataSchema = z.strictObject({
   ascendancyLinks: entries(strings),
   itemSources: entries(z.strictObject({
     itemClasses: strings,
+    itemNames: strings.optional(),
     uniqueModifier: z.boolean(),
     otherModifier: z.boolean(),
     unspawnedModifier: z.boolean(),
   })),
+  uncutGemSources: entries(z.string()).optional(),
 });
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
@@ -58,6 +62,7 @@ export function readPreviewData(value: unknown) {
     objects: data.objects,
     modifiers: data.modifiers,
     snapshotId,
+    uncutGemSources: new Map(data.uncutGemSources),
     rules,
     unavailableSkillIds: unavailableSkillIds(data.objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, new Set(data.itemSources.filter(([, source]) => source.uniqueModifier).map(([id]) => id))),
@@ -65,6 +70,31 @@ export function readPreviewData(value: unknown) {
 }
 
 export type PreviewData = ReturnType<typeof readPreviewData>;
+
+export interface SkillPreviewLabels {
+  sources: string[];
+  needs: string[];
+  showUnknownWeapon: boolean;
+  descriptions?: string[];
+}
+
+function skillLabels(row: RankRow, skill: PreviewData["objects"]["skills"][number], data: PreviewData): SkillPreviewLabels {
+  const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = data.rules;
+  const sourceData = { grants, links, sources };
+  const badges = skillSourceWays(skill, sourceData, data.uncutGemSources);
+  const combinedSources = skillSourceWays(skill, sourceData).join(" or ");
+  const item = sources.get(skill.id);
+  const hasRecordedSource = skill.craftingLevel > 0 || grants.has(skill.id) || links.has(skill.id)
+    || (item !== undefined && (item.itemClasses.length > 0 || item.uniqueModifier || item.otherModifier));
+  const redundant = hasRecordedSource && row.weaponSource === null && !hasSpecificHandRequirement(skill)
+    && row.needs.includes(UNSTATED_WEAPON_NEED);
+  return {
+    sources: [...new Set(badges)],
+    needs: row.needs.filter((need) => need !== combinedSources && (!redundant || need !== UNSTATED_WEAPON_NEED)),
+    showUnknownWeapon: row.weapon === "unknown" && !redundant,
+    descriptions: [...new Set(skill.grantedSkills.flatMap((granted) => !granted.description?.trim() ? [] : [granted.description.replace(/\[([^\]|]+)(?:\|([^\]]+))?\]/g, (_mark, key: string, display: string | undefined) => display ?? key)]))],
+  };
+}
 
 export function previewSkills(input: unknown, data: PreviewData, top?: number, options?: { includeAllSkillRecords?: boolean }) {
   const parsed = parseBuildIntent(input);
@@ -94,5 +124,12 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   if (ranking.locked !== null && data.unavailableSkillIds.has(ranking.locked.id)) {
     ranking.locked.warnings.push("This skill requires equipment marked unavailable for this patch.");
   }
-  return { ok: true as const, mapped, blueprint, ranking, hiddenUnavailable };
+  const labelsById = new Map<string, SkillPreviewLabels>();
+  const skillsById = new Map(skills.map((skill) => [skill.id, skill]));
+  for (const row of ranking.locked === null ? ranking.rows : [ranking.locked, ...ranking.rows]) {
+    const skill = skillsById.get(row.id);
+    if (skill !== undefined) labelsById.set(row.id, skillLabels(row, skill, data));
+  }
+  const characterSources = checkSkillAscendancies(mapped, data);
+  return { ok: true as const, mapped, blueprint, ranking, hiddenUnavailable, labelsById, characterSources };
 }

@@ -1,6 +1,6 @@
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
-import { loadAscendancyLinks, loadInherentOffHandGrants, loadItemGrants, loadItemSources, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
+import { loadAscendancyLinks, loadInherentOffHandGrants, loadItemGrants, loadSkillSourceItems, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { negatedMentions } from "../rank/mentions.js";
 import { grantOnlySkills } from "../rank/needs.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
@@ -8,13 +8,28 @@ import { loadPoe2dbRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { PREVIEW_DATA_VERSION, type PreviewDataFile } from "./browser.js";
 
+// COMMUNITY EVIDENCE for 1.0.0: https://poe2db.tw/Alchemists_Boon.
+// A reservation type alone does not identify the uncut gem family.
+const SPIRIT_GEM_SOURCES_1_0_0 = new Map([
+  ["Metadata/Items/Gem/SkillGemAlchemistsBoon", 4],
+]);
+
 export function preparePreviewData(options: { allowUnverified?: boolean } = {}): PreviewDataFile {
   const set = loadSnapshotSet(readSnapshotSetFile(), options);
   const objects = buildObjects(set);
   const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
   const itemGrants = loadItemGrants(set, weaponTypeIds);
   const ascendancyLinks = loadAscendancyLinks(set, objects);
-  const itemSources = loadItemSources(set, weaponTypeIds);
+  const { itemSources, spiritGemNames } = loadSkillSourceItems(set, weaponTypeIds);
+  const uncutGemSources: [string, string][] = [];
+  if (objects.patch === "1.0.0") {
+    for (const skill of objects.skills) {
+      const level = SPIRIT_GEM_SOURCES_1_0_0.get(skill.id);
+      if (level === undefined || level !== skill.craftingLevel) continue;
+      const name = spiritGemNames.get(level);
+      if (name !== undefined) uncutGemSources.push([skill.id, name]);
+    }
+  }
   return {
     schemaVersion: PREVIEW_DATA_VERSION,
     objects,
@@ -28,6 +43,9 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
     grantOnly: [...grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks)],
     inherentOffHandGrants: Array.from(loadInherentOffHandGrants(set), ([id, grants]) => [id, [...grants]]),
     ascendancyLinks: Array.from(ascendancyLinks, ([id, names]) => [id, [...names]]),
-    itemSources: Array.from(itemSources, ([id, source]) => [id, { ...source, itemClasses: [...source.itemClasses] }]),
+    itemSources: Array.from(itemSources, ([id, source]) => [id, {
+      ...source, itemClasses: [...source.itemClasses], itemNames: [...(source.itemNames ?? [])],
+    }]),
+    uncutGemSources,
   };
 }

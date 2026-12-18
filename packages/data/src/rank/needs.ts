@@ -12,6 +12,8 @@ export const isAscendancyGem = (id: string): boolean => /\/SkillGemAscendancy/.t
 export interface ItemSource {
   /** Item classes of the base items that are not a weapon and grant the skill (skills_granted), sorted. */
   itemClasses: readonly string[];
+  /** Names of the released non-weapon base items that grant the skill. */
+  itemNames?: readonly string[];
   /** A unique modifier grants the skill (mods.json grants_skill_gems). */
   uniqueModifier: boolean;
   /** A modifier that is not unique grants the skill, and one of its spawn weights is above 0. */
@@ -54,6 +56,12 @@ const HAND_TYPES: readonly (readonly [string, string])[] = [
   ["RequiresBothHands", "two hands"],
   ["DualWieldOnly", "dual wield only"],
 ];
+export const UNSTATED_WEAPON_NEED = "weapon: not stated";
+
+export function hasSpecificHandRequirement(skill: SkillObject): boolean {
+  const types = partTypes(skill).flat();
+  return types.includes("ShieldSkill") || HAND_TYPES.some(([type]) => types.includes(type));
+}
 
 /** The PoB weapon names of the parts that the player uses. */
 const listNames = (s: SkillObject, lists: WeaponLists): string[] => s.grantsSkills.filter((id) => !isSupportPart(id)).flatMap((id) => lists.get(id) ?? []);
@@ -89,8 +97,8 @@ function weaponNeed(s: SkillObject, data: NeedsData): string | null {
   if (stated !== null) return stated;
   if (answers.some((a) => a.source === "owner-statement")) return `any weapon (${WEAPON_SOURCE_LABEL["owner-statement"]})`;
   const inferred = answers.filter((a) => a.state === "usable" && a.source !== "base-item" && a.source !== "weapon-pair").map((a) => a.id);
-  if (inferred.length === 0) return data.grants.has(s.id) ? null : "weapon: not stated";
-  return `weapon: not stated (inferred: ${inferred.length === answers.length ? "any weapon" : weaponList(inferred)})`;
+  if (inferred.length === 0) return data.grants.has(s.id) ? null : UNSTATED_WEAPON_NEED;
+  return `${UNSTATED_WEAPON_NEED} (inferred: ${inferred.length === answers.length ? "any weapon" : weaponList(inferred)})`;
 }
 
 /** The parts of the "needs:" text of one skill. The weapon part comes first. */
@@ -100,32 +108,44 @@ export function isTriggeredSkill(s: SkillObject): boolean {
   return s.grantedSkills.find((g) => g.id === main)?.activeSkillTypes?.some((t) => t === "Triggered" || t === "InbuiltTrigger") ?? false;
 }
 
-export function skillNeeds(s: SkillObject, data: NeedsData): string[] {
+export function skillSourceWays(s: SkillObject, data: Pick<NeedsData, "grants" | "links" | "sources">, uncutGemSources?: ReadonlyMap<string, string>): string[] {
   const { grants, links } = data;
   const items = grants.get(s.id);
-  const weapon = weaponNeed(s, data);
-  const types = partTypes(s).flat();
-  const parts: string[] = [...(weapon === null ? [] : [weapon]), ...HAND_TYPES.filter(([type]) => types.includes(type)).map(([, label]) => label)];
-
   const names = links.get(s.id);
   const from = items === undefined ? [] : [...items].map(weaponName).sort();
   const item = data.sources.get(s.id);
-  // Each entry is one way to get the skill. They are alternatives, so they show in one phrase with "or".
   const ways: string[] = [];
-  if (names !== undefined && from.length > 0) ways.push(`granted by ${[...names, ...from].join(" or ")}`);
+  if (uncutGemSources !== undefined) {
+    ways.push(...from.map((name) => `Weapon skill (${name})`));
+    if (names !== undefined) ways.push(...names.map((name) => `Granted by ${name}`));
+    else if (isAscendancyGem(s.id)) ways.push("Ascendancy skill");
+  } else if (names !== undefined && from.length > 0) ways.push(`granted by ${[...names, ...from].join(" or ")}`);
   else {
     if (from.length > 0) ways.push(`weapon skill (${from.join(" or ")})`);
     const who = names === undefined ? "" : ` (${names.join(", ")})`;
     if (isAscendancyGem(s.id)) ways.push(`ascendancy skill${who}`);
     else if (names !== undefined) ways.push(`granted by ascendancy${who}`);
   }
-  if (item !== undefined && item.itemClasses.length > 0) ways.push(`granted by item (${item.itemClasses.join(" or ")})`);
+  if (item !== undefined && item.itemClasses.length > 0) {
+    if (uncutGemSources === undefined) ways.push(`granted by item (${item.itemClasses.join(" or ")})`);
+    else ways.push(...(item.itemNames?.length ? item.itemNames : item.itemClasses.map((name) => `Granted by ${name.toLowerCase()}`)));
+  }
   if (s.isUnique || item?.uniqueModifier) ways.push("unique item skill");
   if (item?.otherModifier) ways.push("granted by item modifier");
   // One modifier with a weight is enough. Then the other modifiers add nothing.
   else if (item?.unspawnedModifier) ways.push("modifier with no spawn weight");
-  // A crafting level above 0 means that the player can make the gem. It shows only as an alternative to another way.
-  if (ways.length > 0 && (s.craftingLevel ?? 0) > 0) ways.unshift("skill gem");
+  if ((ways.length > 0 || uncutGemSources !== undefined) && s.craftingLevel > 0) {
+    ways.unshift(uncutGemSources?.get(s.id) ?? (uncutGemSources === undefined ? "skill gem" : "Skill gem"));
+  }
+  return ways;
+}
+
+/** The CLI joins acquisition alternatives into one phrase. */
+export function skillNeeds(s: SkillObject, data: NeedsData): string[] {
+  const weapon = weaponNeed(s, data);
+  const types = partTypes(s).flat();
+  const parts: string[] = [...(weapon === null ? [] : [weapon]), ...HAND_TYPES.filter(([type]) => types.includes(type)).map(([, label]) => label)];
+  const ways = skillSourceWays(s, data);
   if (ways.length > 0) parts.push(ways.join(" or "));
   if (isTriggeredSkill(s)) parts.push("triggered");
   if (s.tags.includes("meta")) parts.push("meta gem");
