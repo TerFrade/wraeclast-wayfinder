@@ -93,16 +93,27 @@ export function loadAscendancyLinks(set: LoadedSnapshotSet, objects: ObjectSet):
 }
 
 export function loadItemSources(set: LoadedSnapshotSet, weaponTypeIds: ReadonlySet<string>): ItemSources {
-  const out = new Map<string, { itemClasses: Set<string>; uniqueModifier: boolean; otherModifier: boolean; unspawnedModifier: boolean }>();
+  return loadSkillSourceItems(set, weaponTypeIds).itemSources;
+}
+
+export function loadSkillSourceItems(set: LoadedSnapshotSet, weaponTypeIds: ReadonlySet<string>) {
+  const out = new Map<string, { itemClasses: Set<string>; itemNames: Set<string>; uniqueModifier: boolean; otherModifier: boolean; unspawnedModifier: boolean }>();
+  const spiritGemNames = new Map<number, string>();
   const of = (gem: string) => {
-    const found = out.get(gem) ?? { itemClasses: new Set<string>(), uniqueModifier: false, otherModifier: false, unspawnedModifier: false };
+    const found = out.get(gem) ?? { itemClasses: new Set<string>(), itemNames: new Set<string>(), uniqueModifier: false, otherModifier: false, unspawnedModifier: false };
     out.set(gem, found);
     return found;
   };
   const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { item_class: string; name: string; release_state: string; skills_granted?: string[] | null }>;
-  for (const item of Object.values(items)) {
+  for (const [id, item] of Object.entries(items)) {
     if (item.release_state !== "released" || item.name.startsWith("[DNT") || weaponTypeIds.has(item.item_class)) continue;
-    for (const gem of item.skills_granted ?? []) of(gem).itemClasses.add(item.item_class);
+    const spiritLevel = item.item_class === "UncutReservationGemStackable" ? /\/ReservationGemUncut(\d+)$/.exec(id)?.[1] : undefined;
+    if (spiritLevel !== undefined) spiritGemNames.set(Number(spiritLevel), item.name);
+    for (const gem of item.skills_granted ?? []) {
+      const source = of(gem);
+      source.itemClasses.add(item.item_class);
+      source.itemNames.add(item.name);
+    }
   }
   const mods = readSnapshotJson(set, "repoe-poe2", "data/mods.json") as Record<string, { generation_type: string; spawn_weights: { weight: number }[]; grants_skill_gems?: string[] | null }>;
   for (const mod of Object.values(mods)) {
@@ -112,5 +123,8 @@ export function loadItemSources(set: LoadedSnapshotSet, weaponTypeIds: ReadonlyS
       else of(gem).unspawnedModifier = true;
     }
   }
-  return new Map([...out].map(([gem, x]) => [gem, { ...x, itemClasses: [...x.itemClasses].sort() }]));
+  const itemSources: ItemSources = new Map([...out].map(([gem, x]) => [gem, {
+    ...x, itemClasses: [...x.itemClasses].sort(), itemNames: [...x.itemNames].sort(),
+  }]));
+  return { itemSources, spiritGemNames };
 }

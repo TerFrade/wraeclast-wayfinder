@@ -36,6 +36,18 @@ function preview(input: unknown, top = 10_000) {
 }
 
 describe("build preview transport", () => {
+  it("reads the older preview file with class-level source labels", () => {
+    const { uncutGemSources: _uncutGemSources, ...legacy } = wire;
+    const old = readPreviewData({
+      ...legacy,
+      schemaVersion: "3.1",
+      itemSources: legacy.itemSources.map(([id, { itemNames: _itemNames, ...source }]) => [id, source]),
+    });
+    const result = previewSkills({ ...base, target: { mainSkill: required("Alchemist's Boon") } }, old);
+    if (!result.ok || result.ranking.locked === null) throw new Error("Expected the required skill");
+    expect(result.labelsById.get(result.ranking.locked.id)?.sources).toEqual(["Skill gem", "Granted by amulet"]);
+  });
+
   it.each([
     ["Spark", ["Metadata/Items/Gems/SkillGemSpark", "Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark"]],
     ["Decompose", ["Metadata/Items/Gems/SkillGemCorpseCloud", "Metadata/Items/Gems/SkillGemCorpsewadeCorpseCloud"]],

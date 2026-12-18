@@ -1,7 +1,42 @@
 import { mapIntent, type Mapped } from "../../data/src/intent/map.js";
 import { mechanicTagIds } from "../../data/src/blueprint/rules.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
+import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
+
+export function reconcileSkillChoices(choices: BuildChoices, data: PreviewData, mainSkillIds: ReadonlySet<string>, mainSkillChanged = false) {
+  const open: BuildChoices = {
+    ...choices,
+    characterClass: choices.inferredCharacter.characterClass ? "" : choices.characterClass,
+    ascendancy: choices.inferredCharacter.ascendancy ? "" : choices.ascendancy,
+    inferredCharacter: { characterClass: false, ascendancy: false },
+  };
+  const mapped = mapIntent(toBuildIntent(open), data.objects, undefined, data.modifiers, { mainSkillIds });
+  const suggested = skillSuggestions([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills], data);
+  const suggestedKeys = suggested.map((name) => mechanicKey(name, data));
+  open.preferences = choices.preferences.filter((preference) => {
+    if (preference.source !== "skill") return true;
+    const preferenceKey = mechanicKey(preference.mechanic, data);
+    return suggestedKeys.some((key) => sameMechanic(key, preferenceKey));
+  });
+  const { main, common, compatible } = checkSkillAscendancies(mapped, data);
+  const switchCharacter = mainSkillChanged && main?.sources.length === 1 && common.length === 1;
+  const source = switchCharacter ? common[0] : compatible.length === 1 ? compatible[0] : undefined;
+  const updated = source ? {
+    ...open,
+    ...source,
+    inferredCharacter: {
+      characterClass: open.characterClass !== source.characterClass,
+      ascendancy: open.ascendancy !== source.ascendancy,
+    },
+  } : open;
+  const changed = updated.characterClass !== choices.characterClass || updated.ascendancy !== choices.ascendancy;
+  const notice = !changed ? "" : switchCharacter
+    ? `${main!.message} Character selection updated automatically.`
+    : source ? `Character updated to ${source.characterClass} / ${source.ascendancy} to match the required skills.`
+      : "Automatically filled character choices reopened because the required skills changed.";
+  return { choices: updated, notice };
+}
 
 export function mainSkillConflicts(name: string, choices: BuildChoices, data: PreviewData): boolean {
   if (!name.trim() || choices.additionalSkills.length === 0) return false;
