@@ -27,7 +27,7 @@ export function Picker({ id, value, options, onChange, onSelect, onBlur, disable
     onInputValueChange={(next, details) => { const result = pickerValueAfterInputEvent(value, next, details.reason); if (result !== value) { setShowAll(false); onChange(result); } }}
     onValueChange={(next) => { if (next !== null) { if (onSelect) onSelect(next); else onChange(next); } }}
     onItemHighlighted={(item) => setHighlighted(item)} onOpenChange={(open, details) => { if (open && details.reason !== "input-change") setShowAll(true); if (!open) { setShowAll(false); setHighlighted(undefined); } }}>
-    <div className="relative">
+    <div className="picker-control relative">
       <Combobox.Input render={<Input />} id={id} className="pr-10" placeholder={placeholder} aria-describedby={describedBy} aria-invalid={invalid || undefined}
         onBlur={onBlur}
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && highlighted === undefined && onEnter) { event.preventDefault(); onEnter(); } }} />
