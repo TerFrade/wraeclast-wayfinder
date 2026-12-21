@@ -1,0 +1,93 @@
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { readPreviewData } from "../../data/src/preview/browser.js";
+import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
+import { skillOptionLabels } from "./suggestions.js";
+
+const file = new URL("../public/build/preview-data.json", import.meta.url);
+describe.skipIf(!existsSync(file))("additional skill menu with the local snapshot", () => {
+  const data = () => readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+
+  it("scores the full catalogue with the existing weights and exposes unknown preferences", () => {
+    const snapshot = data();
+    const low = scoreAdditionalSkills(snapshot, [{ mechanic: "Attack", weight: "low" }]);
+    const high = scoreAdditionalSkills(snapshot, [{ mechanic: "Attack", weight: "high" }]);
+    const ice = snapshot.objects.skills.find((skill) => skill.displayName === "Ice Strike")!;
+    expect(low.rows.size).toBeGreaterThan(15);
+    expect(low.rows.get(ice.id)?.score).toBe(1);
+    expect(high.rows.get(ice.id)?.score).toBe(4);
+    const solaris = snapshot.objects.skills.find((skill) => skill.displayName === "Spear of Solaris")!;
+    const example = scoreAdditionalSkills(snapshot, [{ mechanic: "Attack", weight: "high" }, { mechanic: "Fire", weight: "medium" }, { mechanic: "Conditional", weight: "low" }]).rows.get(solaris.id);
+    expect(example?.score).toBe(7);
+    expect(preferenceMatchLabels(example?.matches ?? []).map((match) => match.label)).toEqual(["Attack · High +4", "Fire · Medium +2", "Conditional · Low +1"]);
+    const unknown = scoreAdditionalSkills(snapshot, [{ mechanic: "Unknown preference fixture", weight: "high" }]);
+    expect(unknown.unscored).toEqual(["Unknown preference fixture"]);
+    expect(unknown.rows.get(ice.id)?.score).toBeNull();
+    const candidates = snapshot.objects.skills.filter((skill) => low.rows.has(skill.id)).map((skill) => ({ skill, label: skill.displayName }));
+    const ordered = orderAdditionalSkills(candidates, new Set(), high.rows);
+    expect(ordered[0] && high.rows.get(ordered[0].skill.id)?.score).toBe(4);
+    expect(orderAdditionalSkills(candidates, new Set([ordered[0]!.skill.id]), high.rows).some(({ skill }) => skill.id === ordered[0]!.skill.id)).toBe(false);
+    const coldFirst = scoreAdditionalSkills(snapshot, [{ mechanic: "Cold", weight: "high" }, { mechanic: "Lightning", weight: "low" }]);
+    const lightningFirst = scoreAdditionalSkills(snapshot, [{ mechanic: "Cold", weight: "low" }, { mechanic: "Lightning", weight: "high" }]);
+    const coldRow = [...coldFirst.rows].find(([id, row]) => row.score === 4 && lightningFirst.rows.get(id)?.score === 1);
+    const lightningRow = [...coldFirst.rows].find(([id, row]) => row.score === 1 && lightningFirst.rows.get(id)?.score === 4);
+    expect(coldRow).toBeDefined();
+    expect(lightningRow).toBeDefined();
+    const before = orderAdditionalSkills(candidates, new Set(), coldFirst.rows).map(({ skill }) => skill.id);
+    const after = orderAdditionalSkills(candidates, new Set(), lightningFirst.rows).map(({ skill }) => skill.id);
+    expect(before.indexOf(coldRow![0])).toBeLessThan(before.indexOf(lightningRow![0]));
+    expect(after.indexOf(lightningRow![0])).toBeLessThan(after.indexOf(coldRow![0]));
+  });
+
+  it("keeps Hollow Palm and unmodelled unarmed exceptions conditional", () => {
+    const snapshot = data();
+    const filters = makeFilters(snapshot.objects, snapshot.rules);
+    const ice = snapshot.objects.skills.find((skill) => skill.displayName === "Ice Strike")!;
+    expect(additionalWeaponCheck(ice, snapshot, filters, "Unarmed", null, null, false)).toMatchObject({ unavailable: false, reason: expect.stringContaining("Hollow Palm") });
+    expect(additionalWeaponCheck(ice, snapshot, filters, "Unarmed", null, null, true)).toEqual({ unavailable: false, reason: "Weapon compatibility not checked" });
+    expect(additionalWeaponCheck(ice, snapshot, filters, "Dagger", null, null, false)).toMatchObject({ unavailable: true, reason: expect.stringContaining("Quarterstaff") });
+    const mace = snapshot.objects.skills.find((skill) => snapshot.rules.weaponRequirements.get(skill.id) === "One Hand Mace")!;
+    expect(mace).toBeDefined();
+    expect(additionalWeaponCheck(mace, snapshot, filters, "Unarmed", null, null, false)).toEqual({ unavailable: false, reason: "Weapon compatibility not checked" });
+    const noRequirement = { ...snapshot, rules: { ...snapshot.rules, weaponRequirements: new Map() } };
+    const unmodelled = { ...filters, lockedAnswerOf: () => ({ state: "not-usable" as const, source: "pob" as const }) };
+    expect(additionalWeaponCheck(ice, noRequirement, unmodelled, "Dagger", null, null, false)).toEqual({ unavailable: false, reason: "Weapon compatibility not checked" });
+  });
+
+  it("resolves case-insensitive names and requires an explicit source for ambiguous names", () => {
+    const snapshot = data();
+    const skills = snapshot.objects.skills.filter((skill) => ["Ice Strike", "Spark"].includes(skill.displayName));
+    const labels = skillOptionLabels(skills, snapshot);
+    const options = skills.map((skill) => ({ skill, label: labels.get(skill.id)! }));
+    expect(resolveAdditionalOption(" ice strike ", options)?.skill.displayName).toBe("Ice Strike");
+    expect(resolveAdditionalOption("spark", options)).toBeUndefined();
+    expect(resolveAdditionalOption(options.find(({ skill }) => skill.displayName === "Spark")!.label.toLowerCase(), options)?.skill.displayName).toBe("Spark");
+  });
+
+  it("qualifies text-based matches instead of asserting a mechanic relationship", () => {
+    expect(describePreferenceMatch({ preference: "Bleeding", points: 4, evidence: "text" })).toContain("conditions not confirmed");
+    expect(describePreferenceMatch({ preference: "Cold", points: 2, evidence: "tag" })).toContain("skill tag");
+  });
+
+  it("orders matched preference labels by the existing weight and marks text evidence", () => {
+    const labels = preferenceMatchLabels([
+      { preference: "Conditional", points: 1, evidence: "text" },
+      { preference: "Fire", points: 2, evidence: "tag" },
+      { preference: "Attack", points: 4, evidence: "skill-kind" },
+      { preference: "Cold", points: 2, evidence: "tag" },
+      { preference: "Lightning", points: 1, evidence: "added" },
+      { preference: "Bleeding", points: 1, evidence: "uses" },
+    ]);
+    expect(labels.map((item) => item.label)).toEqual(["Attack · High +4", "Fire · Medium +2", "Cold · Medium +2", "Conditional · Low +1 (text match, unconfirmed)", "Lightning · Low +1 (text match, unconfirmed)", "Bleeding · Low +1 (text match, unconfirmed)"]);
+    expect(labels[3]?.description).toContain("conditions not confirmed");
+    expect(labels[3]?.shortLabel).toBe("Conditional* · Low");
+    expect(labels[1]?.shortLabel).toBe("Fire · Medium");
+  });
+
+  it("uses the snapshot descriptions and preserves missing descriptions as unknown", () => {
+    const ice = data().objects.skills.find((skill) => skill.displayName === "Ice Strike")!;
+    expect(additionalSkillDescriptions(ice).length).toBeGreaterThan(0);
+    expect(additionalSkillDescriptions({ ...ice, grantedSkills: ice.grantedSkills.map((grant) => ({ ...grant, description: " " })) })).toEqual([]);
+  });
+});
