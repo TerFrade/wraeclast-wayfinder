@@ -5,11 +5,12 @@ import { WEIGHT_LEVELS, type IntentError } from "../../data/src/intent/schema.js
 import { readPreviewData, previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
 import { OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
-import { isTriggeredSkill } from "../../data/src/rank/needs.js";
+import { isTriggeredSkill, skillSourceWays } from "../../data/src/rank/needs.js";
 import { DEVELOPER_PREFIX } from "../../data/src/blueprint/rules.js";
 import { ascendancyOptions, initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
 import { mainSkillIssue, offHandUnavailable } from "./feedback.js";
 import { Picker } from "./picker.js";
+import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
 import { duplicatePreferences, reconcileSkillChoices, mainSkillConflicts, mainSkillOptions, mechanicKey, sameMechanic, skillOptionLabels, skillSuggestions } from "./suggestions.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { mapIntent } from "../../data/src/intent/map.js";
@@ -195,7 +196,7 @@ function App() {
   const skillRecords = useMemo(() => data?.objects.skills.filter((skill) => !data.unavailableSkillIds.has(skill.id) && !data.hiddenSkillVariants.has(skill.id) && !isBasicWeaponAttack(skill) && !skill.displayName.startsWith(DEVELOPER_PREFIX)) ?? [], [data]);
   const mainSkillIds = useMemo(() => new Set(data?.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id)), [data]);
   const skillLabels = useMemo(() => data === undefined ? new Map<string, string>() : skillOptionLabels(data.objects.skills, data), [data]);
-  const additionalOptions = useMemo(() => skillRecords.map((skill) => ({ skill, label: skillLabels.get(skill.id) ?? skill.displayName })), [skillRecords, skillLabels]);
+  const additionalOptions = useMemo(() => (data?.objects.skills ?? []).filter((skill) => !data?.unavailableSkillIds.has(skill.id) && !isBasicWeaponAttack(skill) && !skill.displayName.startsWith(DEVELOPER_PREFIX)).map((skill) => ({ skill, label: skillLabels.get(skill.id) ?? skill.displayName })), [data, skillLabels]);
   const blockedMainSkillNames = useMemo(() => {
     if (data === undefined) return new Set<string>();
     return new Set(choices.additionalSkills.map((skill) => skill.name.trim()).filter((name) => mainSkillConflicts(name, choices, data)).map((name) => name.toLowerCase()));
@@ -248,7 +249,19 @@ function App() {
   const suggestedOptions = useMemo(() => data === undefined ? [] : suggested.map((name) => ({ name, key: mechanicKey(name, data) })), [suggested, data]);
   const mechanicOptions = useMemo(() => data === undefined ? [] : mechanicNames.map((name) => ({ name, key: mechanicKey(name, data) })), [data, mechanicNames]);
   const availableMechanics = useMemo(() => mechanicOptions.filter(({ key }) => !selectedKeys.some((selected, index) => choices.preferences[index]?.source !== "skill" && sameMechanic(selected, key))).map(({ name }) => name), [mechanicOptions, selectedKeys, choices.preferences]);
-  const availableAdditionalSkills = useMemo(() => additionalOptions.filter(({ skill }) => !selectedSkillIds.has(skill.id)).map(({ label }) => label), [additionalOptions, selectedSkillIds]);
+  const scoring = useMemo(() => data ? scoreAdditionalSkills(data, choices.preferences) : { rows: new Map(), unscored: [] }, [data, choices.preferences]);
+  const skillScores = scoring.rows;
+  const additionalChecks = useMemo(() => new Map(additionalOptions.map(({ skill, label }) => {
+    const equipmentPending = Boolean((choices.weapon.trim() && mainWeaponId === null) || (choices.offHand.trim() && offHandId === null));
+    return [label, data && filters ? additionalWeaponCheck(skill, data, filters, mainWeaponId, offHandId, pair, equipmentPending) : { unavailable: false, reason: undefined }] as const;
+  })), [additionalOptions, filters, mainWeaponId, offHandId, pair, choices.weapon, choices.offHand, data]);
+  const orderedAdditional = useMemo(() => orderAdditionalSkills(additionalOptions, selectedSkillIds, skillScores), [additionalOptions, selectedSkillIds, skillScores]);
+  const availableAdditionalSkills = useMemo(() => orderedAdditional.map(({ label }) => label), [orderedAdditional]);
+  const additionalDetails = useMemo(() => new Map(orderedAdditional.map(({ skill, label }) => {
+    const row = skillScores.get(skill.id);
+    return [label, { score: row?.score ?? null, matches: preferenceMatchLabels(row?.matches ?? []), descriptions: additionalSkillDescriptions(skill), reason: additionalChecks.get(label)?.reason }] as const;
+  })), [orderedAdditional, skillScores, additionalChecks]);
+  const unavailableAdditional = useMemo(() => new Set([...additionalChecks].filter(([, check]) => check.unavailable).map(([label]) => label)), [additionalChecks]);
   function addPreference(name: string, source: "manual" | "skill" = "manual") {
     const trimmed = name.trim();
     if (!trimmed) { setDraftError("Choose a mechanic first."); return; }
@@ -265,7 +278,9 @@ function App() {
     setDraftError("");
   }
   function addSkill(value: string) {
-    const selected = additionalOptions.find((option) => option.label === value.trim());
+    const selected = resolveAdditionalOption(value, additionalOptions);
+    if (!selected && additionalOptions.filter(({ skill }) => skill.displayName.toLowerCase() === value.trim().toLowerCase()).length > 1) { setSkillError("Choose a specific skill source from the list."); return; }
+    if (selected && unavailableAdditional.has(selected.label)) { setSkillError(additionalChecks.get(selected.label)?.reason ?? "Weapon compatibility needs checking."); return; }
     const name = selected?.skill.displayName ?? value.trim();
     if (!name) {
       setSkillError("Choose a skill first.");
@@ -276,6 +291,8 @@ function App() {
       const next = { name, mode: "required" as const, ...(selection === undefined ? {} : { selection }) };
       const mapped = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: mainSkillDraft ?? choices.mainSkill, additionalSkills: [...choices.additionalSkills, next] }), data.objects, undefined, data.modifiers, { mainSkillIds });
       const added = mapped.hard.requiredSkills.at(-1);
+      const resolvedOption = added?.resolvedId === null || added?.resolvedId === undefined ? undefined : additionalOptions.find(({ skill }) => skill.id === added.resolvedId);
+      if (resolvedOption && unavailableAdditional.has(resolvedOption.label)) { setSkillError(additionalChecks.get(resolvedOption.label)?.reason ?? "Weapon compatibility needs checking."); return; }
       const others = [mapped.hard.mainSkill, ...mapped.hard.requiredSkills.slice(0, -1), ...mapped.inspiration.skills];
       if (added && others.some((item) => added.resolvedId !== null && item.resolvedId !== null ? added.resolvedId === item.resolvedId : added.requestedName?.trim().toLowerCase() === item.requestedName?.trim().toLowerCase())) {
         setSkillError(`${name} is already selected.`);
@@ -303,7 +320,7 @@ function App() {
         )}
       </header>
 
-      <form id="build-choices" aria-label="Build choices" onSubmit={submit} className="relative overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8">
+      <form id="build-choices" aria-label="Build choices" onSubmit={submit} className="@container relative overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8">
         {liveBlocking.length > 0 && !characterSources?.blocking.length && !equipmentConflict && <Notice id="live-conflict" role="alert" tone="danger" className="mb-6"><CircleAlert className="size-5 shrink-0" aria-hidden="true" /><span>{liveBlocking[0]}</span></Notice>}
         {classNotice && !liveBlocking.length && !characterSources?.blocking.length && <Notice role="status" className="mb-6"><Info className="size-5 shrink-0" aria-hidden="true" /><span>{classNotice}</span></Notice>}
         {characterSources && characterSources.blocking.length > 0 && <Notice id="character-conflict" role="alert" tone="danger" className="mb-6"><CircleAlert className="size-5 shrink-0" aria-hidden="true" /><div className="space-y-2">
@@ -314,13 +331,13 @@ function App() {
             setSubmission({ status: "edited" });
           }}>Switch to {source.characterClass} / {source.ascendancy}</Button>)}
         </div></Notice>}
-        <div className="grid min-w-0 gap-x-8 gap-y-6 md:grid-cols-2">
+        <div className="grid min-w-0 gap-x-8 gap-y-6 @min-[46rem]:grid-cols-2">
           <fieldset className={fieldsetClass}>
             <legend className={legendClass}>Character</legend>
-            <Field label="Play mode" id="acquisition">
-              <Picker id="acquisition" value={choices.acquisitionMode === "ssf" ? "Solo Self-Found" : "Trade"} options={["Solo Self-Found", "Trade"]} selectOnly describedBy="acquisition-help"
-                onChange={(value) => change("acquisitionMode", value === "Trade" ? "trade" : "ssf")} />
-            </Field>
+            <fieldset aria-describedby="acquisition-help" className="space-y-2">
+              <legend className="text-sm font-medium">Play mode</legend>
+              <div className="inline-flex max-w-full rounded-md border border-input bg-field p-0.5">{([{ value: "ssf", label: "SSF" }, { value: "trade", label: "Trade" }] as const).map(({ value, label }) => <label key={value} className="cursor-pointer"><input className="peer sr-only" type="radio" name="acquisition" value={value} checked={choices.acquisitionMode === value} onChange={() => change("acquisitionMode", value)} /><span className="flex min-h-8 items-center justify-center rounded-sm px-4 text-center text-sm text-muted-foreground peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">{label}</span></label>)}</div>
+            </fieldset>
             <Field label="Class" id="character-class">
               <Picker id="character-class" describedBy="character-class-help" selectOnly value={choices.characterClass || "Let the engine decide"} options={["Let the engine decide", ...(data?.objects.classes.map((item) => item.name) ?? [])]} onChange={(selected) => {
                 const value = selected === "Let the engine decide" ? "" : selected;
@@ -360,36 +377,8 @@ function App() {
           </fieldset>
 
           <fieldset className={fieldsetClass}>
-            <legend className={legendClass}>Additional skills</legend>
-            <Field label="Add a skill" id="additional-skill" message={skillError || undefined}>
-              <Picker id="additional-skill" value={skillDraft} options={availableAdditionalSkills} placeholder="Search skills" invalid={Boolean(skillError)} describedBy={skillError ? "additional-skill-message" : "additional-skill-help"} onSelect={addSkill} onEnter={() => addSkill(skillDraft)} onChange={(value) => { setSkillDraft(value); setSkillError(""); }} />
-              {!skillError && <p id="additional-skill-help" className="text-[13px] text-muted-foreground">Pick a skill, or press Enter to add your own.</p>}
-            </Field>
-
-            {choices.additionalSkills.length > 0 && <div><ChoiceHeaders name="Skill" control="Role" />{choices.additionalSkills.map((skill, index) => {
-              const roleIndex = choices.additionalSkills.slice(0, index).filter((item) => item.mode === skill.mode).length;
-              const requirement = skill.mode === "required" ? characterSources?.required[roleIndex] : characterSources?.interested[roleIndex];
-              const selected = skill.selection ? data?.objects.skills.find((item) => item.id === skill.selection?.recordId) : undefined;
-              const label = skill.selection ? skillLabels.get(skill.selection.recordId) ?? skill.name : skill.name;
-              const source = label.startsWith(`${skill.name} · `) ? label.slice(skill.name.length + 3) : null;
-              return <ListRow key={index} className={choiceRowClass}>
-                <div className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere] max-[399px]:col-span-2"><span className="text-sm font-medium text-foreground">{skill.name}</span>{source && <span className="max-w-full rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">{source}</span>}{selected && isTriggeredSkill(selected) && <span className="max-w-full rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">Triggered</span>}
-                  {requirement && <p className={`w-full text-[13px] ${requirement.conflict ? skill.mode === "required" ? "text-destructive" : "text-warning" : "text-muted-foreground"}`} role={requirement.conflict && skill.mode === "required" ? "alert" : undefined}>{requirement.message}</p>}
-                </div>
-                <Field compact label={`Role for ${skill.name}, entry ${index + 1}`} id={`skill-mode-${index}`}>
-                  <ChoiceSelect compact id={`skill-mode-${index}`} className={choiceSelectClass} value={skill.mode} options={[{ value: "required", label: "Must use" }, { value: "interested", label: "Interested in" }]} onChange={(value) => {
-                    const mode: BuildChoices["additionalSkills"][number]["mode"] = value === "interested" ? "interested" : "required";
-                    const additionalSkills = choices.additionalSkills.map((item, i) => i === index ? { ...item, mode } : item);
-                    commitRequiredSkillChoices({ ...choices, additionalSkills });
-                  }} />
-                </Field>
-                <Button type="button" variant="remove" className={choiceRemoveClass + " enabled:hover:text-destructive"} aria-label={`Remove ${skill.name}, entry ${index + 1}`} onClick={() => commitRequiredSkillChoices({ ...choices, additionalSkills: choices.additionalSkills.filter((_, i) => i !== index) })}><X size={16} aria-hidden="true" /></Button>
-              </ListRow>;
-            })}</div>}
-          </fieldset>
-
-          <fieldset className={fieldsetClass}>
             <legend className={legendClass}>Preferences</legend>
+            <p className="text-[13px] text-muted-foreground">Skill scores add the points for matched preferences: High 4, Medium 2, Low 1. A score is a preference match, not a measure of build strength.</p>
             <Field label="Add a mechanic" id="mechanic-draft" message={draftError || undefined}>
               <Picker id="mechanic-draft" value={mechanicDraft} disabled={data === undefined} options={availableMechanics}
                 placeholder="Search mechanics" invalid={Boolean(draftError)} describedBy={draftError ? "mechanic-draft-message" : "mechanic-help"} onSelect={addPreference} onEnter={() => addPreference(mechanicDraft)} onChange={(value) => { setMechanicDraft(value); setDraftError(""); }} />
@@ -427,6 +416,42 @@ function App() {
                 );
               })}
             </div>}
+          </fieldset>
+
+          <fieldset className={fieldsetClass}>
+            <legend className={legendClass}>Additional skills</legend>
+            <Field label="Add a skill" id="additional-skill" message={skillError || undefined}>
+              <Picker id="additional-skill" value={skillDraft} options={availableAdditionalSkills} matchDetails={additionalDetails} unavailable={unavailableAdditional} placeholder="Search skills" invalid={Boolean(skillError)} describedBy={skillError ? "additional-skill-message" : "additional-skill-help"} onSelect={addSkill} onEnter={() => addSkill(skillDraft)} onChange={(value) => { setSkillDraft(value); setSkillError(""); }} />
+              {!skillError && <p id="additional-skill-help" className="text-[13px] text-muted-foreground">Pick a skill, or press Enter to add your own. * means a text match with unconfirmed conditions. Scores do not confirm compatibility or build viability.</p>}
+            </Field>
+            {scoring.unscored.length > 0 && <p role="status" className="text-[13px] text-warning">Not included in preference scores: {scoring.unscored.join(", ")}.</p>}
+
+            {choices.additionalSkills.length > 0 && <div><ChoiceHeaders name="Skill" control="Role" />{choices.additionalSkills.map((skill, index) => {
+              const roleIndex = choices.additionalSkills.slice(0, index).filter((item) => item.mode === skill.mode).length;
+              const requirement = skill.mode === "required" ? characterSources?.required[roleIndex] : characterSources?.interested[roleIndex];
+              const resolved = skill.mode === "required" ? mapped?.hard.requiredSkills[roleIndex] : mapped?.inspiration.skills[roleIndex];
+              const selected = data?.objects.skills.find((item) => item.id === resolved?.resolvedId);
+              const label = selected ? skillLabels.get(selected.id) ?? skill.name : skill.name;
+              const source = label.startsWith(`${skill.name} · `) ? label.slice(skill.name.length + 3) : null;
+              const check = additionalChecks.get(label);
+              const match = selected ? skillScores.get(selected.id) : undefined;
+              const sources = selected && data ? skillSourceWays(selected, { grants: data.rules.itemGrants, links: data.rules.ascendancyLinks, sources: data.rules.itemSources }, data.uncutGemSources) : [];
+              return <ListRow key={index} className={choiceRowClass}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere] max-[399px]:col-span-2"><span className="text-sm font-medium text-foreground">{skill.name}</span>{source && <span className="max-w-full rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">{source}</span>}{selected && isTriggeredSkill(selected) && <span className="max-w-full rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">Triggered</span>}
+                  {requirement && <p className={`w-full text-[13px] ${requirement.conflict ? skill.mode === "required" ? "text-destructive" : "text-warning" : "text-muted-foreground"}`} role={requirement.conflict && skill.mode === "required" ? "alert" : undefined}>{requirement.message}</p>}
+                  {check?.reason && <p className="w-full text-[13px] text-warning">{check.reason}</p>}
+                  <details className="w-full text-[13px] text-muted-foreground"><summary className="cursor-pointer">Skill details</summary><p>{match?.score == null ? "Preference score unavailable." : `Preference match: ${match.score} points.`}</p>{match && match.matches.length > 0 && <p>{match.matches.map(describePreferenceMatch).join(", ")}</p>}<p>Sources: {sources.length > 0 ? sources.join(", ") : "unknown"}.</p></details>
+                </div>
+                <Field compact label={`Role for ${skill.name}, entry ${index + 1}`} id={`skill-mode-${index}`}>
+                  <ChoiceSelect compact id={`skill-mode-${index}`} className={choiceSelectClass} value={skill.mode} options={[{ value: "required", label: "Must use" }, { value: "interested", label: "Interested in" }]} onChange={(value) => {
+                    const mode: BuildChoices["additionalSkills"][number]["mode"] = value === "interested" ? "interested" : "required";
+                    const additionalSkills = choices.additionalSkills.map((item, i) => i === index ? { ...item, mode } : item);
+                    commitRequiredSkillChoices({ ...choices, additionalSkills });
+                  }} />
+                </Field>
+                <Button type="button" variant="remove" className={choiceRemoveClass + " enabled:hover:text-destructive"} aria-label={`Remove ${skill.name}, entry ${index + 1}`} onClick={() => commitRequiredSkillChoices({ ...choices, additionalSkills: choices.additionalSkills.filter((_, i) => i !== index) })}><X size={16} aria-hidden="true" /></Button>
+              </ListRow>;
+            })}</div>}
           </fieldset>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
