@@ -13,8 +13,13 @@ import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { isBasicWeaponAttack } from "../../data/src/preview/skill-visibility.js";
 import { isAscendancyGem } from "../../data/src/rank/needs.js";
 import { EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
+import { DECISION_ENTRIES } from "../../data/src/tags/decisions.js";
 import { isTextMatch, type SkillOption } from "./additional-skills.js";
 import { initialChoices, toBuildIntent, type BuildChoices, type SkillSelection } from "./form.js";
+
+/** Finds the game records that the page choices mean. */
+export const mapChoices = (choices: BuildChoices, data: PreviewData, mainSkillIds: ReadonlySet<string>) =>
+  mapIntent(toBuildIntent(choices), data.objects, undefined, data.modifiers, { mainSkillIds });
 
 export function reconcileSkillChoices(
   choices: BuildChoices,
@@ -28,7 +33,7 @@ export function reconcileSkillChoices(
     ascendancy: choices.inferredCharacter.ascendancy ? "" : choices.ascendancy,
     inferredCharacter: { characterClass: false, ascendancy: false },
   };
-  const mapped = mapIntent(toBuildIntent(open), data.objects, undefined, data.modifiers, { mainSkillIds });
+  const mapped = mapChoices(open, data, mainSkillIds);
   const suggested = skillSuggestions(
     [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills],
     data,
@@ -83,25 +88,49 @@ export function mainSkillConflicts(
   name: string,
   choices: Pick<BuildChoices, "additionalSkills">,
   data: PreviewData,
+  mainSkillIds: ReadonlySet<string>,
   selection?: SkillSelection,
 ): boolean {
   if (!name.trim() || choices.additionalSkills.length === 0) return false;
-  const mapped = mapIntent(
-    toBuildIntent({
+  const mapped = mapChoices(
+    {
       ...initialChoices,
       additionalSkills: choices.additionalSkills,
       mainSkill: name,
       mainSkillSelection: selection,
-    }),
-    data.objects,
-    undefined,
-    data.modifiers,
-    { mainSkillIds: mainSkillIdsOf(data) },
+    },
+    data,
+    mainSkillIds,
   );
   return [...mapped.hard.requiredSkills, ...mapped.inspiration.skills].some((skill) =>
     sameSkill(mapped.hard.mainSkill, skill),
   );
 }
+
+/** The names and labels, in lower case, that the main skill cannot have because they are additional skills. */
+export function blockedMainSkillNames(
+  additionalSkills: BuildChoices["additionalSkills"],
+  { main, mainSkillIds }: Pick<SkillMenus, "main" | "mainSkillIds">,
+  data: PreviewData,
+): Set<string> {
+  const names = new Set(additionalSkills.map((skill) => skill.name.trim().toLowerCase()));
+  const conflicts = (name: string, selection?: SkillSelection) =>
+    mainSkillConflicts(name, { additionalSkills }, data, mainSkillIds, selection);
+  const entries = main.filter(
+    ({ skill }) =>
+      names.has(skill.displayName.toLowerCase()) &&
+      conflicts(skill.displayName, { recordId: skill.id, snapshotId: data.snapshotId }),
+  );
+  return new Set([...[...names].filter((name) => conflicts(name)), ...entries.map(({ label }) => label.toLowerCase())]);
+}
+
+/** The names of the skills that also have a hidden record from a unique item. */
+export const uniqueVariantNames = (data: Pick<PreviewData, "objects" | "hiddenSkillVariants" | "rules">): Set<string> =>
+  new Set(
+    data.objects.skills
+      .filter((skill) => data.hiddenSkillVariants.has(skill.id) && data.rules.itemSources.get(skill.id)?.uniqueModifier)
+      .map((skill) => skill.displayName),
+  );
 
 /** The records that a main skill name can mean. The mapper and the labels use this set. */
 const mainSkillIdsOf = (data: PreviewData): Set<string> =>
@@ -158,13 +187,15 @@ export function skillOptionLabels(data: PreviewData): Map<string, string> {
   return labels;
 }
 
-/** The records of the two skill menus. The main skill menu leaves out the hidden variants. */
-export function skillMenus(data: PreviewData): {
+export interface SkillMenus {
   mainSkillIds: ReadonlySet<string>;
   labels: ReadonlyMap<string, string>;
   main: SkillOption[];
   additional: SkillOption[];
-} {
+}
+
+/** The records of the two skill menus. The main skill menu leaves out the hidden variants. */
+export function skillMenus(data: PreviewData): SkillMenus {
   const mainSkillIds = mainSkillIdsOf(data);
   const labels = skillOptionLabels(data);
   const byId = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
@@ -314,6 +345,25 @@ export function mechanicSearch(data: PreviewData): { menu: MechanicCheck[]; sear
   });
   const menuNames = new Set(tagNames);
   return { menu: search.filter(({ name }) => menuNames.has(name)), search };
+}
+
+/** The snapshot for which the reasons in DECISION_ENTRIES were reviewed. */
+const REVIEWED_SNAPSHOT = "repoe-poe2@70f3cab9de23ffec9f1f514741074f02380405ab";
+
+/** The reviewed reason for a match, or null when the snapshot or the match has none. */
+export function reviewedReason(
+  match: RankRow["matches"][number],
+  skillId: string,
+  { preferences, snapshot }: Pick<Ranking, "preferences" | "snapshot">,
+): string | null {
+  const decision = match.evidence === "added" ? "add" : match.evidence === "uses" ? "uses" : null;
+  if (decision === null || !snapshot.snapshotId.split("|").includes(REVIEWED_SNAPSHOT)) return null;
+  const tags = preferences.find((preference) => preference.requestedName === match.preference)?.tagIds ?? [];
+  const reasons = DECISION_ENTRIES.filter(
+    (entry) =>
+      entry.previewVerified && entry.skillId === skillId && entry.decision === decision && tags.includes(entry.tagId),
+  ).map((entry) => entry.reason);
+  return [...new Set(reasons)].join(" ") || null;
 }
 
 export const evidenceLabel = (evidence: Evidence): string =>

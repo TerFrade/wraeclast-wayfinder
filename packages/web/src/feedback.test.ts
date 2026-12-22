@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { disabledReasonId, liveBlockers, offHandUnavailable } from "./feedback.js";
-import { initialChoices } from "./form.js";
+import { disabledReasonId, liveBlockers, offHandUnavailable, statusText, type Submission } from "./feedback.js";
+import { initialChoices, toBuildIntent } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
+import { previewAllSkills } from "./suggestions.js";
 
 const weaponTypes = [
   { id: "Warstaff", name: "Quarterstaves", keywordId: "Quarterstaff" },
@@ -64,5 +65,24 @@ describe("off-hand availability", () => {
 
   it("keeps the control available while the player types an incomplete name", () => {
     expect(offHandUnavailable("Quarterst", weaponTypes)).toBe(false);
+  });
+});
+
+describe("status text of the preview", () => {
+  it("names the data status first, and then the status of the last preview", () => {
+    const data = loadLocalPreviewData();
+    const ready = (choices: Partial<typeof initialChoices>): Submission => {
+      const result = previewAllSkills(toBuildIntent({ ...initialChoices, ...choices }), data);
+      if (!result.ok) throw new Error("Expected valid input");
+      return { status: "ready", result };
+    };
+    const matching = ready({ preferences: [{ mechanic: "Fire", weight: "medium" }] });
+    expect(statusText("loading", matching)).toBe("Loading the game data snapshot.");
+    expect(statusText("unavailable", matching)).toContain("Game data unavailable.");
+    expect(statusText("ready", { status: "initial" })).toBe("Choose your inputs, then preview skills.");
+    expect(statusText("ready", { status: "edited" })).toBe("Choices changed. Update preview.");
+    expect(statusText("ready", { status: "invalid", errors: [] })).toContain("Some choices need attention.");
+    expect(statusText("ready", matching)).toMatch(/^\d+ skills match your preferences\.$/);
+    expect(statusText("ready", ready({ mainSkill: "Lightning Bolt" }))).toBe("Preview blocked. Review the conflicts.");
   });
 });

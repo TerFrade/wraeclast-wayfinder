@@ -1,26 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
 import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
-import { DECISION_ENTRIES } from "../../data/src/tags/decisions.js";
-import type { previewSkills, SkillPreviewLabels } from "../../data/src/preview/browser.js";
+import type { SkillPreviewLabels } from "../../data/src/preview/browser.js";
 import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
-import { evidenceLabel, moreSuggestionsText, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
+import { blockingMessages, type PreviewResult } from "./feedback.js";
+import { evidenceLabel, moreSuggestionsText, reviewedReason, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
 import { Alert, AlertDescription, AlertTitle, Button, Card, Disclosure } from "./ui.js";
 import { ChevronDown, Check, Minus } from "lucide-react";
 
-export type PreviewResult = Extract<ReturnType<typeof previewSkills>, { ok: true }>;
-
 const disclosureHeader =
   "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm py-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden";
-
-export function blockingMessages({ ranking, characterSources }: PreviewResult): string[] {
-  return [
-    ...characterSources.blocking,
-    ...ranking.blocking,
-    ...(ranking.lockedProblem === null ? [] : [ranking.lockedProblem]),
-    ...(ranking.locked?.warnings.filter((message) => message.startsWith("CONFLICT:")) ?? []),
-  ];
-}
 
 function SkillBadges({ labels }: { labels: readonly string[] }) {
   return (
@@ -41,26 +30,14 @@ function Candidate({
   name,
   labels,
   hasUniqueVariant,
-  preferences,
-  reviewedSnapshot,
+  ranking,
 }: {
   row: RankRow;
   name: string;
   labels?: SkillPreviewLabels;
   hasUniqueVariant: boolean;
-  preferences: Ranking["preferences"];
-  reviewedSnapshot: boolean;
+  ranking: Pick<Ranking, "preferences" | "snapshot">;
 }) {
-  const reasonFor = (match: RankRow["matches"][number]) => {
-    const decision = match.evidence === "added" ? "add" : match.evidence === "uses" ? "uses" : null;
-    if (decision === null || !reviewedSnapshot) return null;
-    const tags = preferences.find((preference) => preference.requestedName === match.preference)?.tagIds ?? [];
-    const reasons = DECISION_ENTRIES.filter(
-      (entry) =>
-        entry.previewVerified && entry.skillId === row.id && entry.decision === decision && tags.includes(entry.tagId),
-    ).map((entry) => entry.reason);
-    return [...new Set(reasons)].join(" ") || null;
-  };
   return (
     <li className="min-w-0">
       <Disclosure>
@@ -98,7 +75,7 @@ function Candidate({
           {hasUniqueVariant && <p>The snapshot records a unique-item source. Its availability is unverified.</p>}
           <ul className="list-disc space-y-1 pl-4">
             {row.matches.map((match) => {
-              const reason = reasonFor(match);
+              const reason = reviewedReason(match, row.id, ranking);
               return (
                 <li key={match.preference}>
                   <strong className="font-semibold text-foreground">{match.preference}</strong>{" "}
@@ -367,10 +344,7 @@ export function Preview({
                   row={row}
                   name={skillLabels.get(row.id) ?? row.name}
                   labels={result.labelsById.get(row.id)}
-                  preferences={ranking.preferences}
-                  reviewedSnapshot={ranking.snapshot.snapshotId
-                    .split("|")
-                    .includes("repoe-poe2@70f3cab9de23ffec9f1f514741074f02380405ab")}
+                  ranking={ranking}
                   hasUniqueVariant={variantNames.has(row.name)}
                 />
               ))}

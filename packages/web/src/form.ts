@@ -16,6 +16,9 @@ export interface BuildChoices {
   preferences: { mechanic: string; weight: WeightLevel; source?: "manual" | "skill" }[];
 }
 
+/** The menu entry for an open choice. The choices hold an empty text for it. */
+export const ENGINE_CHOICE = "Let the engine decide";
+
 export const initialChoices: BuildChoices = {
   acquisitionMode: "ssf",
   mainSkill: "",
@@ -39,7 +42,7 @@ export function ascendancyOptions(
     .filter((item) => className === "" || item.className !== className)
     .map((item) => item.name);
   return {
-    options: ["Let the engine decide", ...matching, ...others],
+    options: [ENGINE_CHOICE, ...matching, ...others],
     dividerBefore: matching.length > 0 ? others[0] : undefined,
   };
 }

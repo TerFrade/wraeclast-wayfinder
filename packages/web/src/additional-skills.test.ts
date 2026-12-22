@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
 import {
   additionalSkillDescriptions,
+  additionalSkillRecords,
   additionalWeaponCheck,
   describePreferenceMatch,
   isTextMatch,
@@ -11,7 +12,9 @@ import {
   scoreAdditionalSkills,
 } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { skillOptionLabels } from "./suggestions.js";
+import { checkSkillAscendancies } from "../../data/src/preview/character.js";
+import { initialChoices, type BuildChoices } from "./form.js";
+import { mapChoices, skillMenus, skillOptionLabels } from "./suggestions.js";
 
 describe("additional skill menu with the local snapshot", () => {
   const data = () => loadLocalPreviewData();
@@ -165,5 +168,27 @@ describe("additional skill menu with the local snapshot", () => {
         grantedSkills: ice.grantedSkills.map((grant) => ({ ...grant, description: " " })),
       }),
     ).toEqual([]);
+  });
+});
+
+describe("records of the selected additional skills", () => {
+  it("gives each row its own record when the roles are mixed", () => {
+    const data = loadLocalPreviewData();
+    const names = [
+      ["Fireball", "interested"],
+      ["Demon Form", "required"],
+      ["Hollow Form", "interested"],
+      ["Ice Strike", "required"],
+    ] as const;
+    const additionalSkills: BuildChoices["additionalSkills"] = names.map(([name, mode]) => ({ name, mode }));
+    const mapped = mapChoices({ ...initialChoices, additionalSkills }, data, skillMenus(data).mainSkillIds);
+    const records = additionalSkillRecords(additionalSkills, mapped, checkSkillAscendancies(mapped, data));
+    expect(records.map(({ record }) => record?.requestedName)).toEqual(names.map(([name]) => name));
+    expect(records.map(({ requirement }) => requirement?.message.includes("Infernalist") ?? false)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
 });
