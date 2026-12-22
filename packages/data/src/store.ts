@@ -27,10 +27,6 @@ export function blobPath(blobs: string, sha256: string): string {
   return join(blobs, sha256.slice(0, 2), sha256);
 }
 
-export function blobExists(blobs: string, sha256: string): boolean {
-  return existsSync(blobPath(blobs, sha256));
-}
-
 /**
  * Check one store folder with lstat. A missing folder is fine. A link, a junction or a plain file is an error.
  * The tool never follows a link in the store, because a link can lead to a folder outside the store.

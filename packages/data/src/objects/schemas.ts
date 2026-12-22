@@ -348,7 +348,6 @@ export const objectSummary = z.strictObject({
     duplicateRecommendedSupportsRemoved: z.number().int(),
   }),
 });
-export type ObjectSummary = z.infer<typeof objectSummary>;
 
 export const objectSet = z.strictObject({
   schemaVersion: z.literal(OBJECTS_SCHEMA_VERSION),

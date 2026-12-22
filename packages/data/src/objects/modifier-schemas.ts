@@ -269,7 +269,6 @@ export const modifierSummary = z.strictObject({
   }),
   strictJson: z.array(z.strictObject({ sourceId: z.string(), file: z.string(), parses: z.boolean(), entries: count, entriesWithEnglish: count })),
 });
-export type ModifierSummary = z.infer<typeof modifierSummary>;
 
 export const modifierSet = z.strictObject({
   schemaVersion: z.literal(MODIFIERS_SCHEMA_VERSION),

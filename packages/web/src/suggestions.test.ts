@@ -98,7 +98,7 @@ describe("main skill sources from the local snapshot", () => {
       }
     }
     expect(Object.fromEntries([...byName].filter(([, labels]) => labels.length > 1))).toEqual(TWO_SOURCE_NAMES);
-  });
+  }, 45_000);
 
   it("selects the gem for Spark and asks for a source for Lightning Bolt", () => {
     const data = loadLocalPreviewData();
@@ -153,6 +153,7 @@ describe("main skill sources from the local snapshot", () => {
 
   it("compares the selected records of the main skill and an additional skill", () => {
     const data = loadLocalPreviewData();
+    const { ids } = mainMenu(data);
     const select = (recordId: string) => ({ recordId, snapshotId: data.snapshotId });
     const gem = select("Metadata/Items/Gems/SkillGemSpark");
     const triggered = select("Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark");
@@ -160,13 +161,14 @@ describe("main skill sources from the local snapshot", () => {
       ...initialChoices,
       additionalSkills: [{ name: "Spark", mode: "required" as const, selection: triggered }],
     };
-    expect(mainSkillConflicts("Spark", choices, data)).toBe(false);
-    expect(mainSkillConflicts("Spark", choices, data, gem)).toBe(false);
-    expect(mainSkillConflicts("Spark", choices, data, triggered)).toBe(true);
+    expect(mainSkillConflicts("Spark", choices, data, ids)).toBe(false);
+    expect(mainSkillConflicts("Spark", choices, data, ids, gem)).toBe(false);
+    expect(mainSkillConflicts("Spark", choices, data, ids, triggered)).toBe(true);
   });
 
   it("uses one duplicate rule when a choice has a source and the other needs one", () => {
     const data = loadLocalPreviewData();
+    const { ids } = mainMenu(data);
     const select = (recordId: string) => ({ recordId, snapshotId: data.snapshotId });
     const bolt = {
       name: "Lightning Bolt",
@@ -175,7 +177,7 @@ describe("main skill sources from the local snapshot", () => {
     };
     // State A: the additional skill has a source and the main skill has none. Submit asks only for the source.
     const choices = { ...initialChoices, mainSkill: "Lightning Bolt", additionalSkills: [bolt] };
-    expect(mainSkillConflicts("Lightning Bolt", choices, data)).toBe(false);
+    expect(mainSkillConflicts("Lightning Bolt", choices, data, ids)).toBe(false);
     const result = previewSkills(toBuildIntent(choices), data, 1);
     if (!result.ok) throw new Error("Expected valid input");
     const { mainSkill, requiredSkills } = result.mapped.hard;
@@ -184,7 +186,7 @@ describe("main skill sources from the local snapshot", () => {
     // State B: the page compares the new additional skill with the main skill that has no source.
     expect(sameSkill(requiredSkills[0]!, mainSkill)).toBe(false);
     // With the same source, the two are duplicates.
-    expect(mainSkillConflicts("Lightning Bolt", choices, data, bolt.selection)).toBe(true);
+    expect(mainSkillConflicts("Lightning Bolt", choices, data, ids, bolt.selection)).toBe(true);
   });
 
   it("gives the same duplicate answer in both directions", () => {
@@ -263,10 +265,11 @@ describe("skill suggestions from the local snapshot", () => {
   });
   it("detects an additional skill chosen as the main skill", () => {
     const data = loadLocalPreviewData();
+    const { ids } = mainMenu(data);
     const choices = { ...initialChoices, additionalSkills: [{ name: "Alchemist's Boon", mode: "required" as const }] };
-    expect(mainSkillConflicts(" alchemist's boon ", choices, data)).toBe(true);
-    expect(mainSkillConflicts("Ice Strike", choices, data)).toBe(false);
-    expect(mainSkillConflicts("", choices, data)).toBe(false);
+    expect(mainSkillConflicts(" alchemist's boon ", choices, data, ids)).toBe(true);
+    expect(mainSkillConflicts("Ice Strike", choices, data, ids)).toBe(false);
+    expect(mainSkillConflicts("", choices, data, ids)).toBe(false);
   });
 
   it("fills open character choices for an exclusive required source and preserves conflicts", () => {

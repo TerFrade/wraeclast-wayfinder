@@ -85,6 +85,10 @@ export interface SkillPreviewLabels {
   descriptions?: string[];
 }
 
+/** The text without its link marks: "[Fire]" becomes "Fire" and "[Fire|fire damage]" becomes "fire damage". */
+export const withoutLinkMarks = (text: string): string =>
+  text.replace(/\[([^\]|]+)(?:\|([^\]]+))?\]/g, (_mark, key: string, display: string | undefined) => display ?? key);
+
 function skillLabels(row: RankRow, skill: PreviewData["objects"]["skills"][number], data: PreviewData): SkillPreviewLabels {
   const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = data.rules;
   const sourceData = { grants, links, sources };
@@ -99,7 +103,7 @@ function skillLabels(row: RankRow, skill: PreviewData["objects"]["skills"][numbe
     sources: [...new Set(badges)],
     needs: row.needs.filter((need) => need !== combinedSources && (!redundant || need !== UNSTATED_WEAPON_NEED)),
     showUnknownWeapon: row.weapon === "unknown" && !redundant,
-    descriptions: [...new Set(skill.grantedSkills.flatMap((granted) => !granted.description?.trim() ? [] : [granted.description.replace(/\[([^\]|]+)(?:\|([^\]]+))?\]/g, (_mark, key: string, display: string | undefined) => display ?? key)]))],
+    descriptions: [...new Set(skill.grantedSkills.flatMap((granted) => !granted.description?.trim() ? [] : [withoutLinkMarks(granted.description)]))],
   };
 }
 

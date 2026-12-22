@@ -2,7 +2,38 @@ import type { PreviewData } from "../../data/src/preview/browser.js";
 import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 import { previewSkills } from "../../data/src/preview/browser.js";
 import { toBuildIntent, type BuildChoices } from "./form.js";
-import { blockingMessages, type PreviewResult } from "./preview.js";
+import type { IntentError } from "../../data/src/intent/schema.js";
+import { suggestionList } from "./suggestions.js";
+
+export type PreviewResult = Extract<ReturnType<typeof previewSkills>, { ok: true }>;
+
+export type DataState = { status: "loading" | "unavailable" } | { status: "ready"; data: PreviewData };
+
+export type Submission =
+  | { status: "initial" | "edited" }
+  | { status: "invalid"; errors: IntentError[] }
+  | { status: "ready"; result: PreviewResult };
+
+export function blockingMessages({ ranking, characterSources }: PreviewResult): string[] {
+  return [
+    ...characterSources.blocking,
+    ...ranking.blocking,
+    ...(ranking.lockedProblem === null ? [] : [ranking.lockedProblem]),
+    ...(ranking.locked?.warnings.filter((message) => message.startsWith("CONFLICT:")) ?? []),
+  ];
+}
+
+/** The status line of the preview section. */
+export function statusText(data: DataState["status"], submission: Submission): string {
+  if (data === "loading") return "Loading the game data snapshot.";
+  if (data === "unavailable") return "Game data unavailable. Prepare the local snapshot and reload this page.";
+  if (submission.status === "edited") return "Choices changed. Update preview.";
+  if (submission.status === "invalid") return "Some choices need attention. Check the highlighted fields.";
+  if (submission.status !== "ready") return "Choose your inputs, then preview skills.";
+  if (blockingMessages(submission.result).length > 0) return "Preview blocked. Review the conflicts.";
+  const { total, message } = suggestionList(submission.result.ranking);
+  return message ?? (total === 1 ? "1 skill matches your preferences." : `${total} skills match your preferences.`);
+}
 
 type WeaponChoice = Pick<PreviewData["objects"]["weaponTypes"][number], "name" | "id" | "keywordId">;
 
@@ -64,6 +95,9 @@ export function disabledReasonId(state: {
 export const chooseSourceMessage = (name: string): string =>
   `“${name}” has more than one source. Choose one from the list.`;
 
+export const alreadyAdditionalMessage = (name: string): string =>
+  `${name.trim()} is already an additional skill. Remove it there first.`;
+
 export function mainSkillIssue(
   { mapped, ranking }: PreviewResult,
   weaponRequirements?: ReadonlyMap<string, string>,
@@ -81,4 +115,67 @@ export function mainSkillIssue(
       : `${locked.name} can’t be used with the selected equipment. Its weapon requirement is ${requirement}.`;
   }
   return locked?.warnings.find((warning) => warning.startsWith("CONFLICT:"));
+}
+
+/** The problem of one field in the last preview. path is the place of the field in the build intent. */
+export function issueFor(
+  submission: Submission,
+  path: string,
+  weaponRequirements?: ReadonlyMap<string, string>,
+): string | undefined {
+  if (submission.status === "invalid") return submission.errors.find((error) => error.path === path)?.message;
+  if (submission.status !== "ready") return undefined;
+  if (path === "target.mainSkill.requestedName") return mainSkillIssue(submission.result, weaponRequirements);
+  const { mapped } = submission.result;
+  const entry = mapped.report.find((item) => item.blocking && item.path === path);
+  if (entry !== undefined) return entry.reason ?? entry.note ?? "Review this choice.";
+  if (path === "weapon.requestedName" && mapped.hard.equipmentPair?.state === "conflict")
+    return mapped.hard.equipmentPair.message ?? "These items cannot be used together.";
+  return undefined;
+}
+
+export interface FieldFeedback {
+  message: string | undefined;
+  /** Only a field without a message shows its notice. */
+  notice: string | undefined;
+  invalid: boolean;
+  describedBy: string | undefined;
+  /** Nothing more important hides the help text. */
+  showHelp: boolean;
+}
+
+/** What one field shows. The first message counts. The field points to one text only, the most important one. */
+export function fieldFeedback(
+  id: string,
+  {
+    messages,
+    notice,
+    characterConflict = false,
+    helpId,
+  }: {
+    messages: readonly (string | undefined)[];
+    notice?: string | undefined;
+    /** The character conflict above the form is about this field. */
+    characterConflict?: boolean;
+    /** The ID of the help text, when the field has one now. */
+    helpId?: string | undefined;
+  },
+): FieldFeedback {
+  const message = messages.find(Boolean);
+  const shownNotice = message === undefined ? notice : undefined;
+  const describedBy =
+    message !== undefined
+      ? `${id}-message`
+      : characterConflict
+        ? "character-conflict"
+        : shownNotice
+          ? `${id}-notice`
+          : helpId;
+  return {
+    message,
+    notice: shownNotice,
+    invalid: message !== undefined || characterConflict,
+    describedBy,
+    showHelp: helpId !== undefined && describedBy === helpId,
+  };
 }

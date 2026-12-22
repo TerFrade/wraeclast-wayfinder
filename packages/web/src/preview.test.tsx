@@ -515,7 +515,7 @@ describe("preview presentation with local data", () => {
   it("shows the GGG notice at the bottom before the data is there", async () => {
     vi.stubGlobal("document", { getElementById: () => null });
     try {
-      const { App } = await import("./main.js");
+      const { App } = await import("./app.js");
       const text = renderToStaticMarkup(<App />).replaceAll("&#x27;", "'");
       expect(text).toContain("Loading the game data snapshot.");
       expect(text).toMatch(

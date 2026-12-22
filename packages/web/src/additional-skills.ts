@@ -1,6 +1,9 @@
-import { makeFilters } from "../../data/src/blueprint/filters.js";
+import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
-import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
+import { previewSkills, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
+import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
+import { isTriggeredSkill, skillSourceWays } from "../../data/src/rank/needs.js";
+import type { MappedIntent } from "../../data/src/intent/map.js";
 import type { RankMatch } from "../../data/src/rank/rank.js";
 import { requirementOf } from "../../data/src/rank/weapons.js";
 import { LEVEL_POINTS } from "../../data/src/blueprint/rules.js";
@@ -115,16 +118,77 @@ export function preferenceMatchLabels(matches: readonly RankMatch[]) {
 export function additionalSkillDescriptions(skill: Skill): string[] {
   return [
     ...new Set(
-      skill.grantedSkills.flatMap((grant) =>
-        grant.description?.trim()
-          ? [
-              grant.description.replace(
-                /\[([^\]|]+)(?:\|([^\]]+))?\]/g,
-                (_mark, key: string, display: string | undefined) => display ?? key,
-              ),
-            ]
-          : [],
-      ),
+      skill.grantedSkills.flatMap((grant) => (grant.description?.trim() ? [withoutLinkMarks(grant.description)] : [])),
     ),
   ];
+}
+
+type CharacterSources = ReturnType<typeof checkSkillAscendancies>;
+
+/**
+ * The record and the character requirement of each selected skill, in the order of the page.
+ * The mapped data has one list for each role, so the place in the list counts only the skills with the same role.
+ */
+export function additionalSkillRecords(
+  skills: BuildChoices["additionalSkills"],
+  mapped: MappedIntent | undefined,
+  characterSources: CharacterSources | undefined,
+) {
+  return skills.map((skill, index) => {
+    const place = skills.slice(0, index).filter((item) => item.mode === skill.mode).length;
+    return skill.mode === "required"
+      ? { skill, record: mapped?.hard.requiredSkills[place], requirement: characterSources?.required[place] }
+      : { skill, record: mapped?.inspiration.skills[place], requirement: characterSources?.interested[place] };
+  });
+}
+
+/** What the page shows for each selected additional skill. */
+export function additionalSkillRows(
+  skills: BuildChoices["additionalSkills"],
+  {
+    data,
+    mapped,
+    characterSources,
+    labels,
+    checks,
+    scores,
+  }: {
+    data: PreviewData | undefined;
+    mapped: MappedIntent | undefined;
+    characterSources: CharacterSources | undefined;
+    labels: ReadonlyMap<string, string>;
+    checks: ReadonlyMap<string, { reason: string | undefined }>;
+    scores: ReturnType<typeof scoreAdditionalSkills>["rows"];
+  },
+) {
+  return additionalSkillRecords(skills, mapped, characterSources).map(
+    ({ skill: { name, mode }, record, requirement }) => {
+      const skill = data?.objects.skills.find((item) => item.id === record?.resolvedId);
+      const label = skill ? (labels.get(skill.id) ?? name) : name;
+      const match = skill ? scores.get(skill.id) : undefined;
+      return {
+        name,
+        mode,
+        /** The source part of the label. A plain name has none. */
+        source: label.startsWith(`${name} · `) ? label.slice(name.length + 3) : null,
+        triggered: skill !== undefined && isTriggeredSkill(skill),
+        requirement,
+        weaponReason: checks.get(label)?.reason,
+        score: match?.score ?? null,
+        matches: (match?.matches ?? []).map(describePreferenceMatch),
+        sources:
+          skill && data
+            ? skillSourceWays(
+                skill,
+                {
+                  grants: data.rules.itemGrants,
+                  links: data.rules.ascendancyLinks,
+                  sources: data.rules.itemSources,
+                },
+                data.uncutGemSources,
+              )
+            : [],
+      };
+    },
+  );
 }
