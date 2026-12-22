@@ -13,7 +13,8 @@ const weaponTypes = [
 ];
 
 describe("reason for a disabled preview button", () => {
-  const id = (live: ReturnType<typeof liveBlockers>) => disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: undefined, live });
+  const id = (live: ReturnType<typeof liveBlockers>) =>
+    disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: undefined, live });
 
   it("points to the main skill field only when the source is the only blocker", () => {
     const data = loadLocalPreviewData();
@@ -37,9 +38,15 @@ describe("reason for a disabled preview button", () => {
 
   it("points to the reason that the page shows first", () => {
     const live = { blocked: true, sourceNeeded: false, notice: "Reason" };
-    expect(disabledReasonId({ ready: false, characterConflict: true, equipmentConflictField: "weapon", live })).toBe("preview-status");
-    expect(disabledReasonId({ ready: true, characterConflict: true, equipmentConflictField: "weapon", live })).toBe("character-conflict");
-    expect(disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: "offHand", live })).toBe("offHand-message");
+    expect(disabledReasonId({ ready: false, characterConflict: true, equipmentConflictField: "weapon", live })).toBe(
+      "preview-status",
+    );
+    expect(disabledReasonId({ ready: true, characterConflict: true, equipmentConflictField: "weapon", live })).toBe(
+      "character-conflict",
+    );
+    expect(disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: "offHand", live })).toBe(
+      "offHand-message",
+    );
   });
 });
 
