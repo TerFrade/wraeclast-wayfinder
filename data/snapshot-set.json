@@ -3,6 +3,6 @@
   "sources": {
     "ggg-skilltree": { "commit": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18", "patchVerified": false },
     "repoe-poe2": { "commit": "70f3cab9de23ffec9f1f514741074f02380405ab", "patchVerified": false },
-    "pob-data-poe2": { "commit": "275a1631b48f146f6361b61f148588f482b6627a", "patchVerified": false }
+    "pob-data-poe2": { "commit": "879a078b4b592e8429820197e26218cac3194600", "patchVerified": false }
   }
 }

@@ -57,11 +57,15 @@ interface EquipmentOption {
   offHand?: readonly string[];
 }
 
-/** What one requirement text means. "group" is an "Any ... Martial Weapon" text. Its words give the three flags. */
+/**
+ * What one requirement text means. "group" is an "Any ... Martial Weapon" text. Its words give the three flags.
+ * "not-weapon" is a text that names something else. It gives the answer "unknown" and stops the inferred rules.
+ */
 export type Requirement =
   | { kind: "weapons"; ids: readonly string[]; equipment?: readonly EquipmentOption[] }
   | { kind: "group"; excluded: readonly string[]; melee: boolean; unarmed: boolean }
-  | { kind: "shield"; shields: "any" | "armoured" | "parrying" | "parrying-or-thrown" };
+  | { kind: "shield"; shields: "any" | "armoured" | "parrying" | "parrying-or-thrown" }
+  | { kind: "not-weapon" };
 
 const only = (...ids: string[]): Requirement => ({ kind: "weapons", ids });
 const group = (text: string): Requirement => ({ kind: "group", excluded: text.includes("non-Talisman") ? ["Talisman"] : [], melee: text.includes("Melee"), unarmed: text.includes("Unarmed") });
@@ -71,7 +75,15 @@ const ARMOURED_SHIELD: Requirement = { kind: "shield", shields: "armoured" };
 const SWORDS = ["One Hand Sword", "Two Hand Sword"] as const;
 const DUAL_SWORDS: readonly EquipmentOption[] = SWORDS.map((main) => ({ main, offHand: SWORDS }));
 
-/** Each weaponRequirements value of the snapshot. A new value stops the load. */
+/** The weaponRequirements values that are not a weapon. "The Unborn Lich" is on the gem "Soul Crystal: {0}". */
+export const NOT_WEAPON_TEXTS: readonly string[] = ["The Unborn Lich"];
+
+/**
+ * Each weaponRequirements value of the snapshot that is a weapon. A value that is not here and not in NOT_WEAPON_TEXTS stops the load.
+ * For a text with weapon pairs, the ids are the weapons that are usable when the off hand is not stated.
+ * A main weapon of a pair that is not in the ids gives "unknown", because the answer depends on the off hand.
+ * The equipment alternatives also consider two-handed swords where the pair can depend on Giant's Blood.
+ */
 export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   Bow: only("Bow"),
   Crossbow: only("Crossbow"),
@@ -87,45 +99,32 @@ export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
   "Armoured Shield": ARMOURED_SHIELD,
   "Any Shield": ANY_SHIELD,
-};
-
-export function requirementOf(text: string): Requirement {
-  const found = Object.hasOwn(REQUIREMENT_TEXTS, text) ? REQUIREMENT_TEXTS[text] : undefined;
-  if (found === undefined) throw new Error(`Source data is not valid: the weaponRequirements value "${text}" has no meaning in REQUIREMENT_TEXTS.`);
-  return found;
-}
-
-/**
- * Each weapon text of the poe2db lines. A new text stops the load. The ids keep the single-weapon answers.
- * The equipment alternatives also consider two-handed swords where the pair can depend on Giant's Blood.
- */
-export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
-  Bows: only("Bow"),
-  Claws: only("Claw"),
-  Crossbows: only("Crossbow"),
-  Daggers: only("Dagger"),
-  Flails: only("Flail"),
-  Quarterstaves: only("Warstaff"),
-  Spears: only("Spear"),
-  Talismans: only("Talisman"),
-  Traps: only("TrapTool"),
-  Unarmed: only("Unarmed"),
-  Wands: only("Wand"),
-  "One Hand Axes": only("One Hand Axe"),
-  "One Hand Maces": only("One Hand Mace"),
-  "One Hand Swords": only("One Hand Sword"),
-  "Two Hand Maces": only("Two Hand Mace"),
-  "Two Hand Swords": only("Two Hand Sword"),
-  "One Hand Maces, Two Hand Maces": only("One Hand Mace", "Two Hand Mace"),
-  "One Hand Swords, Two Hand Swords": only("One Hand Sword", "Two Hand Sword"),
-  "Bows, Spears": only("Bow", "Spear"),
-  "Bows, Spears, Crossbows": only("Bow", "Spear", "Crossbow"),
+  Dagger: only("Dagger"),
+  "One Hand Sword": only("One Hand Sword"),
+  "Two Hand Sword": only("Two Hand Sword"),
+  "One Hand Sword, Two Hand Sword": only(...SWORDS),
   "Dual Swords": { kind: "weapons", ids: ["One Hand Sword"], equipment: DUAL_SWORDS },
   "Dual Swords, Two Hand Sword": { kind: "weapons", ids: SWORDS, equipment: [...DUAL_SWORDS, { main: "Two Hand Sword" }] },
   "Dagger & Parrying Shield, Dual Daggers": { kind: "weapons", ids: ["Dagger"], equipment: [{ main: "Dagger", offHand: ["Dagger", "Buckler", "Targe"] }] },
-  ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
-  "Armoured Shield": ARMOURED_SHIELD,
-  "Any Shield": ANY_SHIELD,
+};
+
+export function requirementOf(text: string): Requirement {
+  if (NOT_WEAPON_TEXTS.includes(text)) return { kind: "not-weapon" };
+  const found = Object.hasOwn(REQUIREMENT_TEXTS, text) ? REQUIREMENT_TEXTS[text] : undefined;
+  if (found === undefined) throw new Error(`Source data is not valid: the weaponRequirements value "${text}" has no meaning in REQUIREMENT_TEXTS and is not in NOT_WEAPON_TEXTS.`);
+  return found;
+}
+
+/** Each weapon text of the poe2db lines. A new text stops the load. */
+export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
+  Claws: only("Claw"),
+  Flails: only("Flail"),
+  Spears: only("Spear"),
+  Traps: only("TrapTool"),
+  Wands: only("Wand"),
+  "One Hand Axes": only("One Hand Axe"),
+  "One Hand Maces, Two Hand Maces": only("One Hand Mace", "Two Hand Mace"),
+  ...groups("Any Martial Weapon, Unarmed"),
   "Bucklers, Targes": { kind: "shield", shields: "parrying" },
   "Bucklers, Thrown Shield, Targes": { kind: "shield", shields: "parrying-or-thrown" },
 };
@@ -293,8 +292,11 @@ function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData
   const fromText = (r: Requirement, source: WeaponSource): WeaponAnswer => {
     const say = (usable: boolean): WeaponAnswer => ({ state: usable ? "usable" : "not-usable", source });
     // The data does not state which weapons leave a hand free for a shield.
-    if (r.kind === "shield") return UNKNOWN;
-    if (r.kind === "weapons") return say(r.ids.includes(weaponTypeId));
+    if (r.kind === "shield" || r.kind === "not-weapon") return UNKNOWN;
+    if (r.kind === "weapons") {
+      if (r.ids.includes(weaponTypeId)) return say(true);
+      return r.equipment?.some((option) => option.main === weaponTypeId) ? UNKNOWN : say(false);
+    }
     if (r.excluded.includes(weaponTypeId)) return say(false);
     // A PoB weapon list has priority over the general group.
     if (listed) return fromList();

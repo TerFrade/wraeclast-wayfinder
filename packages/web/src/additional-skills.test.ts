@@ -1,13 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
-import { readPreviewData } from "../../data/src/preview/browser.js";
-import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
+import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, isTextMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
+import { loadLocalPreviewData } from "./local-preview-data.js";
 import { skillOptionLabels } from "./suggestions.js";
 
-const file = new URL("../public/build/preview-data.json", import.meta.url);
-describe.skipIf(!existsSync(file))("additional skill menu with the local snapshot", () => {
-  const data = () => readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+describe("additional skill menu with the local snapshot", () => {
+  const data = () => loadLocalPreviewData();
 
   it("scores the full catalogue with the existing weights and exposes unknown preferences", () => {
     const snapshot = data();
@@ -57,12 +55,14 @@ describe.skipIf(!existsSync(file))("additional skill menu with the local snapsho
 
   it("resolves case-insensitive names and requires an explicit source for ambiguous names", () => {
     const snapshot = data();
-    const skills = snapshot.objects.skills.filter((skill) => ["Ice Strike", "Spark"].includes(skill.displayName));
-    const labels = skillOptionLabels(skills, snapshot);
+    const skills = snapshot.objects.skills.filter((skill) => ["Ice Strike", "Spark", "Lightning Bolt"].includes(skill.displayName));
+    const labels = skillOptionLabels(snapshot);
     const options = skills.map((skill) => ({ skill, label: labels.get(skill.id)! }));
     expect(resolveAdditionalOption(" ice strike ", options)?.skill.displayName).toBe("Ice Strike");
-    expect(resolveAdditionalOption("spark", options)).toBeUndefined();
-    expect(resolveAdditionalOption(options.find(({ skill }) => skill.displayName === "Spark")!.label.toLowerCase(), options)?.skill.displayName).toBe("Spark");
+    // The plain name means the skill gem. A name with no gem needs a source.
+    expect(resolveAdditionalOption("spark", options)?.skill.id).toBe("Metadata/Items/Gems/SkillGemSpark");
+    expect(resolveAdditionalOption("lightning bolt", options)).toBeUndefined();
+    for (const option of options) expect(resolveAdditionalOption(option.label.toLowerCase(), options)).toBe(option);
   });
 
   it("qualifies text-based matches instead of asserting a mechanic relationship", () => {
@@ -81,8 +81,9 @@ describe.skipIf(!existsSync(file))("additional skill menu with the local snapsho
     ]);
     expect(labels.map((item) => item.label)).toEqual(["Attack · High +4", "Fire · Medium +2", "Cold · Medium +2", "Conditional · Low +1 (text match, unconfirmed)", "Lightning · Low +1 (text match, unconfirmed)", "Bleeding · Low +1 (text match, unconfirmed)"]);
     expect(labels[3]?.description).toContain("conditions not confirmed");
-    expect(labels[3]?.shortLabel).toBe("Conditional* · Low");
-    expect(labels[1]?.shortLabel).toBe("Fire · Medium");
+    // Each kind of text evidence has the star: "text", "added" and "uses".
+    expect(labels.map((item) => item.shortLabel)).toEqual(["Attack · High", "Fire · Medium", "Cold · Medium", "Conditional* · Low", "Lightning* · Low", "Bleeding* · Low"]);
+    expect((["tag", "skill-kind", "text", "added", "uses"] as const).filter((evidence) => isTextMatch({ evidence }))).toEqual(["text", "added", "uses"]);
   });
 
   it("uses the snapshot descriptions and preserves missing descriptions as unknown", () => {

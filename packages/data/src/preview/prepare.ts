@@ -6,6 +6,7 @@ import { grantOnlySkills } from "../rank/needs.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
 import { loadPoe2dbRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { buildSourceEvidence, skillSourcesOf } from "../skill-sources.js";
 import { PREVIEW_DATA_VERSION, type PreviewDataFile } from "./browser.js";
 
 // COMMUNITY EVIDENCE for 1.0.0: https://poe2db.tw/Alchemists_Boon.
@@ -47,5 +48,6 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
       ...source, itemClasses: [...source.itemClasses], itemNames: [...(source.itemNames ?? [])],
     }]),
     uncutGemSources,
+    skillSources: [...skillSourcesOf(buildSourceEvidence(set, objects), objects.skills, ascendancyLinks, itemSources)],
   };
 }

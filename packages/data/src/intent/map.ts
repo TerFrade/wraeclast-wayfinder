@@ -13,10 +13,10 @@ import type { ObjectSet } from "../objects/schemas.js";
 import { checkEquipmentPair, isOffHandItem, OFF_HAND_ITEM_IDS, type EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
-import { INTENT_SCHEMA_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
+import { ADDITIONAL_SKILLS_VERSION, INTENT_SCHEMA_VERSION, intentVersionHas, MAIN_SKILL_SOURCE_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
 import { KNOWN_UNRESOLVED, SYNONYMS, type EvidenceLevel, type Synonym, type SynonymTargetType } from "./synonyms.js";
 
-export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier" | "snapshot-selection";
+export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier" | "snapshot-selection" | "skill-gem-default";
 /** The type of a resolved object. "modifier" is a phase 2C modifier object. It is not a synonym target type. */
 export type ResolvedType = SynonymTargetType | "modifier" | "offHandItem";
 export const MODIFIER_HARD_NOTE = "The mapper records the modifier. Hard requirements and exclusions do not check modifiers against skills yet.";
@@ -275,6 +275,15 @@ function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, s
 
 // ---- Mapping ----
 
+/**
+ * The record that a plain skill name means, from all records with that name: the only record, or the only gem that the
+ * player can cut (crafting level above 0). null when the player must select a source. The mapper and the menu use it.
+ */
+export function plainNameSkill<T extends { craftingLevel: number }>(records: readonly T[]): T | null {
+  const gems = records.filter((x) => x.craftingLevel > 0);
+  return (records.length === 1 ? records[0] : gems.length === 1 ? gems[0] : null) ?? null;
+}
+
 const OFF_HAND_NAMES: Record<(typeof OFF_HAND_ITEM_IDS)[number], { display: string; plural: string }> = {
   Shield: { display: "Shield", plural: "Shields" },
   Buckler: { display: "Buckler", plural: "Bucklers" },
@@ -327,8 +336,13 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   const report: ReportEntry[] = [];
   const notes: string[] = [];
 
-  const run = (idx: NameIndex, section: ReportSection, mode: IntentMode | null, path: string, name: string, useMarks: boolean): Mapped => {
-    const o = resolveName(idx, name, useMarks ? marks : null, synonyms, modifiers);
+  const run = (idx: NameIndex, section: ReportSection, mode: IntentMode | null, path: string, name: string, useMarks: boolean, gemDefault = false): Mapped => {
+    let o = resolveName(idx, name, useMarks ? marks : null, synonyms, modifiers);
+    if (gemDefault && o.status === "ambiguous") {
+      const ids = new Set(o.candidates);
+      const gem = plainNameSkill(objects.skills.filter((x) => ids.has(x.id)));
+      if (gem !== null) o = { status: "resolved", id: gem.id, rule: "skill-gem-default", synonym: null };
+    }
     const hard = section === "hard";
     const base = { path, section, mode, requestedName: name, evidence: null, evidenceLevel: null } as const;
     if (o.status === "resolved") {
@@ -522,6 +536,25 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
     definition: unarmedKw?.definition ?? null,
   };
 
+  /** Why the main skill cannot use a selected record. Additional skills do not use this check. */
+  const mainRecordProblem = (requestedName: string, record: ObjectSet["skills"][number]): string | null => {
+    if (record.displayName.trim().toLowerCase() !== requestedName.trim().toLowerCase()) return `The selected skill record has the name "${record.displayName}", not "${requestedName}". Select the skill again.`;
+    if (options?.mainSkillIds?.has(record.id) === false) return "The selected skill record is not in the list of main skills. Select a different source.";
+    return null;
+  };
+
+  /** A selected record wins over the name. The main skill and the additional skills use this function. */
+  const selectedSkill = (idx: NameIndex, skill: { requestedName: string; selection?: { recordId: string; snapshotId: string } | undefined }, section: ReportSection, mode: IntentMode | null, path: string, gemDefault = false, recordProblem: typeof mainRecordProblem = () => null): Mapped => {
+    if (skill.selection === undefined) return run(idx, section, mode, path, skill.requestedName, false, gemDefault);
+    const record = objects.skills.find((item) => item.id === skill.selection!.recordId);
+    const reason = skill.selection.snapshotId !== snapshotIdOf(objects) || record === undefined
+      ? "The selected skill record is not present in this snapshot. Select it again." : recordProblem(skill.requestedName, record);
+    const valid = reason === null;
+    const result: Mapped = { requestedName: skill.requestedName, status: valid ? "resolved" : "unresolved", resolvedId: valid ? record!.id : null, resolvedName: valid ? record!.displayName : null, rule: valid ? "snapshot-selection" : null, candidates: [], reason };
+    report.push({ path, section, mode, requestedName: skill.requestedName, status: result.status, rule: result.rule, resolvedType: valid ? "skill" : null, resolvedId: result.resolvedId, candidates: [], reason, evidence: null, evidenceLevel: null, blocking: !valid && section === "hard" });
+    return result;
+  };
+
   // Main skill and its source (D-036).
   const ms = intent.target.mainSkill;
   const sourceType: SourceType = ms.sourceType ?? "unspecified";
@@ -550,9 +583,9 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
     mainMapped = { requestedName: ms.requestedName, status: "not-checkable", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason };
     sourceCheck = "not-checkable-yet";
   } else {
-    mainMapped = run(mainSkillIdx, "hard", ms.mode, "target.mainSkill.requestedName", ms.requestedName, false);
+    mainMapped = selectedSkill(mainSkillIdx, { requestedName: ms.requestedName, selection: ms.selection }, "hard", ms.mode, "target.mainSkill.requestedName", intentVersionHas(intent.schemaVersion, MAIN_SKILL_SOURCE_VERSION), mainRecordProblem);
     sourceCheck = mainMapped.status === "resolved" ? "gem-found" : mainMapped.status === "ambiguous" ? "gem-ambiguous" : "gem-not-found";
-    if (mainMapped.status === "unresolved" && sourceType === "unspecified") {
+    if (mainMapped.status === "unresolved" && sourceType === "unspecified" && ms.selection === undefined) {
       // The source is open, so another source can still hold the skill. Say so.
       const e = report[report.length - 1]!;
       e.reason = `${e.reason ?? ""} The source type is unspecified, so a source other than a gem can still exist.`;
@@ -618,18 +651,9 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   excludedMechanics.forEach((m, i) => twinNote(`exclusions[${i}].requestedMechanic`, m));
   prefMechanics.forEach((m, i) => twinNote(`preferences[${i}].mechanic`, m));
 
-  const additionalSkillIdx = intent.schemaVersion === INTENT_SCHEMA_VERSION ? mainSkillIdx : skillIdx;
-  const selectedSkill = (skill: BuildIntent["inspirationSkills"][number], section: ReportSection, mode: IntentMode | null, path: string): Mapped => {
-    if (skill.selection === undefined) return run(additionalSkillIdx, section, mode, path, skill.requestedName, false);
-    const record = objects.skills.find((item) => item.id === skill.selection!.recordId);
-    const valid = skill.selection.snapshotId === snapshotIdOf(objects) && record !== undefined;
-    const reason = valid ? null : "The selected skill record is not present in this snapshot. Select it again.";
-    const result: Mapped = { requestedName: skill.requestedName, status: valid ? "resolved" : "unresolved", resolvedId: valid ? record!.id : null, resolvedName: valid ? record!.displayName : null, rule: valid ? "snapshot-selection" : null, candidates: [], reason };
-    report.push({ path, section, mode, requestedName: skill.requestedName, status: result.status, rule: result.rule, resolvedType: valid ? "skill" : null, resolvedId: result.resolvedId, candidates: [], reason, evidence: null, evidenceLevel: null, blocking: false });
-    return result;
-  };
-  const requiredSkills = (intent.requiredSkills ?? []).map((s, i) => selectedSkill(s, "hard", "must_use", `requiredSkills[${i}].requestedName`));
-  const inspirationSkills = intent.inspirationSkills.map((s, i) => selectedSkill(s, "inspiration", null, `inspirationSkills[${i}].requestedName`));
+  const additionalSkillIdx = intentVersionHas(intent.schemaVersion, ADDITIONAL_SKILLS_VERSION) ? mainSkillIdx : skillIdx;
+  const requiredSkills = (intent.requiredSkills ?? []).map((s, i) => selectedSkill(additionalSkillIdx, s, "hard", "must_use", `requiredSkills[${i}].requestedName`));
+  const inspirationSkills = intent.inspirationSkills.map((s, i) => selectedSkill(additionalSkillIdx, s, "inspiration", null, `inspirationSkills[${i}].requestedName`));
   for (const entry of report) {
     if (entry.path.startsWith("requiredSkills[")) entry.blocking = false;
   }

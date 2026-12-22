@@ -2,23 +2,23 @@ import { StrictMode, useEffect, useMemo, useState, type FormEvent, type ReactNod
 import { createRoot } from "react-dom/client";
 import { Check, Plus, X, TriangleAlert, CircleAlert, Info } from "lucide-react";
 import { WEIGHT_LEVELS, type IntentError } from "../../data/src/intent/schema.js";
-import { readPreviewData, previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
+import { readPreviewData, type PreviewData } from "../../data/src/preview/browser.js";
 import { OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
 import { isTriggeredSkill, skillSourceWays } from "../../data/src/rank/needs.js";
-import { DEVELOPER_PREFIX } from "../../data/src/blueprint/rules.js";
 import { ascendancyOptions, initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
-import { mainSkillIssue, offHandUnavailable } from "./feedback.js";
+import { chooseSourceMessage, disabledReasonId, liveBlockers, GGG_NOTICE, mainSkillIssue, offHandUnavailable } from "./feedback.js";
 import { Picker } from "./picker.js";
-import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
-import { duplicatePreferences, reconcileSkillChoices, mainSkillConflicts, mainSkillOptions, mechanicKey, sameMechanic, skillOptionLabels, skillSuggestions } from "./suggestions.js";
+import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills, TEXT_MATCH_NOTE } from "./additional-skills.js";
+import { duplicatePreferences, duplicateSkill, reconcileSkillChoices, mainSkillConflicts, mainSkillOptions, mechanicKey, mechanicMatchText, mechanicSearch, mechanicsWithoutEffect, NO_EFFECT_MESSAGE, previewAllSkills, sameMechanic, sameSkill, skillMenus, skillSuggestions, suggestionList } from "./suggestions.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { mapIntent } from "../../data/src/intent/map.js";
-import { isBasicWeaponAttack } from "../../data/src/preview/skill-visibility.js";
 import { blockingMessages, Preview, type PreviewResult } from "./preview.js";
 import { Alert, AlertDescription, Badge, Button, Chip, ListRow, Notice } from "./ui.js";
 import { ChoiceSelect } from "./select-controls.js";
 import "./styles.css";
+
+const NO_MENUS: ReturnType<typeof skillMenus> = { mainSkillIds: new Set(), labels: new Map(), main: [], additional: [] };
 
 type DataState = { status: "loading" | "unavailable" } | { status: "ready"; data: PreviewData };
 type Submission =
@@ -49,7 +49,7 @@ function Field({ label, id, message, notice, children, compact }: { label: strin
   );
 }
 
-function App() {
+export function App() {
   const [snapshot, setSnapshot] = useState<DataState>({ status: "loading" });
   const [choices, setChoices] = useState(initialChoices);
   const [submission, setSubmission] = useState<Submission>({ status: "initial" });
@@ -85,7 +85,7 @@ function App() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (snapshot.status !== "ready" || liveBlocking.length > 0 || characterSources?.blocking.length || equipmentConflict) return;
+    if (snapshot.status !== "ready" || disabledReason !== undefined) return;
     if (skillDraft.trim()) {
       setSkillError("Add this skill or clear the field before previewing.");
       document.getElementById("additional-skill")?.focus();
@@ -94,10 +94,9 @@ function App() {
     const submittedChoices = mainSkillDraft === null ? choices : commitMainSkill(mainSkillDraft);
     const intent = toBuildIntent(submittedChoices);
     const mapped = mapIntent(intent, snapshot.data.objects, undefined, snapshot.data.modifiers, { mainSkillIds });
-    const resolved = [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills].filter((skill) => skill.requestedName !== null);
-    const duplicateSkill = resolved.find((skill, index) => resolved.slice(0, index).some((previous) => skill.resolvedId !== null && previous.resolvedId !== null ? skill.resolvedId === previous.resolvedId : skill.requestedName?.trim().toLowerCase() === previous.requestedName?.trim().toLowerCase()));
-    if (duplicateSkill !== undefined) {
-      setSkillError(`${duplicateSkill.requestedName} is selected more than once. Remove or change the duplicate.`);
+    const repeated = duplicateSkill([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills]);
+    if (repeated !== undefined) {
+      setSkillError(`${repeated.requestedName} is selected more than once. Remove or change the duplicate.`);
       document.getElementById("additional-skill")?.focus();
       return;
     }
@@ -111,7 +110,7 @@ function App() {
       document.getElementById(`preference-${duplicate}-weight`)?.focus();
       return;
     }
-    const result = previewSkills(intent, snapshot.data);
+    const result = previewAllSkills(intent, snapshot.data);
     setSubmission(result.ok ? { status: "ready", result } : { status: "invalid", errors: result.errors });
   }
 
@@ -137,11 +136,19 @@ function App() {
     return updated;
   }
 
+  /** A label or a plain name with one record selects that record. Another text stays a name without a selection. */
+  function mainSkillChoice(value: string): Pick<BuildChoices, "mainSkill" | "mainSkillSelection"> {
+    const option = resolveAdditionalOption(value, mainEntries);
+    return option === undefined || data === undefined ? { mainSkill: value, mainSkillSelection: undefined }
+      : { mainSkill: option.skill.displayName, mainSkillSelection: { recordId: option.skill.id, snapshotId: data.snapshotId } };
+  }
+
   function commitMainSkill(value: string) {
     setMainSkillDraft(null);
-    if (value === choices.mainSkill) return choices;
-    const next = { ...choices, mainSkill: value };
-    if (data !== undefined && mainSkillConflicts(value, choices, data)) {
+    const chosen = mainSkillChoice(value);
+    if (chosen.mainSkill === choices.mainSkill && chosen.mainSkillSelection?.recordId === choices.mainSkillSelection?.recordId) return choices;
+    const next = { ...choices, ...chosen };
+    if (data !== undefined && mainSkillConflicts(chosen.mainSkill, choices, data, chosen.mainSkillSelection)) {
       const updated = commitRequiredSkillChoices(next);
       setMainSkillError(`${value.trim()} is already an additional skill. Remove it there first.`);
       return updated;
@@ -151,18 +158,19 @@ function App() {
 
   function nameField(key: "mainSkill" | "weapon" | "offHand", label: string, path: string, suggestions: string[], unavailable = false, dividerBefore?: string) {
     const editingMainSkill = key === "mainSkill" && mainSkillDraft !== null;
-    const source = key === "mainSkill" && !editingMainSkill && mainSkill !== undefined ? mainOptions?.descriptions.get(mainSkill.displayName) : undefined;
+    const source = key === "mainSkill" && !editingMainSkill ? mainOptions?.descriptions.get(mainSkillText) : undefined;
     const conflict = key === equipmentField ? equipmentConflict : undefined;
     const localIssue = equipmentConflict && (key === "mainSkill" || key === "weapon") ? undefined : issueFor(path);
+    const sourceNeeded = key === "mainSkill" && live.sourceNeeded ? chooseSourceMessage(choices.mainSkill.trim()) : undefined;
     const draftDuplicate = editingMainSkill && blockedMainSkillNames.has(mainSkillDraft.trim().toLowerCase())
       ? `${mainSkillDraft.trim()} is already an additional skill. Remove it there first.` : undefined;
     const sourceConflict = key === "mainSkill" && characterSources?.main?.conflict ? characterSources.main.message : undefined;
-    const message = (editingMainSkill ? draftDuplicate : ((key === "mainSkill" ? mainSkillError : "") || conflict || localIssue)) || undefined;
+    const message = (editingMainSkill ? draftDuplicate : ((key === "mainSkill" ? mainSkillError : "") || sourceNeeded || conflict || localIssue)) || undefined;
     const notice = key === equipmentField && !message ? equipmentNotice : undefined;
     const descriptions = message ? `${key}-message` : sourceConflict ? "character-conflict" : notice ? `${key}-notice` : unavailable ? "off-hand-help" : source ? "main-skill-source" : "";
     return (
       <Field label={label} id={key} message={message} notice={notice}>
-        <Picker id={key} value={editingMainSkill ? mainSkillDraft : choices[key]} onChange={(value) => {
+        <Picker id={key} value={editingMainSkill ? mainSkillDraft : key === "mainSkill" ? mainSkillText : choices[key]} onChange={(value) => {
           if (key === "mainSkill") {
             setMainSkillDraft(value);
             setSubmission((previous) => previous.status === "initial" || previous.status === "edited" ? previous : { status: "edited" });
@@ -184,37 +192,31 @@ function App() {
   else if (submission.status === "edited") status = "Choices changed. Update preview.";
   else if (submission.status === "invalid") status = "Some choices need attention. Check the highlighted fields.";
   else if (submission.status === "ready") {
-    const { ranking } = submission.result;
-    const count = ranking.rows.length;
+    const { total, message } = suggestionList(submission.result.ranking);
     status = blockingMessages(submission.result).length > 0 ? "Preview blocked. Review the conflicts."
-      : count === 0 ? "No skills match the current choices."
-        : `${count} skill ${count === 1 ? "suggestion" : "suggestions"} shown.`;
+      : message ?? (total === 1 ? "1 skill matches your preferences." : `${total} skills match your preferences.`);
   }
 
   const data = snapshot.status === "ready" ? snapshot.data : undefined;
   const noOffHand = offHandUnavailable(choices.weapon, data?.objects.weaponTypes ?? []);
-  const skillRecords = useMemo(() => data?.objects.skills.filter((skill) => !data.unavailableSkillIds.has(skill.id) && !data.hiddenSkillVariants.has(skill.id) && !isBasicWeaponAttack(skill) && !skill.displayName.startsWith(DEVELOPER_PREFIX)) ?? [], [data]);
-  const mainSkillIds = useMemo(() => new Set(data?.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id)), [data]);
-  const skillLabels = useMemo(() => data === undefined ? new Map<string, string>() : skillOptionLabels(data.objects.skills, data), [data]);
-  const additionalOptions = useMemo(() => (data?.objects.skills ?? []).filter((skill) => !data?.unavailableSkillIds.has(skill.id) && !isBasicWeaponAttack(skill) && !skill.displayName.startsWith(DEVELOPER_PREFIX)).map((skill) => ({ skill, label: skillLabels.get(skill.id) ?? skill.displayName })), [data, skillLabels]);
+  const { mainSkillIds, labels: skillLabels, main: mainEntries, additional: additionalOptions } = useMemo(() => data === undefined ? NO_MENUS : skillMenus(data), [data]);
+  const mainSkillText = skillLabels.get(choices.mainSkillSelection?.recordId ?? "") ?? choices.mainSkill;
   const blockedMainSkillNames = useMemo(() => {
     if (data === undefined) return new Set<string>();
-    return new Set(choices.additionalSkills.map((skill) => skill.name.trim()).filter((name) => mainSkillConflicts(name, choices, data)).map((name) => name.toLowerCase()));
-  }, [choices.additionalSkills, data]);
-  const mainOptions = useMemo(() => data && mainSkillOptions(skillRecords, data.rules.ascendancyLinks, choices.ascendancy, blockedMainSkillNames), [data, skillRecords, choices.ascendancy, blockedMainSkillNames]);
+    const names = new Set(choices.additionalSkills.map((skill) => skill.name.trim().toLowerCase()));
+    const entries = mainEntries.filter(({ skill }) => names.has(skill.displayName.toLowerCase()) && mainSkillConflicts(skill.displayName, choices, data, { recordId: skill.id, snapshotId: data.snapshotId }));
+    return new Set([...[...names].filter((name) => mainSkillConflicts(name, choices, data)), ...entries.map(({ label }) => label.toLowerCase())]);
+  }, [choices.additionalSkills, data, mainEntries]);
+  const mainOptions = useMemo(() => data && mainSkillOptions(mainEntries, data, choices.ascendancy, blockedMainSkillNames), [data, mainEntries, choices.ascendancy, blockedMainSkillNames]);
   const ascendancies = ascendancyOptions(choices.characterClass, data?.objects.ascendancies ?? []);
   const mapped = useMemo(() => {
     if (data === undefined) return undefined;
-    const { mainSkill, weapon, offHand, additionalSkills, characterClass, ascendancy } = choices;
-    return mapIntent(toBuildIntent({ ...initialChoices, mainSkill, weapon, offHand, additionalSkills, characterClass, ascendancy }), data.objects, undefined, data.modifiers, { mainSkillIds });
-  }, [choices.mainSkill, choices.weapon, choices.offHand, choices.additionalSkills, choices.characterClass, choices.ascendancy, data, mainSkillIds]);
+    const { mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy } = choices;
+    return mapIntent(toBuildIntent({ ...initialChoices, mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy }), data.objects, undefined, data.modifiers, { mainSkillIds });
+  }, [choices.mainSkill, choices.mainSkillSelection, choices.weapon, choices.offHand, choices.additionalSkills, choices.characterClass, choices.ascendancy, data, mainSkillIds]);
   const characterSources = useMemo(() => mapped && data ? checkSkillAscendancies(mapped, data) : undefined, [mapped, data]);
-  const liveBlocking = useMemo(() => {
-    if (!data) return [];
-    const current = mainSkillDraft === null ? choices : { ...choices, mainSkill: "" };
-    const result = previewSkills(toBuildIntent(current), data);
-    return result.ok ? blockingMessages(result) : [];
-  }, [choices, data, mainSkillDraft]);
+  const editingMain = mainSkillDraft !== null;
+  const live = useMemo(() => data === undefined ? { blocked: false, sourceNeeded: false } : liveBlockers(choices, data, editingMain), [choices, data, editingMain]);
   const selectedSkills = useMemo(() => mapped ? [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills] : [], [mapped]);
   const selectedSkillIds = useMemo(() => new Set(selectedSkills.flatMap((skill) => skill.resolvedId === null ? [] : [skill.resolvedId])), [selectedSkills]);
   const suggested = useMemo(() => data === undefined ? [] : skillSuggestions(selectedSkills, data), [selectedSkills, data]);
@@ -242,13 +244,18 @@ function App() {
   const equipmentNotice = pair?.state === "warning" ? pair.message ?? "Equipment compatibility is uncertain."
     : hollowPalm ? "Unarmed use may be possible with Hollow Palm Technique and both hand slots empty. This preview does not check passive allocation."
       : answer?.state === "unknown" ? "Skill compatibility is uncertain with this equipment. The preview does not check passive, ascendancy or gear effects." : undefined;
-  const mechanicNames = useMemo(() => [...new Set(data?.objects.tags.filter((tag) => tag.class === "mechanic" && tag.display !== null).map((tag) => tag.display!) ?? [])].sort(), [data]);
+  const disabledReason = disabledReasonId({ ready: data !== undefined, characterConflict: Boolean(characterSources?.blocking.length), equipmentConflictField: equipmentConflict === undefined ? undefined : equipmentField, live });
+  const mechanics = useMemo(() => data === undefined ? { menu: [], search: [] } : mechanicSearch(data), [data]);
+  const mechanicDescriptions = useMemo(() => new Map(mechanics.search.map((item) => [item.name, mechanicMatchText(item)])), [mechanics]);
+  const withoutEffect = useMemo(() => data === undefined ? new Set<string>() : mechanicsWithoutEffect(choices.preferences.map((preference) => preference.mechanic), data), [choices.preferences, data]);
   const variantNames = useMemo(() => new Set((data?.objects.skills ?? []).filter((skill) => data?.hiddenSkillVariants.has(skill.id) && data.rules.itemSources.get(skill.id)?.uniqueModifier).map((skill) => skill.displayName)), [data]);
   const duplicates = useMemo(() => data === undefined ? new Map<number, number>() : duplicatePreferences(choices.preferences.map((preference) => preference.mechanic), data), [choices.preferences, data]);
   const selectedKeys = useMemo(() => data === undefined ? [] : choices.preferences.map((preference) => mechanicKey(preference.mechanic, data)), [choices.preferences, data]);
   const suggestedOptions = useMemo(() => data === undefined ? [] : suggested.map((name) => ({ name, key: mechanicKey(name, data) })), [suggested, data]);
-  const mechanicOptions = useMemo(() => data === undefined ? [] : mechanicNames.map((name) => ({ name, key: mechanicKey(name, data) })), [data, mechanicNames]);
-  const availableMechanics = useMemo(() => mechanicOptions.filter(({ key }) => !selectedKeys.some((selected, index) => choices.preferences[index]?.source !== "skill" && sameMechanic(selected, key))).map(({ name }) => name), [mechanicOptions, selectedKeys, choices.preferences]);
+  const availableMechanics = useMemo(() => {
+    const available = (items: typeof mechanics.search) => items.filter(({ key }) => !selectedKeys.some((selected, index) => choices.preferences[index]?.source !== "skill" && sameMechanic(selected, key))).map(({ name }) => name);
+    return { menu: available(mechanics.menu), search: available(mechanics.search) };
+  }, [mechanics, selectedKeys, choices.preferences]);
   const scoring = useMemo(() => data ? scoreAdditionalSkills(data, choices.preferences) : { rows: new Map(), unscored: [] }, [data, choices.preferences]);
   const skillScores = scoring.rows;
   const additionalChecks = useMemo(() => new Map(additionalOptions.map(({ skill, label }) => {
@@ -289,12 +296,12 @@ function App() {
     const selection = selected !== undefined && data !== undefined ? { recordId: selected.skill.id, snapshotId: data.snapshotId } : undefined;
     if (data !== undefined) {
       const next = { name, mode: "required" as const, ...(selection === undefined ? {} : { selection }) };
-      const mapped = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: mainSkillDraft ?? choices.mainSkill, additionalSkills: [...choices.additionalSkills, next] }), data.objects, undefined, data.modifiers, { mainSkillIds });
+      const mapped = mapIntent(toBuildIntent({ ...initialChoices, ...(mainSkillDraft === null ? { mainSkill: choices.mainSkill, mainSkillSelection: choices.mainSkillSelection } : mainSkillChoice(mainSkillDraft)), additionalSkills: [...choices.additionalSkills, next] }), data.objects, undefined, data.modifiers, { mainSkillIds });
       const added = mapped.hard.requiredSkills.at(-1);
       const resolvedOption = added?.resolvedId === null || added?.resolvedId === undefined ? undefined : additionalOptions.find(({ skill }) => skill.id === added.resolvedId);
       if (resolvedOption && unavailableAdditional.has(resolvedOption.label)) { setSkillError(additionalChecks.get(resolvedOption.label)?.reason ?? "Weapon compatibility needs checking."); return; }
       const others = [mapped.hard.mainSkill, ...mapped.hard.requiredSkills.slice(0, -1), ...mapped.inspiration.skills];
-      if (added && others.some((item) => added.resolvedId !== null && item.resolvedId !== null ? added.resolvedId === item.resolvedId : added.requestedName?.trim().toLowerCase() === item.requestedName?.trim().toLowerCase())) {
+      if (added && others.some((item) => sameSkill(item, added))) {
         setSkillError(`${name} is already selected.`);
         setSkillDraft("");
         return;
@@ -321,8 +328,8 @@ function App() {
       </header>
 
       <form id="build-choices" aria-label="Build choices" onSubmit={submit} className="@container relative overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8">
-        {liveBlocking.length > 0 && !characterSources?.blocking.length && !equipmentConflict && <Notice id="live-conflict" role="alert" tone="danger" className="mb-6"><CircleAlert className="size-5 shrink-0" aria-hidden="true" /><span>{liveBlocking[0]}</span></Notice>}
-        {classNotice && !liveBlocking.length && !characterSources?.blocking.length && <Notice role="status" className="mb-6"><Info className="size-5 shrink-0" aria-hidden="true" /><span>{classNotice}</span></Notice>}
+        {disabledReason === "live-conflict" && <Notice id="live-conflict" role="alert" tone="danger" className="mb-6"><CircleAlert className="size-5 shrink-0" aria-hidden="true" /><span>{live.notice}</span></Notice>}
+        {classNotice && !live.blocked && !characterSources?.blocking.length && <Notice role="status" className="mb-6"><Info className="size-5 shrink-0" aria-hidden="true" /><span>{classNotice}</span></Notice>}
         {characterSources && characterSources.blocking.length > 0 && <Notice id="character-conflict" role="alert" tone="danger" className="mb-6"><CircleAlert className="size-5 shrink-0" aria-hidden="true" /><div className="space-y-2">
           <p className="text-sm font-semibold">{characterSources.common.length === 0 ? characterSources.blocking.at(-1) : characterSources.blocking[0]}</p>
           {characterSources.common.map((source) => <Button key={source.ascendancy} type="button" variant="secondary" className="h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left" onClick={() => {
@@ -380,7 +387,7 @@ function App() {
             <legend className={legendClass}>Preferences</legend>
             <p className="text-[13px] text-muted-foreground">Skill scores add the points for matched preferences: High 4, Medium 2, Low 1. A score is a preference match, not a measure of build strength.</p>
             <Field label="Add a mechanic" id="mechanic-draft" message={draftError || undefined}>
-              <Picker id="mechanic-draft" value={mechanicDraft} disabled={data === undefined} options={availableMechanics}
+              <Picker id="mechanic-draft" value={mechanicDraft} disabled={data === undefined} options={availableMechanics.menu} searchOptions={availableMechanics.search} descriptions={mechanicDescriptions}
                 placeholder="Search mechanics" invalid={Boolean(draftError)} describedBy={draftError ? "mechanic-draft-message" : "mechanic-help"} onSelect={addPreference} onEnter={() => addPreference(mechanicDraft)} onChange={(value) => { setMechanicDraft(value); setDraftError(""); }} />
               {!draftError && <p id="mechanic-help" className="text-[13px] text-muted-foreground">Select a suggestion or press Enter to add your own.</p>}
             </Field>
@@ -402,7 +409,7 @@ function App() {
                 const update = (next: typeof preference) => change("preferences", choices.preferences.map((previous, current) => current === index ? next : previous));
                 return (
                   <ListRow key={index} className={choiceRowClass}>
-                    <div id={id} className="min-w-0 text-sm [overflow-wrap:anywhere] max-[399px]:col-span-2"><span className="font-medium text-foreground">{preference.mechanic}</span>{message && <p className="text-destructive">{message}</p>}</div>
+                    <div id={id} className="min-w-0 text-sm [overflow-wrap:anywhere] max-[399px]:col-span-2"><span className="font-medium text-foreground">{preference.mechanic}</span>{message ? <p className="text-destructive">{message}</p> : withoutEffect.has(preference.mechanic) && <p className="text-warning">{NO_EFFECT_MESSAGE}</p>}</div>
                     <Field compact label={`Weight for ${preference.mechanic}`} id={`${id}-weight`}>
                       <ChoiceSelect compact id={`${id}-weight`} className={choiceSelectClass} value={preference.weight} options={WEIGHT_LEVELS.map((level) => ({ value: level, label: `${level[0]?.toUpperCase()}${level.slice(1)}` }))} onChange={(value) => {
                         const weight = WEIGHT_LEVELS.find((level) => level === value);
@@ -422,7 +429,7 @@ function App() {
             <legend className={legendClass}>Additional skills</legend>
             <Field label="Add a skill" id="additional-skill" message={skillError || undefined}>
               <Picker id="additional-skill" value={skillDraft} options={availableAdditionalSkills} matchDetails={additionalDetails} unavailable={unavailableAdditional} placeholder="Search skills" invalid={Boolean(skillError)} describedBy={skillError ? "additional-skill-message" : "additional-skill-help"} onSelect={addSkill} onEnter={() => addSkill(skillDraft)} onChange={(value) => { setSkillDraft(value); setSkillError(""); }} />
-              {!skillError && <p id="additional-skill-help" className="text-[13px] text-muted-foreground">Pick a skill, or press Enter to add your own. * means a text match with unconfirmed conditions. Scores do not confirm compatibility or build viability.</p>}
+              {!skillError && <p id="additional-skill-help" className="text-[13px] text-muted-foreground">Pick a skill, or press Enter to add your own. {TEXT_MATCH_NOTE} Scores do not confirm compatibility or build viability.</p>}
             </Field>
             {scoring.unscored.length > 0 && <p role="status" className="text-[13px] text-warning">Not included in preference scores: {scoring.unscored.join(", ")}.</p>}
 
@@ -456,7 +463,8 @@ function App() {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[13px] tabular-nums text-muted-foreground">{choices.preferences.length} {choices.preferences.length === 1 ? "preference" : "preferences"} selected</p>
-          <Button type="submit" disabled={snapshot.status !== "ready" || Boolean(liveBlocking.length || characterSources?.blocking.length || equipmentConflict)} aria-describedby={characterSources?.blocking.length ? "character-conflict" : equipmentConflict ? `${equipmentField}-message` : liveBlocking.length ? "live-conflict" : undefined}>Preview skills</Button>
+          {/* A field that loses the focus can add notes above this button. The press keeps the focus, so the button does not move away before the click. Enter in a field also sends a click, with detail 0, and must not move the focus. */}
+          <Button type="submit" disabled={disabledReason !== undefined} aria-describedby={disabledReason} onMouseDown={(event) => event.preventDefault()} onClick={(event) => { if (event.detail > 0) event.currentTarget.focus(); }}>Preview skills</Button>
         </div>
       </form>
 
@@ -466,7 +474,7 @@ function App() {
             <p className="mt-1 text-[13px] text-muted-foreground">Review your skill choices and ranked suggestions. Full build validation comes later.</p></div>
           <Button type="button" variant="secondary" className="h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left" onClick={() => { document.getElementById("build-choices")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("mainSkill")?.focus({ preventScroll: true }); }}>Edit choices</Button>
         </div>
-        <div role="status" className="text-[13px] text-muted-foreground">{status}</div>
+        <div id="preview-status" role="status" className="text-[13px] text-muted-foreground">{status}</div>
         {submission.status === "invalid" && (
           <Alert variant="destructive">
             <AlertDescription>
@@ -478,6 +486,7 @@ function App() {
         )}
         {submission.status === "ready" && <Preview result={submission.result} requestedMainSkill={choices.mainSkill} mainSkillMessage={issueFor("target.mainSkill.requestedName")} variantNames={variantNames} skillLabels={skillLabels} />}
       </section>
+      <footer className="mt-6 text-[13px] text-muted-foreground">{GGG_NOTICE}</footer>
     </main>
   );
 }

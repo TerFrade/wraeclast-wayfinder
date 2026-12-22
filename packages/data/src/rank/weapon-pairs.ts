@@ -2,6 +2,10 @@
 // way is a weapon base item grant, when the chosen weapon is not the granting weapon. A pair has no order.
 // A pair with no rule is "unknown". Unknown is not "not allowed".
 
+const WEAPON_NAMES: Readonly<Record<string, string>> = { Warstaff: "Quarterstaff", TrapTool: "Trap" };
+/** The name that the player sees. Use it only in text. Comparisons use the ID. It is in this file because this file imports nothing. */
+export const weaponName = (id: string): string => WEAPON_NAMES[id] ?? id;
+
 export const PAIR_LABELS = {
   ownerFact: "owner fact, in game",
   community: "community sources, unconfirmed",
@@ -99,7 +103,7 @@ export function checkEquipmentPair(main: string, offHand: string): EquipmentPair
   const allowed = (source: string): EquipmentPairCheck => ({ state: "allowed", source, message: null });
   const conflict = (source: string, message: string): EquipmentPairCheck => ({ state: "conflict", source, message });
   const warning = (source: string | null, message: string): EquipmentPairCheck => ({ state: "warning", source, message });
-  const name = `${main} with ${offHand} in the off-hand`;
+  const name = `${weaponName(main)} with ${weaponName(offHand)} in the off-hand`;
   const cannot = `You cannot equip ${name}.`;
   const unconfirmed = `The tool cannot confirm whether you can equip ${name}.`;
   const passive = (skill: string, note = "") => warning(PASSIVE, `${name} can depend on ${skill}.${note}`);

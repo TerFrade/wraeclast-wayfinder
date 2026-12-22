@@ -50,11 +50,15 @@ export function describePreferenceMatch(match: RankMatch): string {
   return `${match.preference} +${match.points} (${evidence})`;
 }
 
+/** The match comes from the skill text. The page marks it with "*". */
+export const isTextMatch = ({ evidence }: Pick<RankMatch, "evidence">): boolean => evidence !== "tag" && evidence !== "skill-kind";
+export const TEXT_MATCH_NOTE = "* means a text match with unconfirmed conditions.";
+
 /** Present the existing points without changing the ranking calculation. */
 export function preferenceMatchLabels(matches: readonly RankMatch[]) {
   return [...matches].sort((a, b) => b.points - a.points).map((match) => ({
-    label: `${match.preference} · ${match.points === LEVEL_POINTS.high ? "High" : match.points === LEVEL_POINTS.medium ? "Medium" : match.points === LEVEL_POINTS.low ? "Low" : "Weight unknown"} +${match.points}${match.evidence !== "tag" && match.evidence !== "skill-kind" ? " (text match, unconfirmed)" : ""}`,
-    shortLabel: `${match.preference}${match.evidence !== "tag" && match.evidence !== "skill-kind" ? "*" : ""} · ${match.points === LEVEL_POINTS.high ? "High" : match.points === LEVEL_POINTS.medium ? "Medium" : match.points === LEVEL_POINTS.low ? "Low" : "Weight unknown"}`,
+    label: `${match.preference} · ${match.points === LEVEL_POINTS.high ? "High" : match.points === LEVEL_POINTS.medium ? "Medium" : match.points === LEVEL_POINTS.low ? "Low" : "Weight unknown"} +${match.points}${isTextMatch(match) ? " (text match, unconfirmed)" : ""}`,
+    shortLabel: `${match.preference}${isTextMatch(match) ? "*" : ""} · ${match.points === LEVEL_POINTS.high ? "High" : match.points === LEVEL_POINTS.medium ? "Medium" : match.points === LEVEL_POINTS.low ? "Low" : "Weight unknown"}`,
     description: describePreferenceMatch(match),
   }));
 }

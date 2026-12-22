@@ -15,8 +15,8 @@ import { WEAPON_SOURCE_LABEL, type WeaponAnswer, type WeaponSource, type WeaponS
 
 export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
-/** Version of the ranking output. Change it when a field or a rule changes. */
-export const RANKING_SCHEMA_VERSION = "2g.1";
+/** Version of the ranking output. Change it when a field or a rule changes, and add a record to RANKING_VERSION_HISTORY (version-history.ts). */
+export const RANKING_SCHEMA_VERSION = "4.1c.1";
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
 export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = {

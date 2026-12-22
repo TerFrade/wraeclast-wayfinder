@@ -102,6 +102,9 @@ describe("build preview transport", () => {
   it("rejects invalid data and returns field errors for invalid Build Intent", () => {
     expect(() => readPreviewData(undefined)).toThrow();
     expect(() => readPreviewData({ schemaVersion: "unknown" })).toThrow();
+    expect(() => readPreviewData({ ...wire, schemaVersion: "3.2" })).toThrow();
+    const { skillSources: _skillSources, ...noSources } = wire;
+    expect(() => readPreviewData(noSources)).toThrow(/no skill sources/);
     expect(previewSkills({ ...base, acquisitionMode: "invalid" }, data)).toMatchObject({
       ok: false,
       errors: [expect.objectContaining({ path: "acquisitionMode" })],

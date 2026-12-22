@@ -9,7 +9,7 @@ import { loadObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet } from "../objects/schemas.js";
-import { MODIFIER_HARD_NOTE, assertHardPreserved, mapIntent, serializeMappedIntent, type MappedIntent } from "./map.js";
+import { MODIFIER_HARD_NOTE, assertHardPreserved, mapIntent, plainNameSkill, snapshotIdOf, serializeMappedIntent, type MappedIntent } from "./map.js";
 import { formatIntentReport } from "./report.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable } from "./weapon-check.js";
@@ -63,6 +63,91 @@ describe("intent schema: a valid intent", () => {
     delete b["target"].mainSkill.sourceType;
     const p = parseBuildIntent(b);
     expect(p.ok).toBe(true);
+  });
+});
+
+describe("intent schema and mapper: main skill source (phase 4.1C)", () => {
+  const GEM = "Metadata/Items/Gems/SkillGemSpark";
+  const TRIGGERED = "Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark";
+  const input = (schemaVersion: string, requestedName: string, selection?: { recordId: string; snapshotId: string }): Record<string, any> => ({
+    ...base(), schemaVersion, target: { mainSkill: { mode: "must_use", requestedName, ...(selection === undefined ? {} : { selection }) } },
+  });
+  const main = (value: Record<string, any>) => mapped(value).hard.mainSkill;
+
+  it("uses the selected record, and blocks a wrong snapshot or a missing record", () => {
+    const snapshotId = snapshotIdOf(objects);
+    for (const recordId of [GEM, TRIGGERED]) {
+      expect(main(input("4.1c.1", "Spark", { recordId, snapshotId }))).toMatchObject({ status: "resolved", resolvedId: recordId, resolvedName: "Spark", rule: "snapshot-selection", sourceCheck: "gem-found" });
+    }
+    for (const selection of [{ recordId: GEM, snapshotId: "other" }, { recordId: "gone", snapshotId }]) {
+      const m = mapped(input("4.1c.1", "Spark", selection));
+      expect(m.hard.mainSkill).toMatchObject({ status: "unresolved", resolvedId: null, reason: "The selected skill record is not present in this snapshot. Select it again." });
+      expect(m.summary.blocking).toBe(1);
+    }
+  });
+
+  it("blocks a record with another name, for the main skill only", () => {
+    const selection = { recordId: GEM, snapshotId: snapshotIdOf(objects) };
+    expect(main(input("4.1c.1", " sPARK ", selection))).toMatchObject({ status: "resolved", resolvedId: GEM });
+    const m = mapped({ ...input("4.1c.1", "Ice Strike", selection), requiredSkills: [{ requestedName: "Ice Strike", selection }], inspirationSkills: [{ requestedName: "Ice Strike", selection }] });
+    expect(m.hard.mainSkill).toMatchObject({ status: "unresolved", resolvedId: null, sourceCheck: "gem-not-found", reason: 'The selected skill record has the name "Spark", not "Ice Strike". Select the skill again.' });
+    expect(m.summary.blocking).toBe(1);
+    expect([m.hard.requiredSkills[0], m.inspiration.skills[0]]).toEqual([expect.objectContaining({ status: "resolved", resolvedId: GEM }), expect.objectContaining({ status: "resolved", resolvedId: GEM })]);
+  });
+
+  it("blocks a record that is not in the list of main skills, when the caller gives this list", () => {
+    const recordId = "Metadata/Items/Gems/UniqueSkillGemHeraldOfIce";
+    const selection = { recordId, snapshotId: snapshotIdOf(objects) };
+    const parsed = parseBuildIntent({ ...input("4.1c.1", "Herald of Ice", selection), requiredSkills: [{ requestedName: "Herald of Ice", selection }] });
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const m = mapIntent(parsed.intent, objects, undefined, null, { mainSkillIds: new Set(["Metadata/Items/Gems/SkillGemHeraldOfIce"]) });
+    expect(m.hard.mainSkill).toMatchObject({ status: "unresolved", resolvedId: null, reason: "The selected skill record is not in the list of main skills. Select a different source." });
+    expect(m.hard.requiredSkills[0]).toMatchObject({ status: "resolved", resolvedId: recordId });
+    expect(mapIntent(parsed.intent, objects).hard.mainSkill).toMatchObject({ status: "resolved", resolvedId: recordId });
+  });
+
+  it.each(["2b.1", "2g.1", "3b.1"])("reports the field in version %s", (version) => {
+    const result = parseBuildIntent(input(version, "Spark", { recordId: GEM, snapshotId: snapshotIdOf(objects) }));
+    expect(result).toEqual({ ok: false, errors: [{ path: "schemaVersion", code: "schema_version", message: 'Main skill source selection requires schema "4.1c.1".' }] });
+  });
+
+  it("reports a selection without a skill name", () => {
+    const value = input("4.1c.1", "Spark", { recordId: GEM, snapshotId: "any" });
+    value["target"].mainSkill = { ...value["target"].mainSkill, mode: "engine_select", requestedName: null };
+    expect(parseBuildIntent(value)).toMatchObject({ ok: false, errors: [{ path: "target.mainSkill.selection", code: "name_not_allowed" }] });
+  });
+
+  it("takes the skill gem for a plain name in the new version only", () => {
+    for (const name of ["Spark", "Ember Fusillade", "Withering Presence", "Skeletal Sniper"]) {
+      const found = main(input("4.1c.1", name));
+      expect(found, name).toMatchObject({ status: "resolved", rule: "skill-gem-default" });
+      expect(objects.skills.find((skill) => skill.id === found.resolvedId)?.craftingLevel, name).toBeGreaterThan(0);
+      for (const version of ["2b.1", "2g.1", "3b.1"]) expect(main(input(version, name)), `${version} ${name}`).toMatchObject({ status: "ambiguous", resolvedId: null });
+    }
+    expect(main(input("4.1c.1", "Lightning Bolt"))).toMatchObject({ status: "ambiguous", candidates: expect.arrayContaining(["Metadata/Items/Gems/SkillGemLightningBolt"]) });
+  });
+
+  it("does not change the plain name of an additional skill", () => {
+    const m = mapped({ ...input("4.1c.1", "Ice Strike"), requiredSkills: [{ requestedName: "Spark" }], inspirationSkills: [{ requestedName: "Spark" }] });
+    expect([m.hard.requiredSkills[0]?.status, m.inspiration.skills[0]?.status]).toEqual(["ambiguous", "ambiguous"]);
+  });
+
+  it("keeps the skill set for additional skills that each old version uses", () => {
+    const status = (schemaVersion: string) => {
+      const parsed = parseBuildIntent({ ...base(), schemaVersion, inspirationSkills: [{ requestedName: "Spark" }] });
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      return mapIntent(parsed.intent, objects, undefined, null, { mainSkillIds: new Set([GEM]) }).inspiration.skills[0]?.status;
+    };
+    expect(["2b.1", "2g.1", "3b.1", "4.1c.1"].map(status)).toEqual(["ambiguous", "ambiguous", "resolved", "resolved"]);
+  });
+
+  it("gives no plain record when no gem or more than one gem has the name", () => {
+    const [gem, other, item] = [{ craftingLevel: 1 }, { craftingLevel: 5 }, { craftingLevel: 0 }];
+    expect(plainNameSkill([item])).toBe(item);
+    expect(plainNameSkill([item, gem, item])).toBe(gem);
+    expect(plainNameSkill([item, item])).toBeNull();
+    expect(plainNameSkill([gem, other, item])).toBeNull();
+    expect(plainNameSkill([])).toBeNull();
   });
 });
 

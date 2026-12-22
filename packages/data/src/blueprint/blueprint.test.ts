@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { mapIntent } from "../intent/map.js";
+import { mapIntent, snapshotIdOf } from "../intent/map.js";
 import { readJsonFile } from "../intent/read-json.js";
 import { SYNONYMS } from "../intent/synonyms.js";
 import { buildIntentSchema, parseBuildIntent, type BuildIntent } from "../intent/schema.js";
@@ -116,6 +116,18 @@ describe("each input field", () => {
     expect(paths()).toContain("exclusions[0].semanticMatchRequired");
   });
 
+  it("keeps the selected record of the main skill, and has no selection when the input has none", () => {
+    const selection = { recordId: "Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark", snapshotId: snapshotIdOf(objects) };
+    const main = (chosen?: typeof selection): Blueprint["mainSkill"] =>
+      make({ schemaVersion: "4.1c.1", target: { mainSkill: { mode: "must_use", requestedName: "Spark", ...(chosen === undefined ? {} : { selection: chosen }) } } }).bp.mainSkill;
+    expect(main(selection)).toMatchObject({ state: "used", resolvedId: selection.recordId, selection, notLocked: null });
+    expect(main()).toMatchObject({ state: "used", resolvedId: "Metadata/Items/Gems/SkillGemSpark", notLocked: null });
+    expect(main()).not.toHaveProperty("selection");
+    // A record that is not in the snapshot does not lock a skill, and the blueprint keeps what the player sent.
+    const missing = { ...selection, recordId: "missing" };
+    expect(main(missing)).toMatchObject({ state: "not recognised", resolvedId: null, selection: missing, notLocked: expect.stringContaining("did not lock") });
+  });
+
   it("stops when the schema gets a field that has no entry", () => {
     const { intent, bp } = make(full);
     const grown = buildIntentSchema.extend({ newField: z.string().optional() });
@@ -171,6 +183,24 @@ describe("states", () => {
   it("does not lock a main skill from a source that it cannot check, and uses that source type", () => {
     const { bp } = make({ target: { mainSkill: { mode: "must_use", requestedName: "Arc", sourceType: "unique" } } });
     expect([bp.mainSkill.state, bp.mainSkill.sourceType.state]).toEqual(["not used yet", "used"]);
+  });
+
+  it("does not say that it does not know a mechanic tag of the data", () => {
+    const known = "The data has a skill tag with this name, but the tool cannot use it.";
+    const other = "The tool does not know this name.";
+    const { bp } = make({
+      target: { mainSkill: { mode: "must_use", requestedName: "Cast" } },
+      preferences: ["cast", "Zzzz", "Exceptional"].map((mechanic) => ({ mechanic, weight: "low" })),
+      exclusions: [rule("Vaal"), rule("Yyyy")],
+    });
+    const said = (list: { items: { state: string; reason: string | null }[] }) => list.items.map((x) => [x.state, x.reason]);
+    // "Exceptional" is a tag of the data, but not a mechanic tag.
+    expect(said(bp.preferences)).toEqual([["not recognised", known], ["not recognised", other], ["not recognised", other]]);
+    expect(said(bp.exclusions)).toEqual([["not recognised", known], ["not recognised", other]]);
+    // A skill name is not a mechanic name.
+    expect(bp.mainSkill).toMatchObject({ state: "not recognised", reason: "The tool does not know this name as a skill gem. The skill can come from a different source." });
+    const gem = make({ target: { mainSkill: { mode: "must_use", requestedName: "Cast", sourceType: "gem" } } });
+    expect(gem.bp.mainSkill).toMatchObject({ state: "not recognised", reason: other });
   });
 
   it("counts a duplicate mechanic one time and does not use an excluded preference", () => {
@@ -345,7 +375,7 @@ describe("output", () => {
       execFileSync(process.execPath, ["--import", "tsx", join(here, "blueprint-cli.ts"), "--file", join(fixtures, "lightning-bow.json"), "--allow-unverified", ...args], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const json = run("--json");
     expect(run("--json")).toBe(json);
-    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("3b.1");
+    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.1");
     expect(run()).toContain('Weapon: "Bow" (must use) -> Bows [ID Bow] [used]');
     expect(() => run("--tpo")).toThrow(/Unknown option: --tpo/);
   }, 120_000);
