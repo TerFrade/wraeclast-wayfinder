@@ -81,7 +81,7 @@ export const duplicateSkill = (skills: readonly Mapped[]): Mapped | undefined =>
 
 export function mainSkillConflicts(
   name: string,
-  choices: BuildChoices,
+  choices: Pick<BuildChoices, "additionalSkills">,
   data: PreviewData,
   selection?: SkillSelection,
 ): boolean {

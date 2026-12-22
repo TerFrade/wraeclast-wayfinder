@@ -10,7 +10,7 @@ import { lookupModifier } from "./modifier-lookup.js";
 import { formatLookup, formatModifierReport } from "./modifier-report.js";
 import { MODIFIERS_SCHEMA_VERSION, modifierSet, type ModifierSet } from "./modifier-schemas.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
-import { buildModifiersFromData, loadModifiers, readModifierData, numbersToSlots, parsePobFile, positiveVariant, serializeModifiers, type ModifierData } from "./modifiers.js";
+import { buildModifiersFromData, loadModifiers, readModifierData, numbersToSlots, parsePobFile, serializeModifiers, type ModifierData } from "./modifiers.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packageRoot = resolve(here, "..", "..");

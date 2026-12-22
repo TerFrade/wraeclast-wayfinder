@@ -13,7 +13,7 @@ import { MODIFIER_HARD_NOTE, assertHardPreserved, mapIntent, plainNameSkill, sna
 import { formatIntentReport } from "./report.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable } from "./weapon-check.js";
-import { INTENT_SCHEMA_VERSION, parseBuildIntent, type BuildIntent, type IntentErrorCode } from "./schema.js";
+import { INTENT_SCHEMA_VERSION, parseBuildIntent, type IntentErrorCode } from "./schema.js";
 import { checkSynonyms, SYNONYMS, type Synonym } from "./synonyms.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));

@@ -1,4 +1,4 @@
-import { makeFilters } from "../../data/src/blueprint/filters.js";
+import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
 import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
 import type { RankMatch } from "../../data/src/rank/rank.js";

@@ -364,19 +364,31 @@ export function App() {
     additional: additionalOptions,
   } = useMemo(() => (data === undefined ? NO_MENUS : skillMenus(data)), [data]);
   const mainSkillText = skillLabels.get(choices.mainSkillSelection?.recordId ?? "") ?? choices.mainSkill;
+  const {
+    mainSkill: mainSkillName,
+    mainSkillSelection,
+    weapon,
+    offHand,
+    additionalSkills,
+    characterClass,
+    ascendancy,
+  } = choices;
   const blockedMainSkillNames = useMemo(() => {
     if (data === undefined) return new Set<string>();
-    const names = new Set(choices.additionalSkills.map((skill) => skill.name.trim().toLowerCase()));
+    const names = new Set(additionalSkills.map((skill) => skill.name.trim().toLowerCase()));
     const entries = mainEntries.filter(
       ({ skill }) =>
         names.has(skill.displayName.toLowerCase()) &&
-        mainSkillConflicts(skill.displayName, choices, data, { recordId: skill.id, snapshotId: data.snapshotId }),
+        mainSkillConflicts(skill.displayName, { additionalSkills }, data, {
+          recordId: skill.id,
+          snapshotId: data.snapshotId,
+        }),
     );
     return new Set([
-      ...[...names].filter((name) => mainSkillConflicts(name, choices, data)),
+      ...[...names].filter((name) => mainSkillConflicts(name, { additionalSkills }, data)),
       ...entries.map(({ label }) => label.toLowerCase()),
     ]);
-  }, [choices.additionalSkills, data, mainEntries]);
+  }, [additionalSkills, data, mainEntries]);
   const mainOptions = useMemo(
     () => data && mainSkillOptions(mainEntries, data, choices.ascendancy, blockedMainSkillNames),
     [data, mainEntries, choices.ascendancy, blockedMainSkillNames],
@@ -384,11 +396,10 @@ export function App() {
   const ascendancies = ascendancyOptions(choices.characterClass, data?.objects.ascendancies ?? []);
   const mapped = useMemo(() => {
     if (data === undefined) return undefined;
-    const { mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy } = choices;
     return mapIntent(
       toBuildIntent({
         ...initialChoices,
-        mainSkill,
+        mainSkill: mainSkillName,
         mainSkillSelection,
         weapon,
         offHand,
@@ -402,13 +413,13 @@ export function App() {
       { mainSkillIds },
     );
   }, [
-    choices.mainSkill,
-    choices.mainSkillSelection,
-    choices.weapon,
-    choices.offHand,
-    choices.additionalSkills,
-    choices.characterClass,
-    choices.ascendancy,
+    mainSkillName,
+    mainSkillSelection,
+    weapon,
+    offHand,
+    additionalSkills,
+    characterClass,
+    ascendancy,
     data,
     mainSkillIds,
   ]);
@@ -962,7 +973,7 @@ export function App() {
                       <Button
                         type="button"
                         variant="remove"
-                        className={choiceRemoveClass + " enabled:hover:text-destructive"}
+                        className={`${choiceRemoveClass} enabled:hover:text-destructive`}
                         aria-label={`Remove ${preference.mechanic}`}
                         onClick={() =>
                           change(
@@ -1103,7 +1114,7 @@ export function App() {
                       <Button
                         type="button"
                         variant="remove"
-                        className={choiceRemoveClass + " enabled:hover:text-destructive"}
+                        className={`${choiceRemoveClass} enabled:hover:text-destructive`}
                         aria-label={`Remove ${skill.name}, entry ${index + 1}`}
                         onClick={() =>
                           commitRequiredSkillChoices({
