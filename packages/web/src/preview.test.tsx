@@ -1,12 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
-import { previewSkills, readPreviewData, type PreviewData } from "../../data/src/preview/browser.js";
+import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
 import { mainSkillIssue } from "./feedback.js";
 import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
+import { loadLocalPreviewData } from "./local-preview-data.js";
 import { Preview } from "./preview.js";
 
-const snapshot = new URL("../public/build/preview-data.json", import.meta.url);
 let data: PreviewData;
 
 function build(choices: BuildChoices, top?: number) {
@@ -20,9 +19,9 @@ function render(choices: BuildChoices, result = build(choices)) {
     mainSkillMessage={mainSkillIssue(result, data.rules.weaponRequirements)} variantNames={new Set()} skillLabels={new Map()} />);
 }
 
-describe.skipIf(!existsSync(snapshot))("preview presentation with local data", () => {
+describe("preview presentation with local data", () => {
   beforeAll(() => {
-    data = readPreviewData(JSON.parse(readFileSync(snapshot, "utf8")));
+    data = loadLocalPreviewData();
   });
 
   it.each(["required", "interested"] as const)("keeps Holyflame Link in its %s role and reports no shown match", (mode) => {

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { SkillObject, SourceRef, SupportObject } from "./objects/schemas.js";
 import { readSnapshotJson, type LoadedSnapshotSet } from "./set.js";
 
-export const SKILL_SOURCE_EVIDENCE_VERSION = "4.1a.1";
+export const SKILL_SOURCE_EVIDENCE_VERSION = "4.1c.1";
 
 export interface GrantEvidence {
   kind: "gem-record" | "base-item" | "item-modifier" | "unique-item" | "ascendancy-node" | "passive-node";
@@ -124,8 +124,8 @@ export function buildSourceEvidenceFromData(input: SourceEvidenceInput): SourceE
       if (!item) continue;
       const acquisitionEvidence = lines.filter((line) => line.startsWith("Source:") || line.startsWith("League:"));
       for (const line of lines) {
-        // Variant-specific text needs a separate variant model before it can establish a link.
-        const match = /^Grants Skill: (?:Level (?:\d+|\(\d+-\d+\)) )?(.+)$/.exec(line);
+        // A {tags:...} prefix only labels the line. Version, variant and group text needs a model of item versions before it can establish a link.
+        const match = /^(?:\{tags:[^{}]*\})?Grants Skill: (?:Level (?:\d+|\(\d+-\d+\)) )?(.+)$/.exec(line);
         if (!match) {
           if (line.includes("Grants Skill:")) gaps.push({ kind: "unparsed-grant", name: line, candidates: [], evidence: ref("pob-data-poe2", file, String(index)), context: { kind: "unique-item", grantorId: `${file}#${index}`, grantorName: item, detail: line, acquisitionEvidence } });
           continue;

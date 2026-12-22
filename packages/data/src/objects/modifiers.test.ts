@@ -801,12 +801,13 @@ describe("modifier objects: real pinned data", () => {
     expect(set.modifiers.some((m) => m.core === "critical strike chance")).toBe(false);
     expect(stat("critical hit chance", "critical_strike_chance_+%")!.aliasFrom).toBeUndefined();
   });
-  it("Core alias: the 4 old-wording stats sit in 'critical hit chance' as scoped stats and keep their template", () => {
+  it("Core alias: the 5 old-wording stats sit in 'critical hit chance' as scoped stats and keep their template", () => {
     const obj = set.modifiers.find((m) => m.core === "critical hit chance")!;
     const aliased = obj.stats.filter((s) => s.aliasFrom !== undefined);
     expect(aliased.map((s) => s.statId)).toEqual([
       "critical_strike_chance_+%_with_tinctured_weapons",
       "enemy_additional_critical_strike_chance_against_self",
+      "mine_critical_strike_chance_+%_per_power_charge",
       "skill_buff_grants_critical_strike_chance_+%",
       "tinctured_weapon_additional_critical_strike_chance_percent_against_full_life_enemies",
     ]);
@@ -815,13 +816,13 @@ describe("modifier objects: real pinned data", () => {
       expect(s.scope).toBe("scoped");
       expect(s.template).toMatch(/Critical Strike Chance/);
     }
-    // Only the 4 entries have the field. The other entries of the whole set have no such field (the bytes stay stable).
+    // Only the 5 entries have the field. The other entries of the whole set have no such field (the bytes stay stable).
     const all = set.modifiers.flatMap((m) => m.stats);
-    expect(all.filter((s) => s.aliasFrom !== undefined)).toHaveLength(4);
+    expect(all.filter((s) => s.aliasFrom !== undefined)).toHaveLength(5);
     expect(all.filter((s) => "aliasFrom" in s && s.aliasFrom === undefined)).toHaveLength(0);
     expect(obj.name).toBe("Critical Hit Chance");
     expect(set.summary.aliases).toEqual([
-      { from: "critical strike chance", to: "critical hit chance", evidenceLevel: "owner-direction", verifiedInGame: false, decision: "D-046", statEntries: 4, statIds: aliased.map((s) => s.statId) },
+      { from: "critical strike chance", to: "critical hit chance", evidenceLevel: "owner-direction", verifiedInGame: false, decision: "D-046", statEntries: 5, statIds: aliased.map((s) => s.statId) },
     ]);
     expect(formatModifierReport(set)).toContain("Aliases (");
     // The other "critical strike" cores stay apart. The owner did not decide them.
@@ -978,15 +979,16 @@ describe("modifier objects: real pinned data", () => {
     const all = set.modifiers.flatMap((m) => m.stats);
     expect(new Set(all.map((s) => s.evidenceLevel))).toEqual(new Set(["main-source"]));
     expect(new Set(all.map((s) => s.groupingEvidence))).toEqual(new Set(["inferred"]));
-    expect(all.some((s) => s.textSource === "skill-stat-text")).toBe(true);
+    // PoB commit 879a078b has a text for each stat that took a skill text before. The tests with made data keep the proof of the skill text.
+    expect(new Set(all.map((s) => s.textSource))).toEqual(new Set(["pob-main", "pob-other", "pob-skill-specific"]));
     for (const m of set.modifiers) expect(m.groupingEvidence).toBe("inferred");
     expect(formatModifierReport(set)).toContain("The grouping under the name core is inferred");
   });
   it("keeps a real stat with no template as unknown", () => {
     // A mod stat with no PoB template and no skill text. The name stays unknown.
-    const n = set.noTemplate.find((x) => x.statId === "wand_mod_all_spell_damage_+%_final");
+    const n = set.noTemplate.find((x) => x.statId === "affliction_monster_debuff_action_speed_+%_on_hit");
     expect(n).toMatchObject({ inMods: true, inSkills: false });
-    expect(set.modifiers.some((m) => m.stats.some((s) => s.statId === "wand_mod_all_spell_damage_+%_final"))).toBe(false);
+    expect(set.modifiers.some((m) => m.stats.some((s) => s.statId === "affliction_monster_debuff_action_speed_+%_on_hit"))).toBe(false);
   });
   it("has gap numbers that add up", () => {
     const t = set.summary.statIds;
@@ -1028,16 +1030,17 @@ describe("modifier objects: real pinned data", () => {
     // The index of skill_stat_descriptions points to an entry with no text. Another entry of the same file has the text.
     expect(stat("projectile speed", "projectile_speed_+%")).toMatchObject({ kind: "INC", scope: "global", template: "{0}% increased Projectile Speed", textPick: "first-entry-with-text", textSource: "pob-other" });
     const ids = set.unreduced.map((u) => u.statId);
-    expect(ids).toContain("secondary_minimum_chaos_damage");
-    expect(ids).toContain("secondary_maximum_chaos_damage");
+    expect(ids).toContain("trap_duration");
     const no = set.noTemplate.map((n) => n.statId);
-    for (const id of ["projectile_speed_+%", "secondary_minimum_chaos_damage", "secondary_maximum_chaos_damage"]) expect(no).not.toContain(id);
-    // On the pinned data the rule fixes these three IDs and no others.
-    expect(set.summary.textRead).toMatchObject({ idsFixedByFirstEntryWithText: 3, fixedPreviouslyNoTemplate: 3, fixedPreviouslySkillTextOnly: 0, fixedReduced: 1 });
+    for (const id of ["projectile_speed_+%", "trap_duration"]) expect(no).not.toContain(id);
+    // PoB commit 879a078b has no text for these IDs in any entry, so they stay unknown.
+    for (const id of ["secondary_minimum_chaos_damage", "secondary_maximum_chaos_damage"]) expect(no).toContain(id);
+    // On the pinned data the rule fixes these two IDs and no others.
+    expect(set.summary.textRead).toMatchObject({ idsFixedByFirstEntryWithText: 2, fixedPreviouslyNoTemplate: 2, fixedPreviouslySkillTextOnly: 0, fixedReduced: 1 });
     // An ID that already had a text keeps it: the main text of the base ID has the pick "index-entry".
     expect(stat("attack speed", "attack_speed_+%")).toMatchObject({ textPick: "index-entry" });
     const picks = new Set(set.modifiers.flatMap((m) => m.stats.map((x) => x.textPick)));
-    expect([...picks].sort()).toEqual(["first-entry-with-text", "index-entry", "skill-stat-text"]);
+    expect([...picks].sort()).toEqual(["first-entry-with-text", "index-entry"]);
     // The report keeps the line about several texts, and the count is real.
     expect(set.summary.textRead.idsWithDifferentTextsInFiles).toBeGreaterThan(0);
     expect(formatModifierReport(set)).toContain(`Stat IDs with different template texts in two or more files: ${set.summary.textRead.idsWithDifferentTextsInFiles}`);
@@ -1087,7 +1090,7 @@ describe("modifier objects: real pinned data", () => {
     expect(a).toBe(serializeModifiers(set));
     expect(a).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
     expect(JSON.parse(a).schemaVersion).toBe("2c.5");
-    // The field aliasFrom is in the 4 aliased stat entries only.
-    expect(a.match(/"aliasFrom"/g)).toHaveLength(4);
+    // The field aliasFrom is in the 5 aliased stat entries only.
+    expect(a.match(/"aliasFrom"/g)).toHaveLength(5);
   }, 240_000);
 });

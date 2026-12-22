@@ -8,16 +8,38 @@ import { loadoutWeaponAnswer, loadPoe2dbRequirements, weaponAnswer, type WeaponD
 
 const skill = (id: string): SkillObject => ({ id, grantsSkills: [id], grantedSkills: [], tags: [], craftingTypes: null }) as unknown as SkillObject;
 const data: WeaponData = {
-  requirements: new Map([["Magma Barrier", "Any Shield"], ["Shield Charge", "Armoured Shield"]]),
+  requirements: new Map([["Magma Barrier", "Any Shield"], ["Shield Charge", "Armoured Shield"], ["Duplicity", "Dagger & Parrying Shield, Dual Daggers"]]),
   lists: new Map([["Dagger Attack", ["Dagger"]]]),
   grants: new Map([["Sceptre Skill", new Set(["Sceptre"])], ["Wand Skill", new Set(["Wand"])]]),
   weaponTypeIds: new Set(["Dagger", "Sceptre", "Wand"]),
-  poe2db: new Map([["Duplicity", "Dagger & Parrying Shield, Dual Daggers"]]),
+  poe2db: new Map(),
   classes: new Map(),
   grantOnly: new Set(["Sceptre Skill", "Wand Skill"]),
 };
 const answer = (name: string, main: string, offHand: string, weaponData = data) =>
   loadoutWeaponAnswer(skill(name), main, offHand, checkEquipmentPair(main, offHand), weaponData);
+
+describe("the seven requirement texts of phase 4.1C", () => {
+  // The expected values are from the table A2 of the brief. They are written by hand, not read from REQUIREMENT_TEXTS.
+  const all = ["Bow", "Claw", "Crossbow", "Dagger", "Flail", "One Hand Axe", "One Hand Mace", "One Hand Sword", "Sceptre", "Spear", "Staff", "Talisman", "TrapTool", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword", "Unarmed", "Wand", "Warstaff"];
+  type Case = { text: string; usable: string[]; unknown?: string[]; pairs: [main: string, offHand: string, state: "usable" | "not-usable" | "unknown"][] };
+  const cases: Case[] = [
+    { text: "Two Hand Sword", usable: ["Two Hand Sword"], pairs: [["One Hand Sword", "One Hand Sword", "not-usable"], ["One Hand Sword", "Shield", "not-usable"]] },
+    { text: "Dagger", usable: ["Dagger"], pairs: [["Dagger", "Dagger", "usable"], ["Dagger", "Buckler", "usable"], ["One Hand Sword", "One Hand Sword", "not-usable"]] },
+    { text: "One Hand Sword", usable: ["One Hand Sword"], pairs: [["One Hand Sword", "One Hand Sword", "usable"], ["One Hand Sword", "Shield", "usable"], ["Dagger", "Dagger", "not-usable"]] },
+    { text: "One Hand Sword, Two Hand Sword", usable: ["One Hand Sword", "Two Hand Sword"], pairs: [["One Hand Sword", "One Hand Sword", "usable"], ["One Hand Sword", "Shield", "usable"], ["Dagger", "Dagger", "not-usable"]] },
+    // A pair with a Two Hand Sword can depend on Giant's Blood. Thus one Two Hand Sword alone is unknown for "Dual Swords".
+    { text: "Dual Swords", usable: ["One Hand Sword"], unknown: ["Two Hand Sword"], pairs: [["One Hand Sword", "One Hand Sword", "usable"], ["Two Hand Sword", "Two Hand Sword", "unknown"], ["One Hand Sword", "Two Hand Sword", "unknown"], ["Two Hand Sword", "One Hand Sword", "unknown"], ["One Hand Sword", "Shield", "not-usable"], ["Two Hand Sword", "Shield", "not-usable"], ["Dagger", "Dagger", "not-usable"]] },
+    { text: "Dual Swords, Two Hand Sword", usable: ["One Hand Sword", "Two Hand Sword"], pairs: [["One Hand Sword", "One Hand Sword", "usable"], ["One Hand Sword", "Two Hand Sword", "unknown"], ["One Hand Sword", "Shield", "not-usable"], ["Dagger", "Dagger", "not-usable"]] },
+    { text: "Dagger & Parrying Shield, Dual Daggers", usable: ["Dagger"], pairs: [["Dagger", "Dagger", "usable"], ["Dagger", "Buckler", "usable"], ["Dagger", "Targe", "usable"], ["Dagger", "Shield", "unknown"], ["Dagger", "TowerShield", "not-usable"], ["Dagger", "Sceptre", "not-usable"], ["One Hand Sword", "One Hand Sword", "not-usable"]] },
+  ];
+  it.each(cases)("$text", ({ text, usable, unknown = [], pairs }) => {
+    const weaponData: WeaponData = { ...data, requirements: new Map([["Made", text]]), weaponTypeIds: new Set(all) };
+    const single = Object.fromEntries(all.map((weapon) => [weapon, weaponAnswer(skill("Made"), weapon, weaponData).state]));
+    expect(single).toEqual(Object.fromEntries(all.map((weapon) => [weapon, usable.includes(weapon) ? "usable" : unknown.includes(weapon) ? "unknown" : "not-usable"])));
+    expect(pairs.map(([main, offHand]) => [main, offHand, answer("Made", main, offHand, weaponData).state])).toEqual(pairs);
+  });
+});
 
 describe("explicit equipment pairs", () => {
   it("uses the Dagger observations and respects hand order", () => {

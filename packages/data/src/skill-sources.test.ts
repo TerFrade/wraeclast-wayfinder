@@ -37,6 +37,15 @@ describe("source evidence", () => {
     expect(result.nameDisagreements).toContainEqual(expect.objectContaining({ id: "c", repoeName: "Unique Skill", pobName: "Other Name" }));
     expect(skill.sources.some((source) => source.grantorName === "Variant Item")).toBe(false);
   });
+  it("reads a grant with a tag prefix and keeps version, variant and group lines as gaps", () => {
+    const input = fixture();
+    const gapLines = ["{version:2}", "{variant:1}", "{group:1}", "{version:2}{tags:skill}", "{tags:skill}{version:2}", "{variant:1}{group:1}"].map((prefix) => `${prefix}Grants Skill: Level (1-20) Unique Skill`);
+    input.uniqueFiles = [{ file: "Uniques/test.json", records: ["Tagged Item\n{tags:skill}Grants Skill: Level (1-20) Unique Skill\n", `Gap Item\n${gapLines.join("\n")}\n`] }];
+    const result = buildSourceEvidenceFromData(input);
+    const links = result.entries.find((entry) => entry.id === "c")!.sources.filter((source) => source.kind === "unique-item");
+    expect(links.map((source) => [source.grantorName, source.detail])).toEqual([["Tagged Item", "{tags:skill}Grants Skill: Level (1-20) Unique Skill"]]);
+    expect(result.gaps.filter((gap) => gap.kind === "unparsed-grant").map((gap) => gap.name).sort()).toEqual([...gapLines].sort());
+  });
   it("is deterministic when input record order changes", () => {
     const first = fixture();
     const second = fixture();
@@ -63,6 +72,11 @@ describe("pinned source evidence", () => {
     expect(result.entries.some((entry) => entry.kind === "support" && entry.acquisition === "unknown")).toBe(true);
     expect(result.entries.some((entry) => entry.kind === "skill" && entry.gemRecord.craftingLevel > 0 && entry.sources.some((source) => source.kind === "gem-record"))).toBe(true);
     expect(result.entries.some((entry) => entry.kind === "support" && entry.gemRecord.craftingLevel > 0 && entry.sources.some((source) => source.kind === "gem-record"))).toBe(true);
-    expect(result.nameDisagreements).toContainEqual(expect.objectContaining({ id: "Metadata/Items/Gems/SupportGemAmbush", repoeName: "Find Weakness", pobName: "Ambush" }));
+    // PoB commit 879a078b has the current gem names. Only two names differ, by one accent.
+    expect(result.nameDisagreements.map((entry) => [entry.repoeName, entry.pobName])).toEqual([["Mórrigan's Insight", "Morrigan's Insight"], ["Oisín's Oath", "Oisin's Oath"]]);
+    // The pinned data has grants with a tag prefix. A name with two records stays a gap.
+    expect(result.entries.find((entry) => entry.name === "Molten Shower")?.sources).toContainEqual(expect.objectContaining({ grantorName: "Brutus' Lead Sprinkler", detail: "{tags:skill}Grants Skill: Level (1-20) Molten Shower" }));
+    expect(result.gaps).toContainEqual(expect.objectContaining({ kind: "ambiguous-name", name: "Spark", context: expect.objectContaining({ grantorName: "Earthbound" }) }));
+    expect(result.gaps.filter((gap) => gap.kind === "unparsed-grant" && gap.name.startsWith("{tags:"))).toEqual([]);
   });
 });

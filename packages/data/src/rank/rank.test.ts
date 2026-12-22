@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeBlueprint, type Blueprint } from "../blueprint/blueprint.js";
-import type { GameData } from "../blueprint/filters.js";
+import { makeFilters, type GameData } from "../blueprint/filters.js";
 import { mapIntent } from "../intent/map.js";
 import { weaponClassTable } from "../intent/weapon-check.js";
 import { parseBuildIntent, type BuildIntent } from "../intent/schema.js";
@@ -21,7 +21,7 @@ import { POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
 import { PAIR_LABELS, PAIR_RULES, pairRule } from "./weapon-pairs.js";
 import { loadTagDecisions } from "./tag-decisions.js";
 import { formatRanking, mechanicTagIds, rankSkills, serializeRanking, type Ranking } from "./rank.js";
-import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadPoe2dbRequirements, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
+import { CRAFTING_TYPE_WEAPONS, isPlainAttack, inferredAnswer, isSupportPart, isTriggerMeta, loadPoe2dbRequirements, NOT_WEAPON_TEXTS, POE2DB_REQUIREMENT_TEXTS, poe2dbRequirementOf, REQUIREMENT_TEXTS, requirementOf, weaponAnswer, weaponIdOfPobName, weaponState } from "./weapons.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packageRoot = resolve(here, "..", "..");
@@ -374,7 +374,7 @@ describe("weapon answer without a PoB list", () => {
     grants = loadItemGrants(set, ids);
   });
   const named = (name: string): SkillObject => real.skills.find((s) => s.displayName === name)!;
-  const answer = (name: string, weapon: string) => weaponAnswer(named(name), weapon, { requirements: loadWeaponRequirements(set), lists, grants, weaponTypeIds: ids, poe2db: new Map(), classes: weaponClassTable(real).byId, grantOnly: new Set() });
+  const answer = (name: string, weapon: string, requirements = loadWeaponRequirements(set)) => weaponAnswer(named(name), weapon, { requirements, lists, grants, weaponTypeIds: ids, poe2db: new Map(), classes: weaponClassTable(real).byId, grantOnly: new Set() });
 
   it("agrees with weaponTypes for each skill that has both craftingTypes and a list", () => {
     let both = 0;
@@ -407,9 +407,12 @@ describe("weapon answer without a PoB list", () => {
     // Galvanic Rounds has a gem text, so the text answers before the skill type.
     expect(answer("Galvanic Rounds", "Crossbow")).toEqual({ state: "usable", source: "gem-text" });
     expect(answer("Galvanic Rounds", "Bow")).toEqual({ state: "not-usable", source: "gem-text" });
-    expect(answer("Viper Strike", "Bow")).toEqual({ state: "unknown", source: null });
-    expect(answer("Cyclone", "One Hand Sword")).toEqual({ state: "usable", source: "crafting-type" });
-    expect(answer("Cyclone", "Bow")).toEqual({ state: "not-usable", source: "crafting-type" });
+    // Fire Trap has no gem text. Its craftingTypes value "Dagger & Trap" is not a weapon group.
+    expect(answer("Fire Trap", "Bow")).toEqual({ state: "unknown", source: null });
+    // Cyclone has a gem text. Without the text, craftingTypes answers.
+    expect(answer("Cyclone", "Bow")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(answer("Cyclone", "One Hand Sword", new Map())).toEqual({ state: "usable", source: "crafting-type" });
+    expect(answer("Cyclone", "Bow", new Map())).toEqual({ state: "not-usable", source: "crafting-type" });
     // No Attack and no Spell: unknown, never dropped.
     expect(answer("Sniper's Mark", "Crossbow")).toEqual({ state: "unknown", source: null });
   });
@@ -431,7 +434,9 @@ describe("weapon answer without a PoB list", () => {
 
   it("gives unknown for a spell that is linked to other weapons", () => {
     expect(answer("Chaos Bolt", "Wand")).toEqual({ state: "usable", source: "base-item" });
-    expect(["Chaos Bolt", "Echoing Strikes"].map((n) => answer(n, "Bow").state)).toEqual(["unknown", "unknown"]);
+    // Echoing Strikes has a gem text. Without the text, its craftingTypes link to swords gives "unknown" for a Bow.
+    expect(["Chaos Bolt", "Echoing Strikes"].map((n) => answer(n, "Bow", new Map()).state)).toEqual(["unknown", "unknown"]);
+    expect(answer("Echoing Strikes", "Bow")).toEqual({ state: "not-usable", source: "gem-text" });
     // Reflection has craftingTypes null in the data. No link to a weapon group exists.
     expect(named("Reflection").craftingTypes).toBeNull();
   });
@@ -601,11 +606,19 @@ describe("requirements over all skills", () => {
 
   it("has a meaning for each gem text, uses each meaning and joins each entry to a skill", () => {
     const texts = [...new Set(data.requirements.values())].sort();
-    expect(texts).toEqual(Object.keys(REQUIREMENT_TEXTS).sort());
+    expect(texts).toEqual([...Object.keys(REQUIREMENT_TEXTS), ...NOT_WEAPON_TEXTS].sort());
     expect(() => requirementOf("Any Wand")).toThrow(/has no meaning/);
     const skills = new Set(real.skills.map((s) => s.id));
     expect([...data.requirements.keys()].filter((id) => !skills.has(id))).toEqual([]);
-    expect(data.requirements.size).toBe(172);
+    // 172 texts of PoB commit 275a1631, and 77 new texts in 879a078b.
+    expect(data.requirements.size).toBe(249);
+  });
+
+  it("gives unknown for a text that is not a weapon, for each weapon", () => {
+    const gems = real.skills.filter((s) => NOT_WEAPON_TEXTS.includes(data.requirements.get(s.id) ?? ""));
+    expect(gems.map((s) => s.displayName)).toEqual(["Soul Crystal: {0}"]);
+    expect(weaponIds.length).toBeGreaterThan(0);
+    for (const w of weaponIds) expect(weaponAnswer(gems[0]!, w, data)).toEqual({ state: "unknown", source: null });
   });
 
   it("holds each conflict between the gem text and weaponTypes", () => {
@@ -617,7 +630,7 @@ describe("requirements over all skills", () => {
       both++;
       const r = requirementOf(text);
       const clash =
-        r.kind === "shield" ? true
+        r.kind === "shield" || r.kind === "not-weapon" ? true
         : r.kind === "weapons" ? [...r.ids].sort().join() !== list.join()
         : list.some((w) => r.excluded.includes(w) || (w === "Unarmed" && !text.includes("Unarmed")) || (text.includes("Melee") && (w === "Bow" || w === "Crossbow")));
       return clash ? [`${s.displayName}: ${text} / ${list.join(", ")}`] : [];
@@ -651,7 +664,8 @@ describe("requirements over all skills", () => {
       }),
     );
     // Artillery Ballista has the type Bow and needs a Crossbow. Supercharged Slam has the group Mace and needs a Two Hand Mace.
-    expect(wrong.map((s) => s.displayName).sort()).toEqual(["Artillery Ballista", "Supercharged Slam"]);
+    // Blade Plunge and Worldcutter have the group Sword and need a Two Hand Sword. Eclipse and Reflection are spells with a weapon text.
+    expect(wrong.map((s) => s.displayName).sort()).toEqual(["Artillery Ballista", "Blade Plunge", "Eclipse", "Reflection", "Supercharged Slam", "Worldcutter"]);
   });
 
   it("shows a source for each unique skill, each base item grant and each modifier grant", () => {
@@ -763,18 +777,47 @@ describe("phase 2F weapon answers", () => {
 
   it("gives a shared name only to the normal gem, and no fact when two normal gems share a name", () => {
     const made = (id: string, isUnique: boolean): SkillObject => ({ ...skill("Twin", [], [], id), isUnique }) as SkillObject;
-    const lines = [["Twin", "Daggers", "u"]] as const;
+    const lines = [["Twin", "Wands", "u"]] as const;
     expect([...loadPoe2dbRequirements({ skills: [made("a", false), made("b", true)] }, lines).keys()]).toEqual(["a"]);
     expect([...loadPoe2dbRequirements({ skills: [made("b", true)] }, lines).keys()]).toEqual(["b"]);
     expect([...loadPoe2dbRequirements({ skills: [made("a", false), made("c", false)] }, lines).keys()]).toEqual([]);
   });
 
   it("puts poe2db over the inferred rules and labels the answer", () => {
-    expect(answer("Reflection", "Dagger")).toEqual({ state: "not-usable", source: "poe2db" });
-    expect(usable("Reflection")).toEqual(["One Hand Sword", "Two Hand Sword"]);
+    // The inferred rule makes this spell usable with a Bow. The poe2db fact says that it needs a Wand.
+    expect(inferredAnswer(named("The Stars Answer"), "Bow", data.grants)).toEqual({ state: "usable", source: "spell-inferred" });
+    expect(answer("The Stars Answer", "Bow")).toEqual({ state: "not-usable", source: "poe2db" });
     expect(usable("The Stars Answer")).toEqual(["Wand"]);
-    expect(answer("Eclipse", "Wand")).toEqual({ state: "not-usable", source: "poe2db" });
-    expect(skillNeeds(named("Reflection"), data)[0]).toBe("One Hand Swords, Two Hand Swords (poe2db, unconfirmed datamine)");
+    expect(usable("Spinning Inferno")).toEqual(["One Hand Mace", "Two Hand Mace"]);
+    expect(skillNeeds(named("Spinning Inferno"), data)[0]).toBe("One Hand Maces, Two Hand Maces (poe2db, unconfirmed datamine)");
+  });
+
+  it("puts the PoB text over the inferred rules", () => {
+    expect(inferredAnswer(named("Reflection"), "Dagger", data.grants).state).toBe("usable");
+    expect(answer("Reflection", "Dagger")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(usable("Reflection")).toEqual(["One Hand Sword", "Two Hand Sword"]);
+    expect(answer("Eclipse", "Wand")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(skillNeeds(named("Reflection"), data)[0]).toBe("One Hand Sword, Two Hand Sword");
+  });
+
+  it("has a poe2db fact only for a skill with no PoB text", () => {
+    expect([...data.poe2db.keys()].filter((id) => data.requirements.has(id))).toEqual([]);
+    expect(data.poe2db.size).toBe(16);
+    // Each line has a record with no PoB text. A name with two or more normal gems gives no fact.
+    for (const [name] of POE2DB_REQUIREMENT_LINES) expect(real.skills.some((s) => s.displayName === name && !data.requirements.has(s.id)), name).toBe(true);
+  });
+
+  it("keeps a PoB answer for a locked main skill and makes a poe2db answer unknown", () => {
+    const filters = makeFilters(real, { negated: new Map(), weaponRequirements: data.requirements, weaponLists: data.lists, itemGrants: data.grants, poe2dbRequirements: data.poe2db, grantOnly: data.grantOnly });
+    const locked = (name: string, weapon: string) => filters.lockedAnswerOf(named(name), weapon, null, null);
+    expect(locked("Cyclone", "Dagger")).toEqual({ state: "not-usable", source: "gem-text" });
+    expect(locked("Cyclone", "One Hand Sword")).toEqual({ state: "usable", source: "gem-text" });
+    expect(filters.answerOf(named("The Stars Answer"), "Dagger", null, null)).toEqual({ state: "not-usable", source: "poe2db" });
+    expect(locked("The Stars Answer", "Dagger")).toEqual({ state: "unknown", source: "poe2db" });
+    // Redirection needs a Quarterstaff. Hollow Palm can replace it when both hands are empty, so Unarmed is unknown.
+    expect(filters.answerOf(named("Redirection"), "Unarmed", null, null)).toEqual({ state: "unknown", source: null });
+    expect(locked("Redirection", "Unarmed")).toEqual({ state: "unknown", source: null });
+    expect(locked("Redirection", "Dagger")).toEqual({ state: "not-usable", source: "gem-text" });
   });
 
   it("puts the PoB text, the base item grant and the PoB list over poe2db", () => {
@@ -866,7 +909,7 @@ describe("phase 2F weapon answers", () => {
     const total = r.weapon.hidden.reduce((n, h) => n + h.removed, 0);
     expect(total).toBe(r.weapon.notUsable);
     for (const h of r.weapon.hidden) expect(h.removedNames.reduce((n, x) => n + x.count, 0), h.source).toBe(h.removed);
-    expect(r.weapon.hidden.find((h) => h.source === "poe2db, unconfirmed datamine")!.removedNames).toContainEqual({ name: "Reflection", count: 1 });
+    expect(r.weapon.hidden.find((h) => h.source === "poe2db, unconfirmed datamine")!.removedNames).toContainEqual({ name: "The Stars Answer", count: 1 });
     expect(formatRanking(r)).toContain("(poe2db, unconfirmed datamine): ");
   });
 
@@ -882,7 +925,8 @@ describe("phase 2F weapon answers", () => {
     expect(dagger).toMatch(/Discipline .*needs: also needs a Sceptre \(owner fact, in game\)/);
     expect(dagger).toContain("needs a Wand, owner fact, in game): Chaos Bolt (1).");
     expect(run("Claw", ["Chaos Bolt"])).toMatch(/Chaos Bolt .*\| weapon: unknown \| needs:/);
-    expect(dagger).toContain("Daggers (poe2db, unconfirmed datamine)");
+    expect(dagger).toMatch(/Viper Strike .*needs: Dagger/);
+    expect(run("Wand", ["The Stars Answer"])).toContain("Wands (poe2db, unconfirmed datamine)");
     expect(dagger).toContain("any weapon (owner statement, not checked in game)");
     expect(dagger).toContain("    Hidden, 1 skill (weapon pair rule, needs a Staff, deduced from the two-hand tag of the item data): Firebolt (1).");
     expect(dagger).not.toMatch(/\d\. Firebolt/);

@@ -1,13 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
-import { readPreviewData } from "../../data/src/preview/browser.js";
 import { additionalSkillDescriptions, additionalWeaponCheck, describePreferenceMatch, orderAdditionalSkills, preferenceMatchLabels, resolveAdditionalOption, scoreAdditionalSkills } from "./additional-skills.js";
+import { loadLocalPreviewData } from "./local-preview-data.js";
 import { skillOptionLabels } from "./suggestions.js";
 
-const file = new URL("../public/build/preview-data.json", import.meta.url);
-describe.skipIf(!existsSync(file))("additional skill menu with the local snapshot", () => {
-  const data = () => readPreviewData(JSON.parse(readFileSync(file, "utf8")));
+describe("additional skill menu with the local snapshot", () => {
+  const data = () => loadLocalPreviewData();
 
   it("scores the full catalogue with the existing weights and exposes unknown preferences", () => {
     const snapshot = data();
