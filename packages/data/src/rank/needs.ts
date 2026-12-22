@@ -1,6 +1,7 @@
 // What a skill needs, for display only. It changes no filter and no score.
 
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
+import { weaponName } from "./weapon-pairs.js";
 import { hasWeaponList, isSupportPart, partTypes, WEAPON_SOURCE_LABEL, weaponAnswer, type ItemGrants, type WeaponData, type WeaponLists } from "./weapons.js";
 
 /** Skill ID to the names of the ascendancies whose passive nodes grant the skill, sorted. */
@@ -34,8 +35,7 @@ export function grantOnlySkills(objects: Pick<ObjectSet, "skills">, grants: Item
   return new Set(objects.skills.filter(only).map((s) => s.id));
 }
 
-const WEAPON_NAMES: Readonly<Record<string, string>> = { Warstaff: "Quarterstaff", TrapTool: "Trap" };
-export const weaponName = (id: string): string => WEAPON_NAMES[id] ?? id;
+export { weaponName };
 
 /** "One Hand Mace" and "Two Hand Mace" together show as "Mace". */
 function weaponList(ids: readonly string[]): string {

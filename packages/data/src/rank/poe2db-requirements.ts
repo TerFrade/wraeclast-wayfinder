@@ -1,7 +1,7 @@
 // Weapon requirement lines of poe2db.tw skill pages (phase 2F, D-054, D-057). Level and attribute lines are not here.
 // Each fact is an unconfirmed datamine. The team did not check the facts in game.
 // The meaning of each text is in POE2DB_REQUIREMENT_TEXTS (weapons.ts).
-// A skill with a PoB weaponRequirements text has no fact here (phase 4.1C). The PoB text is the one source for it.
+// A record with a PoB weaponRequirements text uses that text (phase 4.1C), so its name has no line here. Parry and Fragments Of The Past keep a line, because only some of their records have a PoB text.
 // Axe Slash, Claw Stab, Fragments Of The Past and Parry give no fact, because more than one gem has the name. Thus 20 lines give 16 facts.
 
 export const POE2DB_READ_DATE = "2026-12-16";

@@ -21,16 +21,21 @@ function DetailTooltip({ children, content, preventMouseClick }: { children: Rea
   </Tooltip.Trigger><Tooltip.Portal><Tooltip.Positioner sideOffset={6} className="z-[60]"><Tooltip.Popup onPointerEnter={(event) => { if (event.pointerType === "mouse") cancelClose(); }} onPointerLeave={(event) => { if (event.pointerType === "mouse") scheduleClose(); }} onPointerDown={(event) => event.stopPropagation()} onMouseUp={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} className="max-h-60 max-w-72 overflow-auto rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-popover [overflow-wrap:anywhere]">{content}</Tooltip.Popup></Tooltip.Positioner></Tooltip.Portal></Tooltip.Root>;
 }
 
-export function Picker({ id, value, options, onChange, onSelect, onBlur, disabled, describedBy, invalid, selectOnly, onEnter, placeholder, dividerBefore, descriptions, unavailable, matchDetails }: {
-  id: string; value: string; options: string[]; onChange: (value: string) => void;
+/** The choices that the open menu shows. searchOptions are the names that only a typed text can find. */
+export function pickerMatches(options: string[], searchOptions: string[] | undefined, text: string, showAll: boolean): string[] {
+  const query = text.trim().toLowerCase();
+  return showAll || !query ? options : (searchOptions ?? options).filter((option) => option.toLowerCase().includes(query));
+}
+
+export function Picker({ id, value, options, searchOptions, onChange, onSelect, onBlur, disabled, describedBy, invalid, selectOnly, onEnter, placeholder, dividerBefore, descriptions, unavailable, matchDetails }: {
+  id: string; value: string; options: string[]; searchOptions?: string[]; onChange: (value: string) => void;
   disabled?: boolean; describedBy?: string; invalid?: boolean; selectOnly?: boolean; onEnter?: () => void; onSelect?: (value: string) => void; placeholder?: string; dividerBefore?: string;
   onBlur?: () => void; descriptions?: ReadonlyMap<string, string>; unavailable?: ReadonlySet<string>;
   matchDetails?: ReadonlyMap<string, { score: number | null; matches: { label: string; shortLabel: string; description: string }[]; descriptions: string[]; reason?: string }>;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [highlighted, setHighlighted] = useState<string | undefined>();
-  const query = value.trim().toLowerCase();
-  const matches = useMemo(() => showAll || !query ? options : options.filter((option) => option.toLowerCase().includes(query)), [options, showAll, query]);
+  const matches = useMemo(() => pickerMatches(options, searchOptions, value, showAll), [options, searchOptions, showAll, value]);
   const boundary = dividerBefore === undefined ? -1 : options.indexOf(dividerBefore);
   const visibleDivider = useMemo(() => {
     if (boundary <= 0) return undefined;
@@ -40,7 +45,7 @@ export function Picker({ id, value, options, onChange, onSelect, onBlur, disable
   }, [boundary, matches, options]);
   if (selectOnly) return <ChoiceSelect id={id} value={value} options={options.map((option) => ({ value: option, label: option }))} onChange={onChange} disabled={disabled} describedBy={describedBy} invalid={invalid} dividerBefore={dividerBefore} />;
 
-  return <Tooltip.Provider><Combobox.Root<string> items={options} filteredItems={matches} value={null} inputValue={value} disabled={disabled}
+  return <Tooltip.Provider><Combobox.Root<string> items={searchOptions ?? options} filteredItems={matches} value={null} inputValue={value} disabled={disabled}
     onInputValueChange={(next, details) => { const result = pickerValueAfterInputEvent(value, next, details.reason); if (result !== value) { setShowAll(false); onChange(result); } }}
     onValueChange={(next, details) => { if (next !== null && unavailable?.has(next)) { details.cancel(); return; } if (next !== null) { if (onSelect) onSelect(next); else onChange(next); } }}
     onItemHighlighted={(item) => setHighlighted(item)} onOpenChange={(open, details) => { if (open && details.reason !== "input-change") setShowAll(true); if (!open) { setShowAll(false); setHighlighted(undefined); } }}>

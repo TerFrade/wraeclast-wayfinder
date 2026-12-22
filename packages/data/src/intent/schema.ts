@@ -4,9 +4,19 @@
 import { z } from "zod";
 
 /** Version of the Build Intent schema. Change it when a field or a rule changes. */
-export const INTENT_SCHEMA_VERSION = "3b.1";
-const PREVIOUS_INTENT_SCHEMA_VERSION = "2g.1";
+export const INTENT_SCHEMA_VERSION = "4.1c.1";
 const LEGACY_INTENT_SCHEMA_VERSION = "2b.1";
+/** The version that added requiredSkills and the source selection of additional skills. */
+export const ADDITIONAL_SKILLS_VERSION = "3b.1";
+/** The version that added the source selection of the main skill and the skill gem as the default for a plain name. */
+export const MAIN_SKILL_SOURCE_VERSION = "4.1c.1";
+/** The supported versions. The oldest version is first. */
+export const INTENT_SCHEMA_VERSIONS = [LEGACY_INTENT_SCHEMA_VERSION, "2g.1", ADDITIONAL_SKILLS_VERSION, INTENT_SCHEMA_VERSION] as const;
+export type IntentSchemaVersion = (typeof INTENT_SCHEMA_VERSIONS)[number];
+
+/** Compare a rule with the version that added it, not with the current version. Then a new version does not change an old input. */
+export const intentVersionHas = (version: IntentSchemaVersion, since: IntentSchemaVersion): boolean =>
+  INTENT_SCHEMA_VERSIONS.indexOf(version) >= INTENT_SCHEMA_VERSIONS.indexOf(since);
 
 /** must_use and must_not_use are hard requirements. engine_select means that the player gave no requirement. */
 export const INTENT_MODES = ["must_use", "must_not_use", "engine_select"] as const;
@@ -36,6 +46,9 @@ const choice = z.strictObject({
 
 const offHand = choice.extend({ mode: z.enum(["must_use", "engine_select"]) });
 
+/** The record that the player selected for a skill name, and the snapshot that holds it. */
+const selection = z.strictObject({ recordId: name, snapshotId: name });
+
 const mainSkill = z.strictObject({
   /** A main skill is a hard requirement or free. It cannot be must_not_use. */
   mode: z.enum(["must_use", "engine_select"]),
@@ -43,6 +56,7 @@ const mainSkill = z.strictObject({
   /** An absent source type means "unspecified". */
   sourceType: z.enum(SOURCE_TYPES).optional(),
   resolvedId: noResolvedId,
+  selection: selection.optional(),
 });
 
 /** The Unarmed state (D-038). The keyword Unarmed defines it: no equipped Martial or Caster Weapon. */
@@ -64,13 +78,13 @@ const preference = z.strictObject({
 const inspirationSkill = z.strictObject({
   requestedName: name,
   resolvedId: noResolvedId,
-  selection: z.strictObject({ recordId: name, snapshotId: name }).optional(),
+  selection: selection.optional(),
 });
 
 export const buildIntentSchema = z.strictObject({
   /** The example file has this flag. It has no meaning for the engine. */
   exampleOnly: z.boolean().optional(),
-  schemaVersion: z.literal([LEGACY_INTENT_SCHEMA_VERSION, PREVIOUS_INTENT_SCHEMA_VERSION, INTENT_SCHEMA_VERSION]),
+  schemaVersion: z.literal([...INTENT_SCHEMA_VERSIONS]),
   gamePatch: z.string().nullable().optional(),
   acquisitionMode: z.enum(ACQUISITION_MODES),
   character: z.strictObject({ class: choice, ascendancy: choice }),
@@ -155,7 +169,7 @@ function structuralErrors(input: unknown, issues: readonly z.core.$ZodIssue[]): 
     } else if (i.code === "invalid_type") {
       out.push({ path, code: "invalid_type", message: `Wrong type. Expected ${i.expected}.` });
     } else if (i.path.length === 1 && i.path[0] === "schemaVersion") {
-      out.push({ path, code: "schema_version", message: `Supported schema versions are "${LEGACY_INTENT_SCHEMA_VERSION}", "${PREVIOUS_INTENT_SCHEMA_VERSION}" and "${INTENT_SCHEMA_VERSION}".` });
+      out.push({ path, code: "schema_version", message: `Supported schema versions are ${INTENT_SCHEMA_VERSIONS.slice(0, -1).map((v) => `"${v}"`).join(", ")} and "${INTENT_SCHEMA_VERSION}".` });
     } else if (i.code === "invalid_value") {
       out.push({ path, code: "invalid_value", message: `The value is not allowed. Allowed: ${i.values.map((v) => JSON.stringify(v)).join(", ")}.` });
     } else if (i.code === "too_small" || i.code === "too_big") {
@@ -186,15 +200,23 @@ function semanticErrors(intent: BuildIntent): IntentError[] {
   if (intent.offHand !== undefined) {
     checkName("offHand", intent.offHand.mode, intent.offHand.requestedName);
     if (intent.schemaVersion === LEGACY_INTENT_SCHEMA_VERSION) {
-      out.push({ path: "schemaVersion", code: "schema_version", message: `An off-hand choice requires schema "${INTENT_SCHEMA_VERSION}".` });
+      out.push({ path: "schemaVersion", code: "schema_version", message: `An off-hand choice requires schema "${ADDITIONAL_SKILLS_VERSION}".` });
     }
   }
   checkName("target.mainSkill", intent.target.mainSkill.mode, intent.target.mainSkill.requestedName);
-  if (intent.requiredSkills !== undefined && intent.schemaVersion !== INTENT_SCHEMA_VERSION) {
-    out.push({ path: "schemaVersion", code: "schema_version", message: `Additional required skills require schema "${INTENT_SCHEMA_VERSION}".` });
+  const main = intent.target.mainSkill;
+  if (main.selection !== undefined) {
+    if (main.requestedName === null) out.push({ path: "target.mainSkill.selection", code: "name_not_allowed", message: "A main skill source selection needs a requested name." });
+    if (!intentVersionHas(intent.schemaVersion, MAIN_SKILL_SOURCE_VERSION)) {
+      out.push({ path: "schemaVersion", code: "schema_version", message: `Main skill source selection requires schema "${MAIN_SKILL_SOURCE_VERSION}".` });
+    }
   }
-  if (intent.schemaVersion !== INTENT_SCHEMA_VERSION && intent.inspirationSkills.some((skill) => skill.selection !== undefined)) {
-    out.push({ path: "schemaVersion", code: "schema_version", message: `Skill source selection requires schema "${INTENT_SCHEMA_VERSION}".` });
+  const hasAdditionalSkills = intentVersionHas(intent.schemaVersion, ADDITIONAL_SKILLS_VERSION);
+  if (intent.requiredSkills !== undefined && !hasAdditionalSkills) {
+    out.push({ path: "schemaVersion", code: "schema_version", message: `Additional required skills require schema "${ADDITIONAL_SKILLS_VERSION}".` });
+  }
+  if (!hasAdditionalSkills && intent.inspirationSkills.some((skill) => skill.selection !== undefined)) {
+    out.push({ path: "schemaVersion", code: "schema_version", message: `Skill source selection requires schema "${ADDITIONAL_SKILLS_VERSION}".` });
   }
 
   // One mechanic name must not sit in two lists. A name in the hard list and in the preference list would be a hidden downgrade.

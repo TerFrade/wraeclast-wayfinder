@@ -10,7 +10,7 @@ import { unavailableSkillIds } from "./availability.js";
 import { hiddenSkillVariants, isBasicWeaponAttack } from "./skill-visibility.js";
 import { checkSkillAscendancies } from "./character.js";
 
-export const PREVIEW_DATA_VERSION = "3.2";
+export const PREVIEW_DATA_VERSION = "3.3";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -36,7 +36,13 @@ const previewDataSchema = z.strictObject({
     unspawnedModifier: z.boolean(),
   })),
   uncutGemSources: entries(z.string()).optional(),
-});
+  /** Skill record ID to its source (skill-sources.ts, SkillSource). Only version 3.1 can be without it. */
+  skillSources: entries(z.strictObject({
+    kind: z.enum(["gem", "unique-item", "base-item", "ascendancy", "unknown"]),
+    names: strings,
+    use: z.enum(["cast", "triggered", "unknown"]),
+  })).optional(),
+}).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.");
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
 
@@ -63,6 +69,7 @@ export function readPreviewData(value: unknown) {
     modifiers: data.modifiers,
     snapshotId,
     uncutGemSources: new Map(data.uncutGemSources),
+    skillSources: new Map(data.skillSources),
     rules,
     unavailableSkillIds: unavailableSkillIds(data.objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, new Set(data.itemSources.filter(([, source]) => source.uniqueModifier).map(([id]) => id))),

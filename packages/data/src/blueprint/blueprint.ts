@@ -12,7 +12,7 @@ import { makeFilters, type GameData } from "./filters.js";
 import { LEVEL_POINTS, sameTarget, scopedTarget, preferenceTarget, SKILL_KIND_LABEL, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "3b.1";
+export const BLUEPRINT_SCHEMA_VERSION = "4.1c.1";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -111,9 +111,17 @@ const waits = (reason: string): Stated => ({ state: "not used yet", reason });
 const unknown = (reason: string): Stated => ({ state: "not recognised", reason });
 const empty = (reason: string): Stated => ({ state: "not given", reason });
 
-/** The state of a name that did not resolve. null when the name resolved. */
-function nameProblem(m: Mapped): Stated | null {
-  if (m.status === "unresolved") return unknown("The tool does not know this name.");
+/** The data has a mechanic tag with this ID or display name. A tag can have no keyword and no skill, and then its name does not resolve. */
+export const isMechanicTagName = (name: string, objects: Pick<ObjectSet, "tags">): boolean => {
+  const key = name.trim().toLowerCase();
+  return objects.tags.some((t) => t.class === "mechanic" && (t.id.toLowerCase() === key || t.display?.toLowerCase() === key));
+};
+
+/** The state of a name that did not resolve. null when the name resolved. tags is for a mechanic name only. */
+function nameProblem(m: Mapped, tags?: Pick<ObjectSet, "tags">): Stated | null {
+  if (m.status === "unresolved") {
+    return unknown(tags !== undefined && isMechanicTagName(m.requestedName ?? "", tags) ? "The data has a skill tag with this name, but the tool cannot use it." : "The tool does not know this name.");
+  }
   if (m.status !== "ambiguous") return null;
   if (m.familyMatch === true) return unknown("This word names a weapon family. The tool does not pick one. Use one of the candidates.");
   return unknown("More than one thing has this name. The tool does not pick one.");
@@ -184,7 +192,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
 
   /** Why the filters cannot apply a rule. null when they can. */
   const cannot = ({ r, target }: Item): Stated | null => {
-    const problem = nameProblem(r);
+    const problem = nameProblem(r, objects);
     if (problem !== null) return problem;
     if (!r.scope.includes("skills")) return waits(`The tool reads only the scope "skills". This entry has the scope ${r.scope.join(", ")}.`);
     if (r.rule === "modifier") return waits(`"${r.resolvedName}" is a modifier. The tool cannot check a modifier yet.`);
@@ -317,7 +325,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
       const notes = shown.some((s) => (match !== null && tool.decision(s, t) === "unsure") || (!textScores && tool.decision(s, t) === null && tool.textEvidence(s, t)));
       return waits(notes ? `${text} The tool can still add a note about it to a skill.` : text);
     };
-    return { ...nameParts(p, path), ...(nameProblem(p) ?? state()), level: p.weight, points, keywordId: t.keywordId, tagIds: t.tagIds, match, matchReason: match === null ? reason : null };
+    return { ...nameParts(p, path), ...(nameProblem(p, objects) ?? state()), level: p.weight, points, keywordId: t.keywordId, tagIds: t.tagIds, match, matchReason: match === null ? reason : null };
   });
 
   // ---- Character, main skill and the other fields ----
@@ -382,6 +390,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
     mainSkill: {
       mode: main.mode,
       ...nameParts(main, "target.mainSkill.requestedName"),
+      ...(intent.target.mainSkill.selection === undefined ? {} : { selection: intent.target.mainSkill.selection }),
       ...mainState(),
       sourceType: { value: sourceType, ...sourceState() },
       notLocked: main.mode === "must_use" && locked === undefined ? `The tool did not lock your main skill "${main.requestedName}". It does not replace it. Read the Main skill part.` : null,
@@ -460,7 +469,7 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   add("Character", "Unarmed", ["unarmed.mode"], bp.unarmed, MODE_WORDS[bp.unarmed.mode]);
 
   const m = bp.mainSkill;
-  add("Main skill", "Main skill", ["target.mainSkill.mode", "target.mainSkill.requestedName", "target.mainSkill.resolvedId"], m, m.requestedName === null ? MODE_WORDS[m.mode] : `"${m.requestedName}" (${MODE_WORDS[m.mode]})${found(m)}`);
+  add("Main skill", "Main skill", ["target.mainSkill.mode", "target.mainSkill.requestedName", "target.mainSkill.resolvedId", "target.mainSkill.selection.recordId", "target.mainSkill.selection.snapshotId"], m, m.requestedName === null ? MODE_WORDS[m.mode] : `"${m.requestedName}" (${MODE_WORDS[m.mode]})${found(m)}`);
   field("Main skill", "Source type", "target.mainSkill.sourceType", m.sourceType);
 
   const liked = "Inspiration skills (the skills that you like)";

@@ -32,6 +32,14 @@ describe("the build form", () => {
     expect(input.preferences).toEqual([{ mechanic: "Attack speed", weight: "high" }]);
   });
 
+  it("sends the selected main skill record, and no selection without a skill name", () => {
+    const mainSkillSelection = { recordId: "record", snapshotId: "snapshot" };
+    const input = toBuildIntent({ ...initialChoices, mainSkill: "Spark", mainSkillSelection });
+    expect(input.target.mainSkill).toEqual({ mode: "must_use", requestedName: "Spark", selection: mainSkillSelection });
+    expect(parseBuildIntent(input).ok).toBe(true);
+    expect(toBuildIntent({ ...initialChoices, mainSkill: " ", mainSkillSelection }).target.mainSkill).toEqual({ mode: "engine_select", requestedName: null });
+  });
+
   it("lets the existing schema report an added but blank preference", () => {
     const input = toBuildIntent({ ...initialChoices, preferences: [{ mechanic: " ", weight: "medium" }] });
     expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "preferences[0].mechanic" }] });

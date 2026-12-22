@@ -1,12 +1,16 @@
 import { INTENT_SCHEMA_VERSION, type BuildIntent, type WeightLevel } from "../../data/src/intent/schema.js";
 
+export type SkillSelection = { recordId: string; snapshotId: string };
+
 export interface BuildChoices {
   acquisitionMode: BuildIntent["acquisitionMode"];
+  /** The skill name. The record that the player selected is in mainSkillSelection. */
   mainSkill: string;
+  mainSkillSelection?: SkillSelection | undefined;
   characterClass: string;
   ascendancy: string;
   inferredCharacter: { characterClass: boolean; ascendancy: boolean };
-  additionalSkills: { name: string; mode: "required" | "interested"; selection?: { recordId: string; snapshotId: string } }[];
+  additionalSkills: { name: string; mode: "required" | "interested"; selection?: SkillSelection }[];
   weapon: string;
   offHand: string;
   preferences: { mechanic: string; weight: WeightLevel; source?: "manual" | "skill" }[];
@@ -39,6 +43,7 @@ function requiredChoice(name: string) {
 
 export function toBuildIntent(choices: BuildChoices): BuildIntent {
   const offHand = requiredChoice(choices.offHand);
+  const mainSkill = requiredChoice(choices.mainSkill);
   return {
     schemaVersion: INTENT_SCHEMA_VERSION,
     acquisitionMode: choices.acquisitionMode,
@@ -46,7 +51,7 @@ export function toBuildIntent(choices: BuildChoices): BuildIntent {
     weapon: requiredChoice(choices.weapon),
     ...(offHand.mode === "must_use" ? { offHand } : {}),
     unarmed: { mode: "engine_select" },
-    target: { mainSkill: requiredChoice(choices.mainSkill) },
+    target: { mainSkill: { ...mainSkill, ...(mainSkill.mode === "must_use" && choices.mainSkillSelection !== undefined ? { selection: choices.mainSkillSelection } : {}) } },
     requiredSkills: choices.additionalSkills.filter((skill) => skill.mode === "required").map((skill) => ({ requestedName: skill.name.trim(), ...(skill.selection === undefined ? {} : { selection: skill.selection }) })),
     inspirationSkills: choices.additionalSkills.filter((skill) => skill.mode === "interested").map((skill) => ({ requestedName: skill.name.trim(), ...(skill.selection === undefined ? {} : { selection: skill.selection }) })),
     hardRequirements: [],

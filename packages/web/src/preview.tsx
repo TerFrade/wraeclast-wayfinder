@@ -1,17 +1,16 @@
-import { EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
+import { useEffect, useRef, useState } from "react";
+import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
 import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
 import { DECISION_ENTRIES } from "../../data/src/tags/decisions.js";
 import type { previewSkills, SkillPreviewLabels } from "../../data/src/preview/browser.js";
-import { Alert, AlertDescription, AlertTitle, Card, Disclosure } from "./ui.js";
+import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
+import { evidenceLabel, moreSuggestionsText, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
+import { Alert, AlertDescription, AlertTitle, Button, Card, Disclosure } from "./ui.js";
 import { ChevronDown, Check, Minus } from "lucide-react";
 
 export type PreviewResult = Extract<ReturnType<typeof previewSkills>, { ok: true }>;
 
 const disclosureHeader = "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm py-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden";
-
-function evidenceLabel(evidence: RankRow["matches"][number]["evidence"]): string {
-  return evidence === "tag" ? "matches a skill tag" : EVIDENCE_LABEL[evidence];
-}
 
 export function blockingMessages({ ranking, characterSources }: PreviewResult): string[] {
   return [
@@ -28,7 +27,7 @@ function SkillBadges({ labels }: { labels: readonly string[] }) {
   </div>;
 }
 
-function Candidate({ row, labels, sourceLabel, hasUniqueVariant, preferences, reviewedSnapshot }: { row: RankRow; labels?: SkillPreviewLabels; sourceLabel?: string; hasUniqueVariant: boolean; preferences: Ranking["preferences"]; reviewedSnapshot: boolean }) {
+function Candidate({ row, name, labels, hasUniqueVariant, preferences, reviewedSnapshot }: { row: RankRow; name: string; labels?: SkillPreviewLabels; hasUniqueVariant: boolean; preferences: Ranking["preferences"]; reviewedSnapshot: boolean }) {
   const reasonFor = (match: RankRow["matches"][number]) => {
     const decision = match.evidence === "added" ? "add" : match.evidence === "uses" ? "uses" : null;
     if (decision === null || !reviewedSnapshot) return null;
@@ -42,30 +41,26 @@ function Candidate({ row, labels, sourceLabel, hasUniqueVariant, preferences, re
         <summary className={disclosureHeader}>
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0" aria-hidden="true" />
           <span className="inline-flex flex-1 flex-wrap items-center gap-2 align-top">
-            <span className="font-semibold [overflow-wrap:anywhere]">{row.name}</span>
-            {row.matches.length > 0 && <span className="group-open:hidden"><span className="sr-only">Matched preferences: </span><span className="inline-flex flex-wrap gap-2">{row.matches.map((match) => <span key={match.preference} className="rounded-sm bg-card px-2 py-0.5 text-[13px] font-normal text-foreground-soft">{match.preference}</span>)}</span></span>}
+            <span className="font-semibold [overflow-wrap:anywhere]">{name}</span>
+            <span className="group-open:hidden"><span className="sr-only">Matched preferences: </span><span className="inline-flex flex-wrap gap-2">{preferenceMatchLabels(row.matches).map((match) => <span key={match.label} className="rounded-sm bg-card px-2 py-0.5 text-[13px] font-normal text-foreground-soft">{match.shortLabel}</span>)}</span></span>
             {(labels?.showUnknownWeapon ?? row.weapon === "unknown") && <span className="text-sm text-warning">Weapon compatibility unknown</span>}
             {row.score !== null && <span className="ml-auto rounded-md bg-secondary px-2 py-1 text-[13px] font-semibold tabular-nums text-secondary-foreground">Score {row.score}</span>}
           </span>
         </summary>
         <div className="space-y-2 pb-4 pl-7 text-[13px] text-foreground-soft [overflow-wrap:anywhere]">
           {hasUniqueVariant && <p>The snapshot records a unique-item source. Its availability is unverified.</p>}
-          {sourceLabel && <p><span className="rounded-full bg-accent px-2 py-0.5 text-accent-foreground">{sourceLabel}</span></p>}
-          {row.matches.length === 0 && <p>No weighted preference matched.</p>}
-          {row.matches.length > 0 && (
-            <ul className="list-disc space-y-1 pl-4">
-              {row.matches.map((match) => {
-                const reason = reasonFor(match);
-                return <li key={match.preference}><strong className="font-semibold text-foreground">{match.preference}</strong> {evidenceLabel(match.evidence)} <span className="tabular-nums text-secondary-foreground">(+{match.points})</span>{reason ? <>. {reason}</> : match.evidence === "tag" || match.evidence === "skill-kind" ? null : <>. The preview cannot confirm the conditions for this match.</>}</li>;
-              })}
-            </ul>
-          )}
+          <ul className="list-disc space-y-1 pl-4">
+            {row.matches.map((match) => {
+              const reason = reasonFor(match);
+              return <li key={match.preference}><strong className="font-semibold text-foreground">{match.preference}</strong> {evidenceLabel(match.evidence)} <span className="tabular-nums text-secondary-foreground">(+{match.points})</span>{reason ? <>. {reason}</> : match.evidence === "tag" || match.evidence === "skill-kind" ? null : <>. The preview cannot confirm the conditions for this match.</>}</li>;
+            })}
+          </ul>
           <div className="space-y-1">
             <p>Skill description</p>
             {labels?.descriptions && labels.descriptions.length > 0
               ? labels.descriptions.map((description, index) => <p key={index}>{description}</p>)
               : <p>No description is available in this snapshot.</p>}
-            {row.matches.length > 0 && <p>Matches can have conditions. The preview does not check them, and the description may not show them all.</p>}
+            <p>Matches can have conditions. The preview does not check them, and the description may not show them all.</p>
           </div>
           {row.weaponSource !== null && <p>Weapon evidence {WEAPON_SOURCE_LABEL[row.weaponSource]}</p>}
           <SkillBadges labels={labels?.needs ?? row.needs} />
@@ -100,7 +95,15 @@ export function Preview({ result, requestedMainSkill, mainSkillMessage, variantN
     ...result.mapped.hard.requiredSkills.map((skill, index) => ({ skill, label: "Must use", requirement: result.characterSources.required[index] })),
     ...result.mapped.inspiration.skills.map((skill, index) => ({ skill, label: "Interested in", requirement: result.characterSources.interested[index] })),
   ];
-  const shownMatches = new Set(ranking.rows.flatMap((row) => row.matches.map((match) => match.preference)));
+  // A limit belongs to one result. A new result starts at the first step.
+  const [extended, setExtended] = useState<{ result: PreviewResult; from: number } | null>(null);
+  const list = suggestionList(ranking, extended?.result === result ? extended.from + SUGGESTION_STEP : SUGGESTION_STEP);
+  const moreText = moreSuggestionsText(list);
+  const listRef = useRef<HTMLOListElement>(null);
+  // "Show more" goes away after the last step. The focus moves to the first added skill.
+  useEffect(() => {
+    if (extended !== null) listRef.current?.children[extended.from]?.querySelector("summary")?.focus();
+  }, [extended]);
   return (
     <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] [overflow-wrap:anywhere]">
       <Card className="self-start space-y-5">
@@ -108,7 +111,7 @@ export function Preview({ result, requestedMainSkill, mainSkillMessage, variantN
         {requested !== "" && (
           <div className="rounded-md bg-muted px-4 py-3">
             <h3 className="text-[13px] text-muted-foreground">Required main skill</h3>
-            <p className="mt-1 font-semibold">{ranking.locked?.name ?? requested}</p>
+            <p className="mt-1 font-semibold">{ranking.locked === null ? requested : skillLabels.get(ranking.locked.id) ?? ranking.locked.name}</p>
             {ranking.locked && variantNames.has(ranking.locked.name) && <p className="text-[13px] text-muted-foreground">The snapshot records a unique-item source. Its availability is unverified.</p>}
             {(lockedLabels?.showUnknownWeapon ?? ranking.locked?.weapon === "unknown") && <p className="text-sm text-warning">Weapon compatibility unknown.</p>}
             {lockedLabels && lockedLabels.sources.length > 0 && <div className="mt-2 space-y-1 text-[13px] text-muted-foreground"><p>Sources</p><SkillBadges labels={lockedLabels.sources} /></div>}
@@ -146,10 +149,10 @@ export function Preview({ result, requestedMainSkill, mainSkillMessage, variantN
             <ul aria-label="Preference results" className="space-y-1 text-[13px] text-muted-foreground">
               {ranking.preferences.map((preference, index) => (
                 <li key={index} className="flex items-start gap-2">
-                  {preference.used && shownMatches.has(preference.requestedName) ? <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> : <Minus className="size-4 shrink-0" aria-hidden="true" />}<span><strong className="font-semibold text-foreground">{preference.requestedName}</strong>: {" "}
+                  {preference.used && list.matched.has(preference.requestedName) ? <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> : <Minus className="size-4 shrink-0" aria-hidden="true" />}<span><strong className="font-semibold text-foreground">{preference.requestedName}</strong>: {" "}
                     {!preference.used
                       ? `The preview cannot score this preference. ${blueprint.preferences.items[index]?.reason ?? preference.reason ?? ""}`
-                      : shownMatches.has(preference.requestedName) ? "Matches skills shown." : "No match among the skills shown."}</span>
+                      : list.matched.has(preference.requestedName) ? "Matches suggested skills." : "No suggested skill matches."}</span>
                 </li>
               ))}
             </ul>
@@ -164,7 +167,7 @@ export function Preview({ result, requestedMainSkill, mainSkillMessage, variantN
               </ul>
             ) : (
               <div className="space-y-1">
-                <p>Showing {ranking.counts.shown} of {ranking.counts.ranked} ranked skills.</p>
+                {list.total > 0 && <p>Showing {list.rows.length} of {list.total} matching skills.</p>}
                 {ranking.weapon.applied && <p>Weapon compatibility: {ranking.weapon.usable} usable, {ranking.weapon.notUsable} not usable, {ranking.weapon.unknown} unknown.</p>}
                 {equipmentPair?.source && <p>Off-hand evidence: {equipmentPair.source}.</p>}
               </div>
@@ -177,13 +180,17 @@ export function Preview({ result, requestedMainSkill, mainSkillMessage, variantN
           </div>
         </Disclosure>
       </Card>
-      {!blocked && ranking.rows.length > 0 && (
+      {!blocked && (
         <div>
           <h3 className="font-display text-[22px] leading-7">Skills to consider</h3>
-          {ranking.preferences.length > 0 && <p className="mt-1 text-[13px] text-muted-foreground">Preferences score these suggestions. Open a skill to see its matches and points.</p>}
-          <ol className="mt-2 space-y-2">
-            {ranking.rows.map((row) => <Candidate key={row.id} row={row} labels={result.labelsById.get(row.id)} preferences={ranking.preferences} reviewedSnapshot={ranking.snapshot.snapshotId.split("|").includes("repoe-poe2@70f3cab9de23ffec9f1f514741074f02380405ab")} hasUniqueVariant={variantNames.has(row.name)} sourceLabel={ranking.rows.some((other) => other.name === row.name && other.id !== row.id) ? skillLabels.get(row.id) : undefined} />)}
-          </ol>
+          <p className="mt-1 text-[13px] text-muted-foreground">{list.message ?? "Preferences score these suggestions. Skills with the same score are in alphabetical order. Open a skill to see its matches and points."}{list.hasTextMatch && ` ${TEXT_MATCH_NOTE}`}</p>
+          {list.message === undefined && <ol ref={listRef} className="mt-2 space-y-2">
+            {list.rows.map((row) => <Candidate key={row.id} row={row} name={skillLabels.get(row.id) ?? row.name} labels={result.labelsById.get(row.id)} preferences={ranking.preferences} reviewedSnapshot={ranking.snapshot.snapshotId.split("|").includes("repoe-poe2@70f3cab9de23ffec9f1f514741074f02380405ab")} hasUniqueVariant={variantNames.has(row.name)} />)}
+          </ol>}
+          {moreText && <div className="mt-3 space-y-2">
+            <p className="text-[13px] text-muted-foreground">{moreText}</p>
+            <Button type="button" variant="outline" onClick={() => setExtended({ result, from: list.rows.length })}>Show more</Button>
+          </div>}
         </div>
       )}
     </div>

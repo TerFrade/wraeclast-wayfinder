@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { offHandUnavailable } from "./feedback.js";
+import { disabledReasonId, liveBlockers, offHandUnavailable } from "./feedback.js";
+import { initialChoices } from "./form.js";
+import { loadLocalPreviewData } from "./local-preview-data.js";
 
 const weaponTypes = [
   { id: "Warstaff", name: "Quarterstaves", keywordId: "Quarterstaff" },
@@ -9,6 +11,37 @@ const weaponTypes = [
   { id: "Talisman", name: "Talismans", keywordId: "Talisman" },
   { id: "Sceptre", name: "Sceptres", keywordId: "Sceptre" },
 ];
+
+describe("reason for a disabled preview button", () => {
+  const id = (live: ReturnType<typeof liveBlockers>) => disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: undefined, live });
+
+  it("points to the main skill field only when the source is the only blocker", () => {
+    const data = loadLocalPreviewData();
+    const source = liveBlockers({ ...initialChoices, mainSkill: "Lightning Bolt" }, data, false);
+    expect(source).toEqual({ blocked: true, sourceNeeded: true, notice: undefined });
+    expect(id(source)).toBe("mainSkill-message");
+    const both = liveBlockers({ ...initialChoices, mainSkill: "Lightning Bolt", weapon: "Nope" }, data, false);
+    expect(both).toMatchObject({ blocked: true, sourceNeeded: true, notice: expect.stringContaining("Nope") });
+    expect(id(both)).toBe("live-conflict");
+  });
+
+  it("does not count the main skill while the player edits it, and keeps the other blocker visible", () => {
+    const data = loadLocalPreviewData();
+    const source = liveBlockers({ ...initialChoices, mainSkill: "Lightning Bolt" }, data, true);
+    expect(source).toEqual({ blocked: false, sourceNeeded: false, notice: undefined });
+    expect(id(source)).toBeUndefined();
+    const other = liveBlockers({ ...initialChoices, mainSkill: "Lightning Bolt", weapon: "Nope" }, data, true);
+    expect(other).toMatchObject({ blocked: true, sourceNeeded: false, notice: expect.stringContaining("Nope") });
+    expect(id(other)).toBe("live-conflict");
+  });
+
+  it("points to the reason that the page shows first", () => {
+    const live = { blocked: true, sourceNeeded: false, notice: "Reason" };
+    expect(disabledReasonId({ ready: false, characterConflict: true, equipmentConflictField: "weapon", live })).toBe("preview-status");
+    expect(disabledReasonId({ ready: true, characterConflict: true, equipmentConflictField: "weapon", live })).toBe("character-conflict");
+    expect(disabledReasonId({ ready: true, characterConflict: false, equipmentConflictField: "offHand", live })).toBe("offHand-message");
+  });
+});
 
 describe("off-hand availability", () => {
   it("disables the off-hand for the listed Quarterstaff names", () => {
