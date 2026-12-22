@@ -4,9 +4,19 @@ import { ascendancyOptions, initialChoices, toBuildIntent } from "./form.js";
 
 describe("the build form", () => {
   it("places the selected class ascendancies first and keeps the others available", () => {
-    const choices = [{ name: "Lich", className: "Witch" }, { name: "Deadeye", className: "Ranger" }, { name: "Pathfinder", className: "Ranger" }];
-    expect(ascendancyOptions("Ranger", choices)).toEqual({ options: ["Let the engine decide", "Deadeye", "Pathfinder", "Lich"], dividerBefore: "Lich" });
-    expect(ascendancyOptions("", choices)).toEqual({ options: ["Let the engine decide", "Lich", "Deadeye", "Pathfinder"], dividerBefore: undefined });
+    const choices = [
+      { name: "Lich", className: "Witch" },
+      { name: "Deadeye", className: "Ranger" },
+      { name: "Pathfinder", className: "Ranger" },
+    ];
+    expect(ascendancyOptions("Ranger", choices)).toEqual({
+      options: ["Let the engine decide", "Deadeye", "Pathfinder", "Lich"],
+      dividerBefore: "Lich",
+    });
+    expect(ascendancyOptions("", choices)).toEqual({
+      options: ["Let the engine decide", "Lich", "Deadeye", "Pathfinder"],
+      dividerBefore: undefined,
+    });
   });
   it("accepts both acquisition modes with optional fields blank", () => {
     for (const acquisitionMode of ["ssf", "trade"] as const) {
@@ -37,7 +47,10 @@ describe("the build form", () => {
     const input = toBuildIntent({ ...initialChoices, mainSkill: "Spark", mainSkillSelection });
     expect(input.target.mainSkill).toEqual({ mode: "must_use", requestedName: "Spark", selection: mainSkillSelection });
     expect(parseBuildIntent(input).ok).toBe(true);
-    expect(toBuildIntent({ ...initialChoices, mainSkill: " ", mainSkillSelection }).target.mainSkill).toEqual({ mode: "engine_select", requestedName: null });
+    expect(toBuildIntent({ ...initialChoices, mainSkill: " ", mainSkillSelection }).target.mainSkill).toEqual({
+      mode: "engine_select",
+      requestedName: null,
+    });
   });
 
   it("lets the existing schema report an added but blank preference", () => {
@@ -46,7 +59,15 @@ describe("the build form", () => {
   });
 
   it("preserves character choices and keeps required skills separate from interests", () => {
-    const input = toBuildIntent({ ...initialChoices, characterClass: "Monk", ascendancy: "Martial Artist", additionalSkills: [{ name: "Spark", mode: "required" }, { name: "Arc", mode: "interested" }] });
+    const input = toBuildIntent({
+      ...initialChoices,
+      characterClass: "Monk",
+      ascendancy: "Martial Artist",
+      additionalSkills: [
+        { name: "Spark", mode: "required" },
+        { name: "Arc", mode: "interested" },
+      ],
+    });
     expect(parseBuildIntent(input).ok).toBe(true);
     expect(input.character.class.requestedName).toBe("Monk");
     expect(input.character.ascendancy.requestedName).toBe("Martial Artist");

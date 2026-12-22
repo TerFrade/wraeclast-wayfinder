@@ -28,10 +28,20 @@ export const initialChoices: BuildChoices = {
   preferences: [],
 };
 
-export function ascendancyOptions(className: string, ascendancies: readonly { name: string; className: string | null }[]) {
-  const matching = ascendancies.filter((item) => className !== "" && item.className === className).map((item) => item.name);
-  const others = ascendancies.filter((item) => className === "" || item.className !== className).map((item) => item.name);
-  return { options: ["Let the engine decide", ...matching, ...others], dividerBefore: matching.length > 0 ? others[0] : undefined };
+export function ascendancyOptions(
+  className: string,
+  ascendancies: readonly { name: string; className: string | null }[],
+) {
+  const matching = ascendancies
+    .filter((item) => className !== "" && item.className === className)
+    .map((item) => item.name);
+  const others = ascendancies
+    .filter((item) => className === "" || item.className !== className)
+    .map((item) => item.name);
+  return {
+    options: ["Let the engine decide", ...matching, ...others],
+    dividerBefore: matching.length > 0 ? others[0] : undefined,
+  };
 }
 
 function requiredChoice(name: string) {
@@ -51,9 +61,26 @@ export function toBuildIntent(choices: BuildChoices): BuildIntent {
     weapon: requiredChoice(choices.weapon),
     ...(offHand.mode === "must_use" ? { offHand } : {}),
     unarmed: { mode: "engine_select" },
-    target: { mainSkill: { ...mainSkill, ...(mainSkill.mode === "must_use" && choices.mainSkillSelection !== undefined ? { selection: choices.mainSkillSelection } : {}) } },
-    requiredSkills: choices.additionalSkills.filter((skill) => skill.mode === "required").map((skill) => ({ requestedName: skill.name.trim(), ...(skill.selection === undefined ? {} : { selection: skill.selection }) })),
-    inspirationSkills: choices.additionalSkills.filter((skill) => skill.mode === "interested").map((skill) => ({ requestedName: skill.name.trim(), ...(skill.selection === undefined ? {} : { selection: skill.selection }) })),
+    target: {
+      mainSkill: {
+        ...mainSkill,
+        ...(mainSkill.mode === "must_use" && choices.mainSkillSelection !== undefined
+          ? { selection: choices.mainSkillSelection }
+          : {}),
+      },
+    },
+    requiredSkills: choices.additionalSkills
+      .filter((skill) => skill.mode === "required")
+      .map((skill) => ({
+        requestedName: skill.name.trim(),
+        ...(skill.selection === undefined ? {} : { selection: skill.selection }),
+      })),
+    inspirationSkills: choices.additionalSkills
+      .filter((skill) => skill.mode === "interested")
+      .map((skill) => ({
+        requestedName: skill.name.trim(),
+        ...(skill.selection === undefined ? {} : { selection: skill.selection }),
+      })),
     hardRequirements: [],
     exclusions: [],
     preferences: choices.preferences.map(({ mechanic, weight }) => ({ mechanic: mechanic.trim(), weight })),

@@ -7,7 +7,26 @@ import { mapIntent, plainNameSkill, type Mapped } from "../../data/src/intent/ma
 import type { PreviewData } from "../../data/src/preview/browser.js";
 import { resolveAdditionalOption } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { checkMechanics, duplicatePreferences, duplicateSkill, mechanicMatchText, mechanicSearch, mechanicsWithoutEffect, moreSuggestionsText, previewAllSkills, reconcileSkillChoices, mainSkillConflicts, mainSkillOptions, sameSkill, skillNameFinder, skillMenus, skillSuggestions, suggestionList, SUGGESTION_STEP, TRIGGERED_NOTE } from "./suggestions.js";
+import {
+  checkMechanics,
+  duplicatePreferences,
+  duplicateSkill,
+  mechanicMatchText,
+  mechanicSearch,
+  mechanicsWithoutEffect,
+  moreSuggestionsText,
+  previewAllSkills,
+  reconcileSkillChoices,
+  mainSkillConflicts,
+  mainSkillOptions,
+  sameSkill,
+  skillNameFinder,
+  skillMenus,
+  skillSuggestions,
+  suggestionList,
+  SUGGESTION_STEP,
+  TRIGGERED_NOTE,
+} from "./suggestions.js";
 
 /** The main skill menu of the page. */
 function mainMenu(data: PreviewData) {
@@ -20,18 +39,31 @@ describe("main skill sources from the local snapshot", () => {
     "Conductive Runes": ["Conductive Runes · Infiltrator skill", "Conductive Runes · Source unknown"],
     Decompose: ["Decompose · Acrid Wand", "Decompose · Triggered by Corpsewade"],
     "Ember Fusillade": ["Ember Fusillade", "Ember Fusillade · Triggered by Dusk Vigil"],
-    "Fragments Of The Past": ["Fragments Of The Past · Infiltrator skill", "Fragments Of The Past · Any Martial Weapon, Unarmed"],
+    "Fragments Of The Past": [
+      "Fragments Of The Past · Infiltrator skill",
+      "Fragments Of The Past · Any Martial Weapon, Unarmed",
+    ],
     "Ice Fragments": ["Ice Fragments · Source unknown", "Ice Fragments · Item modifier"],
     Leylines: ["Leylines · Infiltrator skill", "Leylines · Source unknown"],
     "Lightning Bolt": ["Lightning Bolt · Triggered by Choir of the Storm", "Lightning Bolt · Voltaic Staff"],
-    Parry: ["Parry · Source unknown (1)", "Parry · Dagger", "Parry · Source unknown (2)", "Parry · One Hand Sword, Two Hand Sword (1)", "Parry · One Hand Sword, Two Hand Sword (2)"],
+    Parry: [
+      "Parry · Source unknown (1)",
+      "Parry · Dagger",
+      "Parry · Source unknown (2)",
+      "Parry · One Hand Sword, Two Hand Sword (1)",
+      "Parry · One Hand Sword, Two Hand Sword (2)",
+    ],
     "Remnants of Kalguur": ["Remnants of Kalguur · Infiltrator skill", "Remnants of Kalguur · Source unknown"],
     "Skeletal Sniper": ["Skeletal Sniper", "Skeletal Sniper · Source unknown"],
     Spark: ["Spark", "Spark · Triggered by Earthbound"],
     "Spear Stab": ["Spear Stab · Spear (1)", "Spear Stab · Spear (2)"],
     "Storm Caster": ["Storm Caster · Unique item, name unknown (1)", "Storm Caster · Unique item, name unknown (2)"],
     Unleash: ["Unleash · Ascendancy skill", "Unleash · Roaring Staff"],
-    "Withering Presence": ["Withering Presence", "Withering Presence · Unique item, name unknown (1)", "Withering Presence · Unique item, name unknown (2)"],
+    "Withering Presence": [
+      "Withering Presence",
+      "Withering Presence · Unique item, name unknown (1)",
+      "Withering Presence · Unique item, name unknown (2)",
+    ],
   };
 
   it("gives one entry for each record, and each entry resolves to its record", () => {
@@ -45,11 +77,23 @@ describe("main skill sources from the local snapshot", () => {
     for (const { skill, label } of entries) {
       byName.set(skill.displayName, [...(byName.get(skill.displayName) ?? []), label]);
       expect(resolveAdditionalOption(label, entries)?.skill.id, label).toBe(skill.id);
-      const selected = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: skill.displayName, mainSkillSelection: { recordId: skill.id, snapshotId: data.snapshotId } }), data.objects, undefined, null, { mainSkillIds: ids });
+      const selected = mapIntent(
+        toBuildIntent({
+          ...initialChoices,
+          mainSkill: skill.displayName,
+          mainSkillSelection: { recordId: skill.id, snapshotId: data.snapshotId },
+        }),
+        data.objects,
+        undefined,
+        null,
+        { mainSkillIds: ids },
+      );
       expect(selected.hard.mainSkill, label).toMatchObject({ status: "resolved", resolvedId: skill.id });
       // The menu and the mapper agree about the plain name.
       if (label === skill.displayName) {
-        const typed = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: label }), data.objects, undefined, null, { mainSkillIds: ids });
+        const typed = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: label }), data.objects, undefined, null, {
+          mainSkillIds: ids,
+        });
         expect(typed.hard.mainSkill, label).toMatchObject({ status: "resolved", resolvedId: skill.id });
       }
     }
@@ -67,7 +111,11 @@ describe("main skill sources from the local snapshot", () => {
     if (!spark.ok || !bolt.ok) throw new Error("Expected valid input");
     expect(spark.ranking.locked?.id).toBe("Metadata/Items/Gems/SkillGemSpark");
     expect(mainSkillIssue(bolt)).toBe("“Lightning Bolt” has more than one source. Choose one from the list.");
-    expect(plainNameSkill(data.objects.skills.filter((skill) => ids.has(skill.id) && skill.displayName === "Lightning Bolt"))).toBeNull();
+    expect(
+      plainNameSkill(
+        data.objects.skills.filter((skill) => ids.has(skill.id) && skill.displayName === "Lightning Bolt"),
+      ),
+    ).toBeNull();
   });
 
   it("says that the player does not press a triggered entry, and only for a skill with a trigger type", () => {
@@ -89,14 +137,18 @@ describe("main skill sources from the local snapshot", () => {
     const id = "Metadata/Items/Gem/SkillGemParryDagger";
     data.skillSources.set(id, { kind: "unique-item", names: [], use: "cast" });
     expect(data.rules.weaponRequirements.get(id)).toBe("Dagger");
-    expect(mainMenu(data).entries.find(({ skill }) => skill.id === id)?.label).toBe("Parry · Unique item, name unknown");
+    expect(mainMenu(data).entries.find(({ skill }) => skill.id === id)?.label).toBe(
+      "Parry · Unique item, name unknown",
+    );
   });
 
   it("names both items when two items agree", () => {
     const data = loadLocalPreviewData();
     const id = "Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark";
     data.skillSources.set(id, { kind: "unique-item", names: ["Earthbound", "Second"], use: "triggered" });
-    expect(mainMenu(data).entries.find(({ skill }) => skill.id === id)?.label).toBe("Spark · Triggered by Earthbound or Second");
+    expect(mainMenu(data).entries.find(({ skill }) => skill.id === id)?.label).toBe(
+      "Spark · Triggered by Earthbound or Second",
+    );
   });
 
   it("compares the selected records of the main skill and an additional skill", () => {
@@ -104,7 +156,10 @@ describe("main skill sources from the local snapshot", () => {
     const select = (recordId: string) => ({ recordId, snapshotId: data.snapshotId });
     const gem = select("Metadata/Items/Gems/SkillGemSpark");
     const triggered = select("Metadata/Items/Gem/SkillGemUniqueEarthboundTriggeredSpark");
-    const choices = { ...initialChoices, additionalSkills: [{ name: "Spark", mode: "required" as const, selection: triggered }] };
+    const choices = {
+      ...initialChoices,
+      additionalSkills: [{ name: "Spark", mode: "required" as const, selection: triggered }],
+    };
     expect(mainSkillConflicts("Spark", choices, data)).toBe(false);
     expect(mainSkillConflicts("Spark", choices, data, gem)).toBe(false);
     expect(mainSkillConflicts("Spark", choices, data, triggered)).toBe(true);
@@ -113,7 +168,11 @@ describe("main skill sources from the local snapshot", () => {
   it("uses one duplicate rule when a choice has a source and the other needs one", () => {
     const data = loadLocalPreviewData();
     const select = (recordId: string) => ({ recordId, snapshotId: data.snapshotId });
-    const bolt = { name: "Lightning Bolt", mode: "required" as const, selection: select("Metadata/Items/Gems/SkillGemLightningBolt") };
+    const bolt = {
+      name: "Lightning Bolt",
+      mode: "required" as const,
+      selection: select("Metadata/Items/Gems/SkillGemLightningBolt"),
+    };
     // State A: the additional skill has a source and the main skill has none. Submit asks only for the source.
     const choices = { ...initialChoices, mainSkill: "Lightning Bolt", additionalSkills: [bolt] };
     expect(mainSkillConflicts("Lightning Bolt", choices, data)).toBe(false);
@@ -129,8 +188,11 @@ describe("main skill sources from the local snapshot", () => {
   });
 
   it("gives the same duplicate answer in both directions", () => {
-    const choice = (requestedName: string | null, status: Mapped["status"], resolvedId: string | null = null): Mapped =>
-      ({ requestedName, status, resolvedId, resolvedName: null, rule: null, candidates: [], reason: null });
+    const choice = (
+      requestedName: string | null,
+      status: Mapped["status"],
+      resolvedId: string | null = null,
+    ): Mapped => ({ requestedName, status, resolvedId, resolvedName: null, rule: null, candidates: [], reason: null });
     const cases: [Mapped, Mapped, boolean][] = [
       [choice("Spark", "resolved", "a"), choice("Other name", "resolved", "a"), true],
       [choice("Spark", "resolved", "a"), choice("Spark", "resolved", "b"), false],
@@ -150,7 +212,10 @@ describe("main skill sources from the local snapshot", () => {
 
   it("removes only the blocked entry from the menu, not the other entries of that name", () => {
     const data = loadLocalPreviewData();
-    const spark = (blocked: string) => mainSkillOptions(mainMenu(data).entries, data, "", new Set([blocked])).options.filter((label) => label.startsWith("Spark"));
+    const spark = (blocked: string) =>
+      mainSkillOptions(mainMenu(data).entries, data, "", new Set([blocked])).options.filter((label) =>
+        label.startsWith("Spark"),
+      );
     expect(spark("spark")).toEqual(["Spark · Triggered by Earthbound"]);
     expect(spark("spark · triggered by earthbound")).toEqual(["Spark"]);
   });
@@ -163,15 +228,28 @@ describe("main skill sources from the local snapshot", () => {
     for (const { skill, label } of main) expect(ofAdditional.get(skill.id)).toBe(label);
     // Only the additional menu shows the hidden variants. The plain name still means the gem.
     const inMain = new Set(main.map(({ skill }) => skill.id));
-    expect(additional.filter(({ skill }) => !inMain.has(skill.id)).map(({ label }) => label).sort()).toEqual(["Herald of Ash", "Herald of Ice", "Herald of Thunder", "Rending Dash"].map((name) => `${name} · Unique item, name unknown`));
-    expect(resolveAdditionalOption("herald of ice", additional)?.skill.id).toBe("Metadata/Items/Gems/SkillGemHeraldOfIce");
+    expect(
+      additional
+        .filter(({ skill }) => !inMain.has(skill.id))
+        .map(({ label }) => label)
+        .sort(),
+    ).toEqual(
+      ["Herald of Ash", "Herald of Ice", "Herald of Thunder", "Rending Dash"].map(
+        (name) => `${name} · Unique item, name unknown`,
+      ),
+    );
+    expect(resolveAdditionalOption("herald of ice", additional)?.skill.id).toBe(
+      "Metadata/Items/Gems/SkillGemHeraldOfIce",
+    );
   });
 });
 
 describe("skill suggestions from the local snapshot", () => {
   it("prioritizes verified Martial Artist skills and keeps the remaining choices available", () => {
     const data = loadLocalPreviewData();
-    const skills = data.objects.skills.filter(({ displayName }) => ["Ice Strike", "Hollow Form", "Hollow Resonance", "Hollow Focus"].includes(displayName));
+    const skills = data.objects.skills.filter(({ displayName }) =>
+      ["Ice Strike", "Hollow Form", "Hollow Resonance", "Hollow Focus"].includes(displayName),
+    );
     const entries = skills.map((skill) => ({ skill, label: skill.displayName }));
     const result = mainSkillOptions(entries, data, "Martial Artist", new Set(["hollow focus"]));
     expect(result.options.slice(0, 2).sort()).toEqual(["Hollow Form", "Hollow Resonance"]);
@@ -193,32 +271,54 @@ describe("skill suggestions from the local snapshot", () => {
 
   it("fills open character choices for an exclusive required source and preserves conflicts", () => {
     const data = loadLocalPreviewData();
-    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
-    const fill = (choices: Parameters<typeof reconcileSkillChoices>[0]) => reconcileSkillChoices(choices, data, ids).choices;
+    const ids = new Set(
+      data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id),
+    );
+    const fill = (choices: Parameters<typeof reconcileSkillChoices>[0]) =>
+      reconcileSkillChoices(choices, data, ids).choices;
     const main = { ...initialChoices, mainSkill: "Demon Form" };
     expect(fill(main)).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", mainSkill: "Demon Form" });
-    expect(fill({ ...main, characterClass: "Witch" })).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist" });
+    expect(fill({ ...main, characterClass: "Witch" })).toMatchObject({
+      characterClass: "Witch",
+      ascendancy: "Infernalist",
+    });
     const locked = { ...main, characterClass: "Duelist", ascendancy: "Knight" };
     expect(fill(locked)).toEqual(locked);
     const switched = reconcileSkillChoices(locked, data, ids, true);
-    expect(switched.choices).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", inferredCharacter: { characterClass: true, ascendancy: true } });
+    expect(switched.choices).toMatchObject({
+      characterClass: "Witch",
+      ascendancy: "Infernalist",
+      inferredCharacter: { characterClass: true, ascendancy: true },
+    });
     expect(switched.notice).toContain("Demon Form requires Witch / Infernalist");
-    expect(reconcileSkillChoices({ ...switched.choices, mainSkill: "Ice Strike" }, data, ids, true).choices).toMatchObject({ characterClass: "", ascendancy: "" });
+    expect(
+      reconcileSkillChoices({ ...switched.choices, mainSkill: "Ice Strike" }, data, ids, true).choices,
+    ).toMatchObject({ characterClass: "", ascendancy: "" });
     const incompatible = { ...locked, additionalSkills: [{ name: "Hollow Form", mode: "required" as const }] };
     expect(reconcileSkillChoices(incompatible, data, ids, true).choices).toEqual(incompatible);
     expect(fill({ ...main, characterClass: "Duelist" })).toMatchObject({ characterClass: "Duelist", ascendancy: "" });
     const extra = { ...initialChoices, additionalSkills: [{ name: "Demon Form", mode: "required" as const }] };
     const inferred = fill(extra);
-    expect(inferred).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist", inferredCharacter: { characterClass: true, ascendancy: true } });
+    expect(inferred).toMatchObject({
+      characterClass: "Witch",
+      ascendancy: "Infernalist",
+      inferredCharacter: { characterClass: true, ascendancy: true },
+    });
     const interest = { ...extra, additionalSkills: [{ name: "Demon Form", mode: "interested" as const }] };
     expect(fill(interest)).toEqual(interest);
     expect(fill({ ...inferred, additionalSkills: interest.additionalSkills })).toEqual(interest);
     expect(fill({ ...inferred, additionalSkills: [] })).toEqual(initialChoices);
     const fixed = { ...inferred, inferredCharacter: initialChoices.inferredCharacter };
-    expect(fill({ ...fixed, additionalSkills: [] })).toMatchObject({ characterClass: "Witch", ascendancy: "Infernalist" });
+    expect(fill({ ...fixed, additionalSkills: [] })).toMatchObject({
+      characterClass: "Witch",
+      ascendancy: "Infernalist",
+    });
     const partial = fill({ ...extra, characterClass: "Witch" });
     expect(fill({ ...partial, additionalSkills: [] })).toMatchObject({ characterClass: "Witch", ascendancy: "" });
-    expect(fill({ ...main, additionalSkills: [{ name: "Hollow Form", mode: "required" }] })).toMatchObject({ characterClass: "", ascendancy: "" });
+    expect(fill({ ...main, additionalSkills: [{ name: "Hollow Form", mode: "required" }] })).toMatchObject({
+      characterClass: "",
+      ascendancy: "",
+    });
   });
 
   it("finds a common source when skills individually fit different ascendancies of the selected class", () => {
@@ -227,17 +327,26 @@ describe("skill suggestions from the local snapshot", () => {
     const hollow = data.objects.skills.find((skill) => skill.displayName === "Hollow Form")!;
     data.rules.ascendancyLinks.set(demon.id, ["Infernalist", "Invoker"]);
     data.rules.ascendancyLinks.set(hollow.id, ["Infernalist", "Martial Artist"]);
-    const choices = { ...initialChoices, characterClass: "Monk", mainSkill: "Demon Form", additionalSkills: [{ name: "Hollow Form", mode: "required" as const }] };
+    const choices = {
+      ...initialChoices,
+      characterClass: "Monk",
+      mainSkill: "Demon Form",
+      additionalSkills: [{ name: "Hollow Form", mode: "required" as const }],
+    };
     const result = previewSkills(toBuildIntent(choices), data);
     if (!result.ok) throw new Error("Expected a valid input");
     expect(result.characterSources.common).toEqual([{ characterClass: "Witch", ascendancy: "Infernalist" }]);
     expect(result.characterSources.compatible).toEqual([]);
-    expect(result.characterSources.blocking).toEqual(["No single required skill source matches the selected character."]);
+    expect(result.characterSources.blocking).toEqual([
+      "No single required skill source matches the selected character.",
+    ]);
   });
 
   it("keeps character choices open when the skill has another recorded source or cannot resolve", () => {
     const data = loadLocalPreviewData();
-    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
+    const ids = new Set(
+      data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id),
+    );
     const demon = data.objects.skills.find((skill) => skill.displayName === "Demon Form")!;
     const choices = { ...initialChoices, mainSkill: "Demon Form" };
     data.rules.itemGrants.set(demon.id, new Set(["Wand"]));
@@ -249,32 +358,63 @@ describe("skill suggestions from the local snapshot", () => {
     expect(reconcileSkillChoices(boon, data, ids, true).choices).toEqual(boon);
   });
 
-  it.each(["required", "interested"] as const)("removes the last skill-derived preference but keeps manual preferences (%s)", (mode) => {
-    const data = loadLocalPreviewData();
-    const selected = { ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [{ name: "Alchemist's Boon", mode }] };
-    const from = (choices: typeof initialChoices) => {
-      const mapped = mapIntent(toBuildIntent(choices), data.objects, undefined, data.modifiers);
-      return skillSuggestions([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills], data);
-    };
-    expect(from(selected)).toContain("Aura");
-    const preference = { mechanic: "Aura", weight: "high" as const };
-    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
-    const removed = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [{ ...preference, source: "skill" }] }, data, ids).choices;
-    expect(from(removed)).not.toContain("Aura");
-    expect(toBuildIntent(removed).preferences).toEqual([]);
-    const manual = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [{ ...preference, source: "manual" }] }, data, ids).choices;
-    expect(toBuildIntent(manual).preferences).toEqual([preference]);
-    const legacy = reconcileSkillChoices({ ...selected, additionalSkills: [], preferences: [preference] }, data, ids).choices;
-    expect(toBuildIntent(legacy).preferences).toEqual([preference]);
-  });
+  it.each(["required", "interested"] as const)(
+    "removes the last skill-derived preference but keeps manual preferences (%s)",
+    (mode) => {
+      const data = loadLocalPreviewData();
+      const selected = {
+        ...initialChoices,
+        mainSkill: "Ice Strike",
+        additionalSkills: [{ name: "Alchemist's Boon", mode }],
+      };
+      const from = (choices: typeof initialChoices) => {
+        const mapped = mapIntent(toBuildIntent(choices), data.objects, undefined, data.modifiers);
+        return skillSuggestions(
+          [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills],
+          data,
+        );
+      };
+      expect(from(selected)).toContain("Aura");
+      const preference = { mechanic: "Aura", weight: "high" as const };
+      const ids = new Set(
+        data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id),
+      );
+      const removed = reconcileSkillChoices(
+        { ...selected, additionalSkills: [], preferences: [{ ...preference, source: "skill" }] },
+        data,
+        ids,
+      ).choices;
+      expect(from(removed)).not.toContain("Aura");
+      expect(toBuildIntent(removed).preferences).toEqual([]);
+      const manual = reconcileSkillChoices(
+        { ...selected, additionalSkills: [], preferences: [{ ...preference, source: "manual" }] },
+        data,
+        ids,
+      ).choices;
+      expect(toBuildIntent(manual).preferences).toEqual([preference]);
+      const legacy = reconcileSkillChoices(
+        { ...selected, additionalSkills: [], preferences: [preference] },
+        data,
+        ids,
+      ).choices;
+      expect(toBuildIntent(legacy).preferences).toEqual([preference]);
+    },
+  );
   it("reconciles overlapping skill suggestions and preserves their weights through main and additional skill changes", () => {
     const data = loadLocalPreviewData();
-    const ids = new Set(data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id));
-    const choices = { ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [{ name: "Ancestral Cry", mode: "interested" as const }], preferences: [
-      { mechanic: "Attack", weight: "high" as const, source: "skill" as const },
-      { mechanic: "Strike", weight: "low" as const, source: "skill" as const },
-      { mechanic: "Warcry", weight: "medium" as const, source: "skill" as const },
-    ] };
+    const ids = new Set(
+      data.objects.skills.filter((skill) => !data.hiddenSkillVariants.has(skill.id)).map((skill) => skill.id),
+    );
+    const choices = {
+      ...initialChoices,
+      mainSkill: "Ice Strike",
+      additionalSkills: [{ name: "Ancestral Cry", mode: "interested" as const }],
+      preferences: [
+        { mechanic: "Attack", weight: "high" as const, source: "skill" as const },
+        { mechanic: "Strike", weight: "low" as const, source: "skill" as const },
+        { mechanic: "Warcry", weight: "medium" as const, source: "skill" as const },
+      ],
+    };
     const changedMain = reconcileSkillChoices({ ...choices, mainSkill: "Demon Form" }, data, ids, true).choices;
     expect(changedMain.preferences).toEqual([choices.preferences[0], choices.preferences[2]]);
     const removedExtra = reconcileSkillChoices({ ...choices, additionalSkills: [] }, data, ids).choices;
@@ -292,7 +432,8 @@ describe("skill suggestions from the local snapshot", () => {
   });
   it("shows recognised Ice Strike tags without inventing Chain", () => {
     const data = loadLocalPreviewData();
-    const suggestionsFor = (mainSkill: string) => skillSuggestions([mapIntent(toBuildIntent({ ...initialChoices, mainSkill }), data.objects).hard.mainSkill], data);
+    const suggestionsFor = (mainSkill: string) =>
+      skillSuggestions([mapIntent(toBuildIntent({ ...initialChoices, mainSkill }), data.objects).hard.mainSkill], data);
     const suggestions = suggestionsFor("Ice Strike");
     expect(suggestions).toContain("Cold");
     expect(suggestions).not.toContain("Chaining");
@@ -302,24 +443,52 @@ describe("skill suggestions from the local snapshot", () => {
 
   it("combines the main skill and both additional roles with equivalent tags listed once", () => {
     const data = loadLocalPreviewData();
-    const mapped = mapIntent(toBuildIntent({ ...initialChoices, mainSkill: "Ice Strike", additionalSkills: [
-      { name: "Spark", mode: "required", selection: { recordId: "Metadata/Items/Gems/SkillGemSpark", snapshotId: data.snapshotId } },
-      { name: "Archmage", mode: "interested" },
-    ] }), data.objects);
-    const suggestions = skillSuggestions([mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills], data);
+    const mapped = mapIntent(
+      toBuildIntent({
+        ...initialChoices,
+        mainSkill: "Ice Strike",
+        additionalSkills: [
+          {
+            name: "Spark",
+            mode: "required",
+            selection: { recordId: "Metadata/Items/Gems/SkillGemSpark", snapshotId: data.snapshotId },
+          },
+          { name: "Archmage", mode: "interested" },
+        ],
+      }),
+      data.objects,
+    );
+    const suggestions = skillSuggestions(
+      [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills],
+      data,
+    );
     expect(suggestions).toEqual(expect.arrayContaining(["Cold", "Lightning", "Persistent"]));
     expect(duplicatePreferences(suggestions, data).size).toBe(0);
   });
 
   it("changes candidate scores when preference weights change", () => {
     const data = loadLocalPreviewData();
-    const input = { ...initialChoices, mainSkill: "Ice Strike", weapon: "Quarterstaves", preferences: [
-      { mechanic: "AoE", weight: "low" as const }, { mechanic: "Attack", weight: "medium" as const },
-    ] };
+    const input = {
+      ...initialChoices,
+      mainSkill: "Ice Strike",
+      weapon: "Quarterstaves",
+      preferences: [
+        { mechanic: "AoE", weight: "low" as const },
+        { mechanic: "Attack", weight: "medium" as const },
+      ],
+    };
     const first = previewSkills(toBuildIntent(input), data, 1000);
-    const second = previewSkills(toBuildIntent({ ...input, preferences: [
-      { mechanic: "AoE", weight: "high" }, { mechanic: "Attack", weight: "medium" },
-    ] }), data, 1000);
+    const second = previewSkills(
+      toBuildIntent({
+        ...input,
+        preferences: [
+          { mechanic: "AoE", weight: "high" },
+          { mechanic: "Attack", weight: "medium" },
+        ],
+      }),
+      data,
+      1000,
+    );
     if (!first.ok || !second.ok) throw new Error("Expected valid input");
     const row = first.ranking.rows.find((item) => item.matches.length === 2);
     expect(row).toBeDefined();
@@ -329,17 +498,27 @@ describe("skill suggestions from the local snapshot", () => {
 
   it("keeps a required Ice Strike and distinguishes a Hollow Palm possibility from a baseline mismatch", () => {
     const data = loadLocalPreviewData();
-    for (const [weapon, state] of [["Quarterstaves", "usable"], ["Unarmed", "unknown"], ["Dagger", "not-usable"]] as const) {
+    for (const [weapon, state] of [
+      ["Quarterstaves", "usable"],
+      ["Unarmed", "unknown"],
+      ["Dagger", "not-usable"],
+    ] as const) {
       const result = previewSkills(toBuildIntent({ ...initialChoices, mainSkill: "Ice Strike", weapon }), data, 1);
       if (!result.ok) throw new Error("Expected valid input");
       expect(result.ranking.locked).toMatchObject({ name: "Ice Strike", weapon: state });
-      expect(result.ranking.locked?.warnings.some((warning) => warning.startsWith("CONFLICT:"))).toBe(state === "not-usable");
+      expect(result.ranking.locked?.warnings.some((warning) => warning.startsWith("CONFLICT:"))).toBe(
+        state === "not-usable",
+      );
     }
   });
 
   it("reports uncertainty when only an unconfirmed weapon-pair rule rules out a required skill", () => {
     const data = loadLocalPreviewData();
-    const result = previewSkills(toBuildIntent({ ...initialChoices, mainSkill: "Chaos Bolt", weapon: "Spears" }), data, 1);
+    const result = previewSkills(
+      toBuildIntent({ ...initialChoices, mainSkill: "Chaos Bolt", weapon: "Spears" }),
+      data,
+      1,
+    );
     if (!result.ok) throw new Error("Expected valid input");
     expect(result.ranking.locked).toMatchObject({ name: "Chaos Bolt", weapon: "unknown" });
     expect(result.ranking.locked?.warnings.some((warning) => warning.startsWith("CONFLICT:"))).toBe(false);
@@ -347,14 +526,32 @@ describe("skill suggestions from the local snapshot", () => {
 });
 
 describe("suggestion list", () => {
-  const preference = (requestedName: string, used = true): Ranking["preferences"][number] =>
-    ({ requestedName, level: "high", points: 4, used, evidence: used ? "tag" : null, keywordId: null, tagIds: [], reason: null });
+  const preference = (requestedName: string, used = true): Ranking["preferences"][number] => ({
+    requestedName,
+    level: "high",
+    points: 4,
+    used,
+    evidence: used ? "tag" : null,
+    keywordId: null,
+    tagIds: [],
+    reason: null,
+  });
   const row = (score: number, index: number, name = "Fire"): RankRow => ({
-    id: `skill-${index}`, name: `Skill ${index}`, kind: "active", score, matches: score === 0 ? [] : [{ preference: name, points: score, evidence: "tag" }],
-    weapon: null, weaponSource: null, needs: [], warnings: [],
+    id: `skill-${index}`,
+    name: `Skill ${index}`,
+    kind: "active",
+    score,
+    matches: score === 0 ? [] : [{ preference: name, points: score, evidence: "tag" }],
+    weapon: null,
+    weaponSource: null,
+    needs: [],
+    warnings: [],
   });
   /** A ranking with these scores, best first, as the ranking tool gives them. */
-  const ranking = (scores: number[], preferences = [preference("Fire")]) => ({ rows: scores.map((score, index) => row(score, index)), preferences });
+  const ranking = (scores: number[], preferences = [preference("Fire")]) => ({
+    rows: scores.map((score, index) => row(score, index)),
+    preferences,
+  });
   const times = (count: number, score: number) => Array.from({ length: count }, () => score);
 
   it.each([
@@ -378,30 +575,50 @@ describe("suggestion list", () => {
   it("counts only the hidden skills with the score of the last shown skill", () => {
     const tie = suggestionList(ranking([...times(10, 4), ...times(8, 2), ...times(7, 1), 0, 0]));
     expect(tie).toMatchObject({ total: 25, more: 10, sameScore: 3 });
-    expect(moreSuggestionsText(tie)).toBe("10 more skills match. 3 of them have the same score as the last skill shown.");
+    expect(moreSuggestionsText(tie)).toBe(
+      "10 more skills match. 3 of them have the same score as the last skill shown.",
+    );
     const noTie = suggestionList(ranking([...times(15, 4), ...times(8, 2)]));
     expect(noTie).toMatchObject({ more: 8, sameScore: 0 });
-    expect(moreSuggestionsText(noTie)).toBe("8 more skills match. None of them has the same score as the last skill shown.");
+    expect(moreSuggestionsText(noTie)).toBe(
+      "8 more skills match. None of them has the same score as the last skill shown.",
+    );
   });
 
   it("writes the text for one skill, for all skills and for none", () => {
     expect(moreSuggestionsText({ more: 0, sameScore: 0 })).toBeUndefined();
-    expect(moreSuggestionsText({ more: 1, sameScore: 1 })).toBe("1 more skill matches. It has the same score as the last skill shown.");
-    expect(moreSuggestionsText({ more: 1, sameScore: 0 })).toBe("1 more skill matches. It has a lower score than the last skill shown.");
-    expect(moreSuggestionsText({ more: 5, sameScore: 1 })).toBe("5 more skills match. 1 of them has the same score as the last skill shown.");
-    expect(moreSuggestionsText({ more: 99, sameScore: 99 })).toBe("99 more skills match. All of them have the same score as the last skill shown.");
+    expect(moreSuggestionsText({ more: 1, sameScore: 1 })).toBe(
+      "1 more skill matches. It has the same score as the last skill shown.",
+    );
+    expect(moreSuggestionsText({ more: 1, sameScore: 0 })).toBe(
+      "1 more skill matches. It has a lower score than the last skill shown.",
+    );
+    expect(moreSuggestionsText({ more: 5, sameScore: 1 })).toBe(
+      "5 more skills match. 1 of them has the same score as the last skill shown.",
+    );
+    expect(moreSuggestionsText({ more: 99, sameScore: 99 })).toBe(
+      "99 more skills match. All of them have the same score as the last skill shown.",
+    );
   });
 
   it("gives each empty case its own message", () => {
-    const message = (scores: number[], preferences: Ranking["preferences"]) => suggestionList(ranking(scores, preferences)).message;
+    const message = (scores: number[], preferences: Ranking["preferences"]) =>
+      suggestionList(ranking(scores, preferences)).message;
     expect(message([0, 0], [])).toBe("Add a preference to see matching skills.");
-    expect(message([0, 0], [preference("Nope", false)])).toBe("The preview cannot score your preferences. Add a different preference to see matching skills.");
-    expect(message([0, 0], [preference("Nope", false), preference("Fire")])).toBe("No suggested skill matches your preferences. Change a preference or another choice.");
+    expect(message([0, 0], [preference("Nope", false)])).toBe(
+      "The preview cannot score your preferences. Add a different preference to see matching skills.",
+    );
+    expect(message([0, 0], [preference("Nope", false), preference("Fire")])).toBe(
+      "No suggested skill matches your preferences. Change a preference or another choice.",
+    );
     expect(message([4, 0], [preference("Nope", false), preference("Fire")])).toBeUndefined();
   });
 
   it("reports a preference that only a hidden skill matches", () => {
-    const { rows, matched } = suggestionList({ rows: [...times(15, 4).map((score, index) => row(score, index)), row(1, 15, "Link")], preferences: [preference("Fire"), preference("Link"), preference("Cold")] });
+    const { rows, matched } = suggestionList({
+      rows: [...times(15, 4).map((score, index) => row(score, index)), row(1, 15, "Link")],
+      preferences: [preference("Fire"), preference("Link"), preference("Cold")],
+    });
     expect(rows.some(({ matches }) => matches.some((match) => match.preference === "Link"))).toBe(false);
     expect([...matched]).toEqual(["Fire", "Link"]);
   });
@@ -444,7 +661,9 @@ describe("mechanic search with the local snapshot", () => {
     expect(names).toHaveLength(60);
     expect(names.every(isTag)).toBe(true);
     expect(names).toEqual([...names].sort());
-    const tags = new Set(data.objects.tags.flatMap((tag) => tag.class === "mechanic" && tag.display !== null ? [tag.display] : []));
+    const tags = new Set(
+      data.objects.tags.flatMap((tag) => (tag.class === "mechanic" && tag.display !== null ? [tag.display] : [])),
+    );
     expect([...tags].filter((name) => !names.includes(name)).sort()).toEqual(["Cast", "Vaal"]);
     expect(search.slice(0, 60)).toEqual(menu);
   });
@@ -454,24 +673,37 @@ describe("mechanic search with the local snapshot", () => {
     // Two names can still share a tag, for example "Attack" and "Attack Speed".
     for (let start = 0; start < search.length; start += 25) {
       const part = search.slice(start, start + 25);
-      const result = previewAllSkills(toBuildIntent({ ...initialChoices, preferences: part.map(({ name }) => ({ mechanic: name, weight: "low" })) }), data);
+      const result = previewAllSkills(
+        toBuildIntent({ ...initialChoices, preferences: part.map(({ name }) => ({ mechanic: name, weight: "low" })) }),
+        data,
+      );
       if (!result.ok) throw new Error("Expected valid input");
-      expect(result.ranking.preferences.map(({ requestedName, evidence }) => [requestedName, evidence])).toEqual(part.map(({ name, evidence }) => [name, evidence]));
+      expect(result.ranking.preferences.map(({ requestedName, evidence }) => [requestedName, evidence])).toEqual(
+        part.map(({ name, evidence }) => [name, evidence]),
+      );
       const { matched } = suggestionList(result.ranking);
       expect(part.filter(({ name }) => !matched.has(name)).map(({ name }) => name)).toEqual([]);
     }
   });
 
   it("leaves out a scoring name only for a skill name or for a target that it offers already", () => {
-    const names = [...new Set([
-      ...data.objects.keywords.filter((keyword) => keyword.class === "mechanic").map((keyword) => keyword.term || keyword.id),
-      ...data.modifiers.modifiers.map((modifier) => modifier.name),
-    ])];
+    const names = [
+      ...new Set([
+        ...data.objects.keywords
+          .filter((keyword) => keyword.class === "mechanic")
+          .map((keyword) => keyword.term || keyword.id),
+        ...data.modifiers.modifiers.map((modifier) => modifier.name),
+      ]),
+    ];
     const keys = new Set(search.flatMap(({ key }) => key));
     const namesSkill = skillNameFinder(data);
     const missing = checkMechanics(names, data).filter(({ name, evidence }) => evidence !== null && !offered.has(name));
     expect(missing.length).toBeGreaterThan(0);
-    expect(missing.filter(({ name, key, isModifier }) => !(isModifier && namesSkill(name)) && !key.some((item) => keys.has(item)))).toEqual([]);
+    expect(
+      missing.filter(
+        ({ name, key, isModifier }) => !(isModifier && namesSkill(name)) && !key.some((item) => keys.has(item)),
+      ),
+    ).toEqual([]);
   });
 
   it("does not offer a modifier name that contains a skill or support name", () => {
@@ -497,14 +729,23 @@ describe("mechanic search with the local snapshot", () => {
   it("says how each kind of name scores", () => {
     const text = (name: string) => mechanicMatchText(offered.get(name)!);
     expect(text("Fire")).toBe("matches a skill tag");
-    expect(text("Attack Speed")).toBe("matches the kind of skill. The score counts Attack skills. It does not measure Attack Speed.");
-    expect(text("Dual Strike Attack Speed")).toBe("matches the kind of skill. The score counts skills that have all these tags: Attack, Strike. It does not measure Dual Strike Attack Speed.");
+    expect(text("Attack Speed")).toBe(
+      "matches the kind of skill. The score counts Attack skills. It does not measure Attack Speed.",
+    );
+    expect(text("Dual Strike Attack Speed")).toBe(
+      "matches the kind of skill. The score counts skills that have all these tags: Attack, Strike. It does not measure Dual Strike Attack Speed.",
+    );
     expect(text("Bleeding")).toBe("text match (no tag exists), weaker evidence. The conditions are not confirmed.");
     expect(search.every((item) => mechanicMatchText(item) !== "")).toBe(true);
   });
 
   it("finds the known names that cannot score, and no unknown name", () => {
-    expect([...mechanicsWithoutEffect(["Cast speed", "cast", "Vaal", "Attack Speed", "Fire", "Unrecognised mechanic fixture"], data)]).toEqual(["Cast speed", "cast", "Vaal"]);
+    expect([
+      ...mechanicsWithoutEffect(
+        ["Cast speed", "cast", "Vaal", "Attack Speed", "Fire", "Unrecognised mechanic fixture"],
+        data,
+      ),
+    ]).toEqual(["Cast speed", "cast", "Vaal"]);
     expect(mechanicsWithoutEffect([], data).size).toBe(0);
   });
 });
