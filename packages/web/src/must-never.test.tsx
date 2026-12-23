@@ -29,6 +29,7 @@ import { Preview } from "./preview.js";
 import {
   canBeRules,
   mapChoices,
+  mechanicKey,
   mechanicMatchText,
   mechanicSearch,
   moreSuggestionsText,
@@ -105,6 +106,72 @@ function planner(state: Patch) {
   renderToStaticMarkup(<Probe />);
   return values!;
 }
+
+describe("an effect in the preferences", () => {
+  const MEANING =
+    "An effect matches the skills that give or change it. It does not mean that a skill becomes stronger with it.";
+  const NO_GRENADE = "The tool found no skill that changes Grenade Damage. It has no effect on the score.";
+  const draft = (mechanicDraft: string, choices: Partial<BuildChoices> = {}) =>
+    stateWith(choices, { mechanicDraft });
+
+  it("says the meaning one time, near the search", () => {
+    const html = text(pageHtml(stateWith({ preferences: [pick("Attack Speed"), pick("Fire Resistance")] })));
+    expect(html.split(MEANING)).toHaveLength(2);
+  });
+
+  it("keeps a name with no effect, says so and offers its tag", () => {
+    const html = pageHtml(draft("Grenade Damage"));
+    expect(html).toContain('value="Grenade Damage"');
+    expect(text(html)).toContain(NO_GRENADE);
+    expect(text(html)).toContain("Add Grenade");
+    // The input refers to the message. The open list announces it, so the paragraph is not a live region.
+    const describedBy = (page: string) =>
+      page.match(/<input[^>]*id="mechanic-draft"[^>]*>/)![0].match(/aria-describedby="([^"]*)"/)?.[1];
+    expect(describedBy(html)).toBe("mechanic-help mechanic-problem");
+    expect(html).toMatch(/<p id="mechanic-problem" class="[^"]*">The tool found/);
+    expect(describedBy(pageHtml(draft("Attack Speed")))).toBe("mechanic-help");
+    // The same for a selected preference.
+    const selected = text(pageHtml(stateWith({ preferences: [pick("Grenade Damage")] })));
+    expect(selected).toContain(`Grenade Damage ${NO_GRENADE} Add Grenade`);
+    // The button adds the tag and keeps the selected effect.
+    const state = stateWith({ preferences: [pick("Grenade Damage")] });
+    const next = addPreference(state, "Grenade", "manual", [mechanicKey("Grenade Damage", data)], data).choices;
+    expect(next?.preferences.map(({ mechanic }) => mechanic)).toEqual(["Grenade Damage", "Grenade"]);
+  });
+
+  it("offers no tag that the player selected or never uses", () => {
+    for (const choices of [{ preferences: [pick("Grenade")] }, { neverUse: ["Grenade"] }]) {
+      const { preferences } = planner(draft("Grenade Damage", choices));
+      expect([preferences.draftProblem, preferences.draftTags]).toEqual([NO_GRENADE, []]);
+    }
+  });
+
+  it("offers Attack for Attack Speed with no problem, and says nothing for a tag or an unknown name", () => {
+    const { preferences } = planner(draft("Attack Speed"));
+    expect([preferences.draftProblem, preferences.draftTags]).toEqual([undefined, ["Attack"]]);
+    for (const name of ["Grenade", "Zzzz", "grenade dam", " "]) {
+      const other = planner(draft(name)).preferences;
+      expect([other.draftProblem, other.draftTags], name).toEqual([undefined, []]);
+    }
+  });
+
+  it("shows the game text with the gem level as the reason, without link marks", () => {
+    const html = text(previewHtml({ preferences: [pick("Fire Resistance", "high")] }));
+    expect(html).toContain("Fire Resistance matches, because the skill gives or changes it (+4)");
+    expect(html).toContain(
+      "“Curse inflicts -23% to Fire Resistance” (gem level 1), “Curse inflicts -29% to Fire Resistance” (gem level 20)",
+    );
+    expect(html).not.toContain("The preview cannot confirm the conditions for this match.");
+    expect(html).not.toMatch(/\[[^\]]*\|/);
+    // The page keeps the line break of the game.
+    const bounty = previewHtml({ preferences: [pick("Projectile Speed", "high")], weapon: "Bows" });
+    expect(bounty).toMatch(
+      /<ul aria-label="Game text for Projectile Speed" class="[^"]*whitespace-pre-line[^"]*"><li>“Empowered Skills fire 2 additional Projectiles\nEmpowered Skills have 20% increased Projectile speed”/,
+    );
+    const shred = text(previewHtml({ preferences: [pick("Attack Speed", "high")] }));
+    expect(shred).toMatch(/less Attack Speed”( \(gem levels? [^)]*\))? \(gives no points\)/);
+  });
+});
 
 describe("the names for a Must and a Never use", () => {
   it("offers each menu name that gives an applied rule, and no other name", () => {

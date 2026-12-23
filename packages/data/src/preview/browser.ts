@@ -13,7 +13,7 @@ import { hiddenSkillVariants, isBasicWeaponAttack, offeredSkills, uniqueSourceId
 import { checkSkillAscendancies } from "./character.js";
 import { skillOptionLabels } from "./skill-labels.js";
 
-export const PREVIEW_DATA_VERSION = "3.3";
+export const PREVIEW_DATA_VERSION = "3.4";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -24,6 +24,11 @@ const previewDataSchema = z.strictObject({
   modifiers: modifierSet,
   negated: entries(strings),
   tagDecisions: entries(entries(z.enum(["add", "uses", "no", "unsure"]))),
+  /** Skill record ID to modifier ID to the game texts (objects/skill-effects.ts, EffectLine). Only version 3.1 can be without it. */
+  skillEffects: entries(entries(z.array(z.strictObject({
+    texts: z.array(z.strictObject({ levels: z.array(z.number().int()), text: z.string() })),
+    helps: z.boolean(),
+  })))).optional(),
   weaponRequirements: entries(z.string()),
   weaponLists: entries(strings),
   itemGrants: entries(strings),
@@ -45,7 +50,8 @@ const previewDataSchema = z.strictObject({
     names: strings,
     use: z.enum(["cast", "triggered", "unknown"]),
   })).optional(),
-}).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.");
+}).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.");
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
 
@@ -59,6 +65,7 @@ export function readPreviewData(value: unknown) {
   const rules = {
     negated: new Map(data.negated.map(([id, tags]) => [id, new Set(tags)])),
     tagDecisions: new Map(data.tagDecisions.map(([id, tags]) => [id, new Map(tags)])),
+    skillEffects: data.skillEffects && new Map(data.skillEffects.map(([id, effects]) => [id, new Map(effects)])),
     weaponRequirements: new Map(data.weaponRequirements),
     weaponLists: new Map(data.weaponLists),
     itemGrants: new Map(data.itemGrants.map(([id, items]) => [id, new Set(items)])),

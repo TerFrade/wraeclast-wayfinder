@@ -1,5 +1,6 @@
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
+import { loadSkillEffects } from "../objects/skill-effects.js";
 import { loadAscendancyLinks, loadInherentOffHandGrants, loadItemGrants, loadSkillSourceItems, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { negatedMentions } from "../rank/mentions.js";
 import { grantOnlySkills } from "../rank/needs.js";
@@ -18,6 +19,7 @@ const SPIRIT_GEM_SOURCES_1_0_0 = new Map([
 export function preparePreviewData(options: { allowUnverified?: boolean } = {}): PreviewDataFile {
   const set = loadSnapshotSet(readSnapshotSetFile(), options);
   const objects = buildObjects(set);
+  const modifiers = buildModifiers(set);
   const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
   const itemGrants = loadItemGrants(set, weaponTypeIds);
   const ascendancyLinks = loadAscendancyLinks(set, objects);
@@ -34,9 +36,10 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
   return {
     schemaVersion: PREVIEW_DATA_VERSION,
     objects,
-    modifiers: buildModifiers(set),
+    modifiers,
     negated: Array.from(negatedMentions(set, objects), ([id, tags]) => [id, [...tags]]),
     tagDecisions: Array.from(loadTagDecisions(set, objects), ([id, tags]) => [id, [...tags]]),
+    skillEffects: Array.from(loadSkillEffects(set, objects, modifiers), ([id, effects]) => [id, Array.from(effects, ([modifierId, lines]) => [modifierId, [...lines]])]),
     weaponRequirements: [...loadWeaponRequirements(set)],
     weaponLists: Array.from(loadWeaponLists(set), ([id, names]) => [id, [...names]]),
     itemGrants: Array.from(itemGrants, ([id, items]) => [id, [...items]]),

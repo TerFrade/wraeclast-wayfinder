@@ -59,17 +59,18 @@ import { watchPress } from "./press.js";
 import {
   blockedMainSkillNames,
   canBeRules,
+  checkMechanics,
   duplicatePreferences,
   mainSkillOptions,
   mapChoices,
   mechanicKey,
   mechanicMatchText,
   mechanicSearch,
-  mechanicsWithoutEffect,
   ruleName,
   sameMechanic,
   skillMenus,
   skillSuggestions,
+  tagsToAdd,
   uniqueVariantNames,
   type SkillMenus,
 } from "./suggestions.js";
@@ -152,16 +153,22 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     () => new Map(mechanics.search.map((item) => [item.name, mechanicMatchText(item)])),
     [mechanics],
   );
-  const withoutEffect = useMemo(
+  const checks = useMemo(
     () =>
       data === undefined
-        ? new Set<string>()
-        : mechanicsWithoutEffect(
+        ? []
+        : checkMechanics(
             preferences.map((preference) => preference.mechanic),
             data,
           ),
     [preferences, data],
   );
+  /** The open text, when it is the name of an effect. */
+  const draftEffect = useMemo(() => {
+    const name = mechanicDraft.trim();
+    const check = data === undefined || name === "" ? undefined : checkMechanics([name], data)[0];
+    return check?.isModifier ? check : undefined;
+  }, [mechanicDraft, data]);
   const duplicates = useMemo(
     () =>
       data === undefined
@@ -204,6 +211,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       ),
     };
   }, [mechanics, selectedKeys, preferences, neverKeys]);
+  const tagButtons = (check: (typeof checks)[number] | undefined) =>
+    check === undefined ? [] : tagsToAdd(check, mechanics.menu, [...selectedKeys, ...neverKeys]);
   const scoring = useMemo(
     () => (data ? scoreAdditionalSkills(data, preferences) : { rows: new Map(), unscored: [] }),
     [data, preferences],
@@ -387,6 +396,9 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       error: draftError,
       /** The draft names a mechanic of the other list, so the page offers to move it. */
       canMove: draftError !== "" && data !== undefined && hasMechanic(neverUse, mechanicDraft, data),
+      /** What the page says about an effect in the open text, and the tags in its name. */
+      draftProblem: draftEffect?.problem ?? undefined,
+      draftTags: tagButtons(draftEffect),
       options: availableMechanics.menu,
       searchOptions: availableMechanics.search,
       descriptions: mechanicDescriptions,
@@ -402,7 +414,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
         message: duplicates.has(index)
           ? "Already selected above. Change its weight instead or remove this entry."
           : issue(preferencePath(preferences, index)),
-        withoutEffect: withoutEffect.has(mechanic),
+        problem: checks[index]?.problem ?? undefined,
+        tags: tagButtons(checks[index]),
         canBeMust: canBeMust[index] ?? false,
         /** The main skill does not have this "Must". */
         notice: ruleProblems

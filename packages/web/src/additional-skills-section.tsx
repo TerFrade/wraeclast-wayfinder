@@ -79,7 +79,7 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
                         ? "Preference score unavailable."
                         : `Preference match: ${skill.score} points.`}
                     </p>
-                    {skill.matches.length > 0 && <p>{skill.matches.join(", ")}</p>}
+                    {skill.matches.length > 0 && <p className="whitespace-pre-line">{skill.matches.join(", ")}</p>}
                     <p>Sources: {skill.sources.length > 0 ? skill.sources.join(", ") : "unknown"}.</p>
                   </details>
                 </div>

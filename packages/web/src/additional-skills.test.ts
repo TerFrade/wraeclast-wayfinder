@@ -127,17 +127,29 @@ describe("additional skill menu with the local snapshot", () => {
     expect(describePreferenceMatch({ preference: "Cold", points: 2, evidence: "tag" })).toContain("skill tag");
   });
 
+  it("shows the game text of an effect as the reason, also a line that gives no points", () => {
+    const snapshot = data();
+    const { rows } = scoreAdditionalSkills(snapshot, [{ mechanic: "Attack Speed", weight: "high" }]);
+    const reasonOf = (name: string) =>
+      (rows.get(snapshot.objects.skills.find((skill) => skill.displayName === name)!.id)?.matches ?? []).map(
+        describePreferenceMatch,
+      );
+    expect(reasonOf("War Banner")).toEqual([expect.stringMatching(/^Attack Speed \+4 \(“Aura grants .*increased Attack Speed”/)]);
+    expect(reasonOf("Shred")).toEqual([expect.stringMatching(/more Attack Speed”.*less Attack Speed” \(gives no points\)/)]);
+    expect(reasonOf("Tempest Flurry")).toEqual([]);
+  });
+
   it("orders matched preference labels by the existing weight and marks text evidence", () => {
     const labels = preferenceMatchLabels([
       { preference: "Conditional", points: 1, evidence: "text" },
       { preference: "Fire", points: 2, evidence: "tag" },
-      { preference: "Attack", points: 4, evidence: "skill-kind" },
+      { preference: "Attack Speed", points: 4, evidence: "effect", lines: [] },
       { preference: "Cold", points: 2, evidence: "tag" },
       { preference: "Lightning", points: 1, evidence: "added" },
       { preference: "Bleeding", points: 1, evidence: "uses" },
     ]);
     expect(labels.map((item) => item.label)).toEqual([
-      "Attack · High +4",
+      "Attack Speed · High +4",
       "Fire · Medium +2",
       "Cold · Medium +2",
       "Conditional · Low +1 (text match, unconfirmed)",
@@ -147,7 +159,7 @@ describe("additional skill menu with the local snapshot", () => {
     expect(labels[3]?.description).toContain("conditions not confirmed");
     // Each kind of text evidence has the star: "text", "added" and "uses".
     expect(labels.map((item) => item.shortLabel)).toEqual([
-      "Attack · High",
+      "Attack Speed · High",
       "Fire · Medium",
       "Cold · Medium",
       "Conditional* · Low",
@@ -155,7 +167,7 @@ describe("additional skill menu with the local snapshot", () => {
       "Bleeding* · Low",
     ]);
     expect(
-      (["tag", "skill-kind", "text", "added", "uses"] as const).filter((evidence) => isTextMatch({ evidence })),
+      (["tag", "effect", "text", "added", "uses"] as const).filter((evidence) => isTextMatch({ evidence })),
     ).toEqual(["text", "added", "uses"]);
   });
 

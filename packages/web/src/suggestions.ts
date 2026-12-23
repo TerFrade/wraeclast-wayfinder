@@ -5,12 +5,14 @@ import {
   byText,
   canBeRule,
   mechanicTagIds,
-  preferenceTarget,
+  requireSkillEffects,
+  targetOf,
   type Evidence,
 } from "../../data/src/blueprint/rules.js";
 import { reviewedDecisionReason } from "../../data/src/blueprint/skill-rules.js";
 import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
+import { offeredEffects, tagsInName } from "../../data/src/preview/effect-names.js";
 import { skillOptionLabels } from "../../data/src/preview/skill-labels.js";
 import { offeredSkills } from "../../data/src/preview/skill-visibility.js";
 import { EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
@@ -210,7 +212,7 @@ function mappedKey(match: Mapped, data: PreviewData): string[] {
 export function ruleName(name: string, data: PreviewData): string | null {
   const match = name.trim() === "" ? undefined : mapMechanics([name], data)[0];
   if (match === undefined || !canBeRule(match, data.objects)) return null;
-  const { tagIds } = preferenceTarget(match, data.objects);
+  const { tagIds } = targetOf(match, data.objects);
   const tag = tagIds.length === 1 ? data.objects.tags.find(({ id }) => id === tagIds[0]) : undefined;
   return tag?.display ?? name.trim();
 }
@@ -236,15 +238,18 @@ export interface MechanicCheck {
   canBeRule: boolean;
   /** Some skills match the tag by a decision on their text, not by the tag. */
   someByText: boolean;
-  /** The skill tags that the name scores by. */
-  tagNames: string[];
+  /** The skills in the menus that give or increase this effect. 0 for a tag or a keyword. */
+  effectSkills: number;
+  /** Why the name has no effect on the score. null when it scores, or when the game data does not have it. */
+  problem: string | null;
+  /** The keys of the mechanic tags whose names are in the name of this effect. Empty for a tag or a keyword. */
+  tagKeys: string[];
 }
 
 /** What each mechanic name does to the score. The target and the match come from the ranking rules (blueprint/rules.ts). */
 export function checkMechanics(names: readonly string[], data: PreviewData): MechanicCheck[] {
-  const { listed, matchOf } = makeFilters(data.objects, data.rules);
-  const tags = data.objects.tags.filter((tag) => tag.class === "mechanic");
-  const tagName = new Map(tags.map((tag) => [tag.id, tag.display ?? tag.id]));
+  const { listed, matchOf, effectProblem } = makeFilters(data.objects, data.rules);
+  const { refusal } = offeredSkills(data.objects.skills, data);
   // Only a skill that names the keyword can match by text. This keeps the check of many names fast.
   const skillsByKeyword = new Map<string, typeof listed>();
   for (const skill of listed)
@@ -255,37 +260,30 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
     }
   return mapMechanics(names, data).map((match, index) => {
     const name = names[index]!;
-    const target = preferenceTarget(match, data.objects);
+    const target = targetOf(match, data.objects);
     const isModifier = match.rule === "modifier";
-    const kind: Evidence = isModifier ? "skill-kind" : byText(target) ? "text" : "tag";
+    const kind: Evidence = isModifier ? "effect" : byText(target) ? "text" : "tag";
     const skills = kind === "text" ? (skillsByKeyword.get(target.keywordId!) ?? []) : listed;
+    const matching = skills.filter((skill) => matchOf(skill, kind, target) !== null);
+    const known = match.status === "resolved" || isMechanicTagName(name, data.objects);
     return {
       name,
       isModifier,
       key: mappedKey(match, data),
       canBeRule: canBeRule(match, data.objects),
-      evidence: skills.some((skill) => matchOf(skill, kind, target) !== null) ? kind : null,
-      someByText:
-        kind === "tag" && skills.some((skill) => !["tag", null].includes(matchOf(skill, kind, target))),
-      known: match.status === "resolved" || isMechanicTagName(name, data.objects),
-      tagNames: target.tagIds.map((id) => tagName.get(id) ?? id),
+      evidence: matching.length > 0 ? kind : null,
+      someByText: kind === "tag" && matching.some((skill) => matchOf(skill, kind, target) !== "tag"),
+      known,
+      effectSkills: isModifier ? matching.filter((skill) => refusal(skill) === null).length : 0,
+      problem:
+        !known || matching.length > 0
+          ? null
+          : isModifier
+            ? `${effectProblem(listed, target, match.resolvedName!)} It has no effect on the score.`
+            : NO_EFFECT_MESSAGE,
+      tagKeys: isModifier ? tagsInName(match.resolvedName!, data.objects).map(({ id }) => `tag:${id}`) : [],
     };
   });
-}
-
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-
-/** True when the name contains the full name of a skill or a support, for example "Spark Projectile Speed". */
-export function skillNameFinder(data: PreviewData): (name: string) => boolean {
-  const skillNames = new Set(
-    [...data.objects.skills, ...data.objects.supports].map((skill) => wordsOf(skill.displayName).join(" ")),
-  );
-  return (name) => {
-    const words = wordsOf(name);
-    return words.some((_, start) =>
-      words.some((_, end) => end >= start && skillNames.has(words.slice(start, end + 1).join(" "))),
-    );
-  };
 }
 
 /** The names that the mechanic search offers. Each one can score. menu holds the mechanic tags, for the empty field. */
@@ -297,28 +295,24 @@ export function mechanicSearch(data: PreviewData): { menu: MechanicCheck[]; sear
     .filter((keyword) => keyword.class === "mechanic")
     .map((keyword) => keyword.term || keyword.id)
     .sort();
-  // The mapper resolves a modifier only when it has an unscoped stat, and the modifier scores only by a tag word in its name.
-  // The mapper searches the full list for each name. So leave out the modifiers that cannot score before that.
-  const starts = [
-    ...new Set(mechanicTags.flatMap((tag) => [tag.id, tag.display ?? ""]).flatMap((text) => wordsOf(text)[0] ?? [])),
-  ];
-  const namesSkill = skillNameFinder(data);
-  const modifiers = data.modifiers.modifiers.filter(
-    ({ name, stats }) =>
-      stats.some((stat) => stat.scope !== "scoped") &&
-      starts.some((start) => name.toLowerCase().includes(start)) &&
-      !namesSkill(name),
-  );
-  const modifierNames = modifiers.map((modifier) => modifier.name).sort();
+  // The mapper searches the full list for each name. So leave out the modifiers that the search does not offer before that.
+  const { refusal } = offeredSkills(data.objects.skills, data);
+  const modifierNames = offeredEffects(
+    data.modifiers.modifiers,
+    data.objects,
+    requireSkillEffects(data.rules.skillEffects),
+    data.objects.skills.filter((skill) => refusal(skill) === null).map(({ id }) => id),
+  )
+    .map(({ name }) => name)
+    .sort();
   const seen = new Set<string>();
-  const search = checkMechanics([...new Set([...tagNames, ...keywordNames, ...modifierNames])], {
-    ...data,
-    modifiers: { ...data.modifiers, modifiers },
-  }).filter(({ evidence, key }) => {
-    if (evidence === null || key.some((item) => seen.has(item))) return false;
-    for (const item of key) seen.add(item);
-    return true;
-  });
+  const search = checkMechanics([...new Set([...tagNames, ...keywordNames, ...modifierNames])], data).filter(
+    ({ evidence, key }) => {
+      if (evidence === null || key.some((item) => seen.has(item))) return false;
+      for (const item of key) seen.add(item);
+      return true;
+    },
+  );
   const menuNames = new Set(tagNames);
   return { menu: search.filter(({ name }) => menuNames.has(name)), search };
 }
@@ -336,30 +330,36 @@ export function reviewedReason(
 }
 
 export const evidenceLabel = (evidence: Evidence): string =>
-  evidence === "tag" ? "matches a skill tag" : EVIDENCE_LABEL[evidence];
+  evidence === "tag"
+    ? "matches a skill tag"
+    : evidence === "effect"
+      ? `matches, because ${EVIDENCE_LABEL[evidence]}`
+      : EVIDENCE_LABEL[evidence];
+
+/** The page says this one time, near the search. */
+export const EFFECT_MEANING =
+  "An effect matches the skills that give or change it. It does not mean that a skill becomes stronger with it.";
 
 /** The text that the search shows after a name. */
-export function mechanicMatchText({ name, evidence, someByText, tagNames }: MechanicCheck): string {
+export function mechanicMatchText({ evidence, someByText, effectSkills }: MechanicCheck): string {
   if (evidence === null) return "";
-  if (evidence === "skill-kind") {
-    const counted =
-      tagNames.length === 1 ? `${tagNames[0]} skills` : `skills that have all these tags: ${tagNames.join(", ")}`;
-    return `${evidenceLabel(evidence)}. The score counts ${counted}. It does not measure ${name}.`;
-  }
+  if (evidence === "effect")
+    return `Effect · ${effectSkills} ${effectSkills === 1 ? "skill changes" : "skills change"} it`;
   if (evidence === "tag") return someByText ? "Skill tag, some by text *" : "Skill tag";
   return `${evidenceLabel(evidence)}. The conditions are not confirmed.`;
 }
 
 export const NO_EFFECT_MESSAGE = "This has no effect on the score.";
 
-/** The selected names that the game data has, but that cannot score. An unknown name has its own message in the preview. */
-export function mechanicsWithoutEffect(names: readonly string[], data: PreviewData): ReadonlySet<string> {
-  return new Set(
-    checkMechanics(names, data)
-      .filter(({ known, evidence }) => known && evidence === null)
-      .map(({ name }) => name),
-  );
-}
+/** The tags of the menu that are in the name of an effect. taken holds the keys of the mechanics that the player selected. */
+export const tagsToAdd = (
+  { tagKeys }: Pick<MechanicCheck, "tagKeys">,
+  menu: readonly MechanicCheck[],
+  taken: readonly string[][],
+): string[] =>
+  menu
+    .filter(({ key }) => sameMechanic(key, tagKeys) && !taken.some((keys) => sameMechanic(keys, key)))
+    .map(({ name }) => name);
 
 export const sameMechanic = (a: string[], b: string[]): boolean => a.some((key) => b.includes(key));
 

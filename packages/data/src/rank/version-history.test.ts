@@ -35,6 +35,7 @@ function fixedIntents(): Record<string, unknown> {
     swordAndTowerShield: { ...base, preferences, weapon: must("One Hand Sword"), offHand: must("TowerShield") },
     twoTwoHandSwords: { ...base, preferences, weapon: must("Two Hand Sword"), offHand: must("Two Hand Sword") },
     swordAndMace: { ...base, preferences, weapon: must("One Hand Sword"), offHand: must("One Hand Mace") },
+    effects: { ...base, preferences: [["Fire Resistance", "high"], ["Attack speed", "medium"], ["Attack", "low"], ["Minion Movement Speed", "low"]].map(([mechanic, weight]) => ({ mechanic, weight })) },
     modifierWithTwoTags: { ...base, preferences: [{ mechanic: "Spell Lightning Damage", weight: "high" }], exclusions: [rule("Bleeding")] },
     lockedConflict: { ...base, preferences, weapon: must("Dagger"), target: { mainSkill: must("Cyclone") } },
     lockedCommunityFact: { ...base, preferences, weapon: must("Dagger"), target: { mainSkill: must("Spinning Inferno") } },
@@ -87,7 +88,10 @@ describe("ranking version history", () => {
     expect(results.swordAndTowerShield!.weapon.equipmentPair?.state).toBe("allowed");
     expect(results.twoTwoHandSwords!.weapon.equipmentPair?.state).toBe("warning");
     expect(results.swordAndMace!.weapon.equipmentPair?.state).toBe("warning");
-    expect(results.modifierWithTwoTags!.preferences[0]).toMatchObject({ used: true, tagIds: ["lightning", "spell"] });
+    expect(results.effects!.preferences.map(({ used }) => used)).toEqual([true, true, true, false]);
+    expect(results.effects!.rows.some(({ matches }) => matches.some(({ lines }) => lines?.some(({ helps }) => !helps)))).toBe(true);
+    // The tags in the name of a modifier give no points.
+    expect(results.modifierWithTwoTags!.preferences[0]).toMatchObject({ used: false, tagIds: [], reason: "The tool found no skill that changes Spell Lightning Damage." });
     expect(results.modifierWithTwoTags!.exclusions[0]!.removed).toBeGreaterThan(0);
     expect(results.lockedConflict!.locked).toMatchObject({ name: "Cyclone", weapon: "not-usable" });
     expect(results.lockedCommunityFact!.locked).toMatchObject({ name: "Spinning Inferno", weapon: "unknown" });

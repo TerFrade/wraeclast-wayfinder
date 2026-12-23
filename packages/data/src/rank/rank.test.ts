@@ -14,6 +14,7 @@ import { loadObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
+import type { EffectLine } from "../objects/skill-effects.js";
 import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
 import { negatedMentions, splitMentions } from "./mentions.js";
 import { grantOnlySkills, skillNeeds, weaponName } from "./needs.js";
@@ -52,6 +53,8 @@ interface Parts {
   weapon?: string;
   lists?: Record<string, string[]>;
   negated?: Record<string, string[]>;
+  /** Skill ID to modifier name to its lines. */
+  effects?: Record<string, Record<string, EffectLine[]>>;
 }
 
 function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
@@ -75,7 +78,8 @@ function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   const objects = { ...real, skills };
   const negated = new Map(Object.entries(parts.negated ?? {}).map(([k, v]) => [k, new Set(v)]));
-  const data = { negated, weaponLists: new Map(Object.entries(parts.lists ?? {})) };
+  const skillEffects = new Map(Object.entries(parts.effects ?? {}).map(([id, lines]) => [id, new Map(Object.entries(lines).map(([name, value]) => [`modifier:${name}`, value]))]));
+  const data = { negated, skillEffects, weaponLists: new Map(Object.entries(parts.lists ?? {})) };
   return rankSkills(blueprintOf(parsed.intent, objects, data), objects, { ...data, ...(top === undefined ? {} : { top }) });
 }
 
@@ -104,18 +108,33 @@ describe("score", () => {
     expect(r.preferences[0]!.reason).toContain("counts one time");
   });
 
-  it("scores modifier preferences by the matching kind of skill and requires all matched tags", () => {
+  it("scores a modifier by the lines of the skill, one time for each skill, and shows the lines", () => {
+    const line = (text: string, helps = true): EffectLine => ({ texts: [{ levels: [1, 20], text }], helps });
     const r = rank(
-      [skill("Wide attack", ["attack", "area"]), skill("Physical melee", ["physical", "melee"]), skill("Physical spell", ["physical", "spell"]), skill("Melee only", ["melee"])],
-      { wishes: [["Attack speed", "high"], ["Area damage", "low"], ["Melee Physical Damage", "medium"]] },
+      [skill("Banner", []), skill("Shred", ["attack"]), skill("Slow", ["attack"]), skill("Tagged", ["attack", "fire"])],
+      {
+        wishes: [["Attack speed", "high"], ["Attack", "low"], ["Fire Resistance", "medium"]],
+        effects: {
+          Banner: { "attack speed": [line("Aura grants 25% increased\nAttack Speed")] },
+          Shred: { "attack speed": [line("35% more Attack Speed"), line("55% less Attack Speed", false)] },
+          Slow: { "attack speed": [line("45% less Attack Speed", false)] },
+        },
+      },
     );
     expect(r.preferences).toMatchObject([
-      { used: true, evidence: "skill-kind", tagIds: ["attack"] },
-      { used: true, evidence: "skill-kind", tagIds: ["area"] },
-      { used: true, evidence: "skill-kind", tagIds: ["melee", "physical"] },
+      { used: true, evidence: "effect", tagIds: [] },
+      { used: true, evidence: "tag", tagIds: ["attack"] },
+      { used: false, evidence: null, reason: "The tool found no skill that changes Fire Resistance." },
     ]);
-    expect(r.rows.map((s) => [s.name, s.score])).toEqual([["Wide attack", 5], ["Physical melee", 2], ["Melee only", 0], ["Physical spell", 0]]);
-    expect(formatRanking(r)).toContain("Attack speed (high, 4): applied, matches the kind of skill (attack)");
+    expect(r.rows.map((s) => [s.name, s.score])).toEqual([["Shred", 5], ["Banner", 4], ["Slow", 1], ["Tagged", 1]]);
+    expect(r.rows[0]!.matches[0]!.lines).toHaveLength(2);
+    const text = formatRanking(r);
+    expect(text).toContain("Attack speed (high, 4): applied, skills that give or change it");
+    expect(text).toContain("Attack speed: “35% more Attack Speed” (gem levels 1 and 20)\n");
+    expect(text).toContain("Attack speed: “55% less Attack Speed” (gem levels 1 and 20) (gives no points)");
+    // The next line of a game text is below the first one, with a larger indent.
+    expect(text).toContain("\n      Attack speed: “Aura grants 25% increased\n          Attack Speed” (gem levels 1 and 20)\n");
+    expect(text).not.toContain("45% less");
   });
 });
 
@@ -124,7 +143,7 @@ describe("preferences that the list cannot use", () => {
     // No made-up skill names Bleeding in its text.
     const r = rank([skill("A", ["fire"])], { wishes: [["Attack speed", "high"], ["Bleeding", "high"], ["Zzzz", "low"]] });
     expect(r.preferences.map((w) => w.used)).toEqual([false, false, false]);
-    expect(r.preferences[0]!.reason).toContain("modifier");
+    expect(r.preferences[0]!.reason).toBe("The tool found no skill that changes Attack Speed.");
     expect(r.preferences[1]!.reason).toContain("No mechanic tag");
     expect(r.preferences[2]!.reason).toContain("unresolved");
     const text = formatRanking(r);

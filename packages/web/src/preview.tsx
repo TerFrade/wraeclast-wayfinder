@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
+import { effectText, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
 import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
 import type { SkillPreviewLabels } from "../../data/src/preview/browser.js";
-import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
+import { isTextMatch, preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
 import {
   blockingMessages,
   otherWarnings,
@@ -156,8 +156,15 @@ function Candidate({
                   <span className="tabular-nums text-secondary-foreground">(+{match.points})</span>
                   {reason ? (
                     <>. {reason}</>
-                  ) : match.evidence === "tag" || match.evidence === "skill-kind" ? null : (
-                    <>. The preview cannot confirm the conditions for this match.</>
+                  ) : (
+                    isTextMatch(match) && <>. The preview cannot confirm the conditions for this match.</>
+                  )}
+                  {match.lines && (
+                    <ul aria-label={`Game text for ${match.preference}`} className="space-y-1 whitespace-pre-line">
+                      {match.lines.map((line) => (
+                        <li key={effectText(line)}>{effectText(line)}</li>
+                      ))}
+                    </ul>
                   )}
                 </li>
               );

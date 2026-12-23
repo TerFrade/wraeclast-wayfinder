@@ -3,6 +3,7 @@
 
 import { weaponClassTable } from "../intent/weapon-check.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
+import type { SkillEffects } from "../objects/skill-effects.js";
 import type { NegatedMentions } from "../rank/mentions.js";
 import type { TagDecisions } from "../rank/tag-decisions.js";
 import { PAIR_LABELS, type EquipmentPairCheck } from "../rank/weapon-pairs.js";
@@ -13,6 +14,8 @@ import { byText, isDeveloper, makeMatcher, type Target } from "./rules.js";
 export interface GameData {
   negated: NegatedMentions;
   tagDecisions?: TagDecisions;
+  /** A modifier preference needs these links (rules.ts, requireSkillEffects). */
+  skillEffects?: SkillEffects | undefined;
   weaponRequirements?: WeaponRequirements;
   weaponLists?: WeaponLists;
   itemGrants?: ItemGrants;

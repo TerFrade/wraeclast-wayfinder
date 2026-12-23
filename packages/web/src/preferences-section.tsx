@@ -13,7 +13,7 @@ import {
 } from "./form-parts.js";
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
-import { NO_EFFECT_MESSAGE } from "./suggestions.js";
+import { EFFECT_MEANING } from "./suggestions.js";
 import { Button, Chip, ListRow, Notice } from "./ui.js";
 import type { Planner } from "./use-planner.js";
 
@@ -28,6 +28,29 @@ const actionClass = "h-auto min-h-8 max-w-full border border-current px-3 py-1 w
 
 /** An action can remove its own button. The focus then goes to the field near it. */
 const focusField = (id: string) => document.getElementById(id)?.focus();
+
+/** The tags in the name of an effect. The page adds one only when the player presses its button. */
+function TagButtons({ names, add }: { names: readonly string[]; add: (name: string) => void }) {
+  if (names.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {names.map((name) => (
+        <Button
+          key={name}
+          type="button"
+          variant="secondary"
+          className={actionClass}
+          onClick={() => {
+            add(name);
+            focusField("mechanic-draft");
+          }}
+        >
+          Add {name}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
   const id = "never-use-draft";
@@ -170,7 +193,11 @@ export function PreferencesSection({
           descriptions={preferences.descriptions}
           placeholder="Search mechanics"
           invalid={Boolean(preferences.error)}
-          describedBy={preferences.error ? "mechanic-draft-message" : "mechanic-help"}
+          describedBy={[
+            preferences.error ? "mechanic-draft-message" : "mechanic-help",
+            ...(preferences.draftProblem ? ["mechanic-problem"] : []),
+          ].join(" ")}
+          emptyText={preferences.draftProblem}
           onSelect={(value) => preferences.add(value)}
           onEnter={() => preferences.add(preferences.draft)}
           onChange={preferences.type}
@@ -181,6 +208,12 @@ export function PreferencesSection({
           </p>
         )}
       </Field>
+      {preferences.draftProblem && (
+        <p id="mechanic-problem" className="text-sm text-warning [overflow-wrap:anywhere]">
+          {preferences.draftProblem}
+        </p>
+      )}
+      <TagButtons names={preferences.draftTags} add={preferences.add} />
       {preferences.canMove && (
         <Button
           type="button"
@@ -195,7 +228,7 @@ export function PreferencesSection({
         </Button>
       )}
       <p className="text-[13px] text-muted-foreground">
-        Favour a mechanic, for example Attack speed. {TEXT_MATCH_NOTE}
+        Favour a mechanic, for example Attack speed. {EFFECT_MEANING} {TEXT_MATCH_NOTE}
       </p>
       <p className="text-[13px] text-muted-foreground">
         Set a mechanic to Must to suggest only skills that have it. A Must gives no points. {RULE_SCOPE}
@@ -230,7 +263,7 @@ export function PreferencesSection({
       {preferences.rows.length > 0 && (
         <div role="group" aria-label="Selected preferences">
           <ChoiceHeaders name="Mechanic" control="Weight" />
-          {preferences.rows.map(({ mechanic, weight, message, withoutEffect, canBeMust, notice }, index) => {
+          {preferences.rows.map(({ mechanic, weight, message, problem, tags, canBeMust, notice }, index) => {
             const id = `preference-${index}`;
             return (
               <ListRow key={index} className={choiceRowClass}>
@@ -239,7 +272,10 @@ export function PreferencesSection({
                   {message ? (
                     <p className="text-destructive">{message}</p>
                   ) : (
-                    withoutEffect && <p className="text-warning">{NO_EFFECT_MESSAGE}</p>
+                    <>
+                      {problem && <p className="text-warning">{problem}</p>}
+                      <TagButtons names={tags} add={preferences.add} />
+                    </>
                   )}
                   {notice && (
                     <p role="status" className="flex items-start gap-2 text-[13px] text-warning">
