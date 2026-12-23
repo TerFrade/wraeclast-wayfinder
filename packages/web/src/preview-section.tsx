@@ -1,57 +1,97 @@
-import { Preview } from "./preview.js";
-import { Alert, AlertDescription, Button } from "./ui.js";
-import type { Planner } from "./use-planner.js";
+import { ChevronDown, CircleAlert, TriangleAlert, Check } from "lucide-react";
+import { BuildNotices } from "./form-parts.js";
+import { SkillName } from "./info-box.js";
+import { PreferencesSection, NeverUseConflicts } from "./preferences-section.js";
+import { AddedMessage, AscendancySkills, disclosureHeader, FindSkill, Preview } from "./preview.js";
+import { SOURCE_NAME, type MainSkillStatus } from "./skill-list.js";
+import { Card, Disclosure, Notice } from "./ui.js";
+import { VIEW_HEADING_ID, type Planner, type PlannerList } from "./use-planner.js";
 
-export function PreviewSection({ preview }: { preview: Planner["preview"] }) {
-  const { submission } = preview;
+function StatusLine({ ok, text }: { ok: boolean; text: string }) {
+  const Icon = ok ? Check : TriangleAlert;
   return (
-    <section
-      aria-labelledby="preview-heading"
-      className="mt-6 space-y-4 rounded-lg bg-card px-4 py-5 text-card-foreground shadow-card sm:p-6"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="preview-heading" className="font-display text-2xl font-semibold">
-            Skill preview
-          </h2>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            Review your skill choices and ranked suggestions. Full build validation comes later.
+    <p className={`flex items-start gap-2 text-[13px] ${ok ? "text-success" : "text-warning"}`}>
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0">{text}</span>
+    </p>
+  );
+}
+
+function MainSkill({ skill }: { skill: MainSkillStatus | null }) {
+  return (
+    <Card className="space-y-2">
+      <h3 className="font-display text-[22px] leading-7">Your main skill</h3>
+      {skill === null ? (
+        <p className="text-[13px] text-muted-foreground">You did not select a main skill yet.</p>
+      ) : (
+        <>
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <SkillName id={skill.id} name={skill.label} />
+            <span className="text-[13px] text-muted-foreground">{SOURCE_NAME[skill.source]}</span>
           </p>
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left"
-          onClick={() => {
-            document.getElementById("build-choices")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            document.getElementById("mainSkill")?.focus({ preventScroll: true });
-          }}
-        >
-          Edit choices
-        </Button>
-      </div>
-      <div id="preview-status" role="status" className="text-[13px] text-muted-foreground">
-        {preview.status}
-      </div>
-      {submission.status === "invalid" && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            <ul className="list-disc space-y-1 pl-5">
-              {submission.errors.map((error) => (
-                <li key={`${error.path}-${error.code}`}>{error.message}</li>
+          {skill.weapon && <StatusLine {...skill.weapon} />}
+          {skill.offHand && <StatusLine {...skill.offHand} />}
+          {skill.warnings.map((text) => (
+            <StatusLine key={text} ok={false} text={`Warning: ${text}`} />
+          ))}
+          {skill.notes.map((text) => (
+            <p key={text} className="text-[13px] text-muted-foreground">
+              {text}
+            </p>
+          ))}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Step 2: the skill list, or the conflict that hides it. */
+export function PreviewSection({ planner, list }: { planner: Planner; list: PlannerList }) {
+  const { errors, neverUse } = planner;
+  return (
+    <section aria-labelledby={VIEW_HEADING_ID} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+      <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="font-display text-2xl font-semibold">
+        Skills
+      </h2>
+      <div className="empty:hidden [&>*:last-child]:mb-0">
+        <BuildNotices notices={planner.notices} />
+        {(list.conflicts.length > 0 || errors.length > 0) && (
+          <Notice role="alert" tone="danger" className="mb-6">
+            <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+            <ul className="min-w-0 space-y-1 text-sm">
+              {[...list.conflicts, ...errors.map(({ message }) => message)].map((text, index) => (
+                <li key={index}>{text}</li>
               ))}
             </ul>
-          </AlertDescription>
-        </Alert>
+          </Notice>
+        )}
+        <NeverUseConflicts neverUse={neverUse} />
+      </div>
+      {list.hidden ? (
+        <AddedMessage list={list} />
+      ) : (
+        <>
+          <MainSkill skill={list.mainSkill} />
+          <FindSkill list={list} />
+        </>
       )}
-      {submission.status === "ready" && (
-        <Preview
-          result={submission.result}
-          requestedMainSkill={preview.requestedMainSkill}
-          mainSkillMessage={preview.mainSkillMessage}
-          variantNames={preview.variantNames}
-          skillLabels={preview.skillLabels}
-        />
+      <Disclosure className="bg-card shadow-card">
+        <summary className={disclosureHeader}>
+          <ChevronDown
+            className="size-4 shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0"
+            aria-hidden="true"
+          />
+          Change what you like
+        </summary>
+        <div className="px-2 pb-5 pt-2">
+          <PreferencesSection preferences={planner.preferences} neverUse={neverUse} showConflicts={false} />
+        </div>
+      </Disclosure>
+      {!list.hidden && (
+        <>
+          <AscendancySkills list={list} />
+          <Preview list={list} />
+        </>
       )}
     </section>
   );

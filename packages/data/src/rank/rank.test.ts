@@ -95,6 +95,15 @@ describe("score", () => {
     expect(r.rows[0]!.matches).toEqual([{ preference: "Projectile", points: 4, evidence: "tag" }, { preference: "Chaining", points: 2, evidence: "tag" }, { preference: "Fire", points: 1, evidence: "tag" }]);
   });
 
+  it("puts equal scores in English alphabetical order, also in the names that a filter removed", () => {
+    const skills = [skill("Blade Vortex", ["fire"]), skill("Blade of Night", ["fire"]), skill("Zed", ["chaining", "fire"])];
+    const parts: Parts = { wishes: [["Chaining", "low"]] };
+    expect(names(rank(skills, parts))).toEqual(["Zed", "Blade of Night", "Blade Vortex"]);
+    expect(names(rank([...skills].reverse(), parts))).toEqual(["Zed", "Blade of Night", "Blade Vortex"]);
+    const texts = [skill("Blade Vortex", [], ["Bleeding"]), skill("Blade of Night", [], ["Bleeding"])];
+    expect(rank(texts, { exclude: ["Bleeding"] }).exclusions[0]!.removedNames).toEqual([{ name: "Blade of Night", count: 1 }, { name: "Blade Vortex", count: 1 }]);
+  });
+
   it("gives no score for a text mention and says so", () => {
     const r = rank([skill("Talk", [], ["Projectile"])], { wishes: [["Projectile", "high"]] });
     expect(r.rows[0]!.score).toBe(0);

@@ -9,6 +9,7 @@ import type { Blueprint, RuleEntry } from "../blueprint/blueprint.js";
 import { makeFilters, type GameData } from "../blueprint/filters.js";
 import { byText, DEVELOPER_PREFIX, type Evidence, type Target } from "../blueprint/rules.js";
 import type { WeightLevel } from "../intent/schema.js";
+import { compareNames, compareSkills } from "../name-order.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { EffectLine } from "../objects/skill-effects.js";
 import { skillNeeds, weaponName, type AscendancyLinks, type ItemSources } from "./needs.js";
@@ -17,7 +18,7 @@ import { WEAPON_SOURCE_LABEL, type WeaponAnswer, type WeaponSource, type WeaponS
 export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
 /** Version of the ranking output. Change it when a field or a rule changes, and add a record to RANKING_VERSION_HISTORY (version-history.ts). */
-export const RANKING_SCHEMA_VERSION = "4.1c.2";
+export const RANKING_SCHEMA_VERSION = "4.1c.3";
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
 export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = {
@@ -185,7 +186,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
   const states = new Map(afterRequirements.map((s) => [s, answerOf(s)]));
   const ranked = afterRequirements.filter((s) => filters.weaponKeeps(states.get(s) ?? null));
   const stateCount = (w: WeaponState): number => [...states.values()].filter((x) => x?.state === w).length;
-  const namesOf = (list: SkillObject[]): { name: string; count: number }[] => [...new Set(list.map((s) => s.displayName))].sort(cmp).map((name) => ({ name, count: list.filter((s) => s.displayName === name).length }));
+  const namesOf = (list: SkillObject[]): { name: string; count: number }[] => [...new Set(list.map((s) => s.displayName))].sort(compareNames).map((name) => ({ name, count: list.filter((s) => s.displayName === name).length }));
   const hidden = afterRequirements.filter((s) => !filters.weaponKeeps(states.get(s) ?? null));
   const weapon: RankWeapon = {
     weaponTypeId: weaponId,
@@ -227,7 +228,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     });
     return { id: s.id, name: s.displayName, kind: s.kind, score: hits.reduce((n, m) => n + m.points, 0), matches: hits, weapon: states.get(s)?.state ?? null, weaponSource: states.get(s)?.source ?? null, needs: [...pairNeed(states.get(s)), ...skillNeeds(s, needsData)], warnings: textWarnings(s) };
   });
-  scored.sort((a, b) => b.score! - a.score! || cmp(a.name, b.name) || cmp(a.id, b.id));
+  scored.sort((a, b) => b.score! - a.score! || compareSkills(a, b));
   const rows = scored.slice(0, top);
   const last = rows[rows.length - 1];
 

@@ -12,8 +12,10 @@ function NameField({
   value,
   onChange,
   options,
+  firstOptions,
   dividerBefore,
   descriptions,
+  skillTexts,
   onSelect,
   onBlur,
   disabled = false,
@@ -26,8 +28,10 @@ function NameField({
   value: string;
   onChange: (value: string) => void;
   options: string[];
+  firstOptions?: string[] | undefined;
   dividerBefore?: string;
   descriptions?: ReadonlyMap<string, string>;
+  skillTexts?: ReadonlyMap<string, readonly string[]> | undefined;
   onSelect?: (value: string) => void;
   onBlur?: () => void;
   disabled?: boolean;
@@ -42,8 +46,10 @@ function NameField({
         value={value}
         onChange={onChange}
         options={options}
+        firstOptions={firstOptions}
         dividerBefore={dividerBefore}
         descriptions={descriptions}
+        skillTexts={skillTexts}
         onSelect={onSelect}
         onBlur={onBlur}
         disabled={disabled}
@@ -70,8 +76,10 @@ export function SkillsEquipmentSection({
         value={mainSkill.value}
         onChange={mainSkill.type}
         options={mainSkill.options}
+        firstOptions={mainSkill.firstOptions}
         dividerBefore={mainSkill.dividerBefore}
         descriptions={mainSkill.descriptions}
+        skillTexts={mainSkill.skillTexts}
         onSelect={mainSkill.select}
         onBlur={mainSkill.leave}
         placeholder="Search skills"

@@ -1,8 +1,9 @@
 import { WEIGHT_LEVELS } from "../../data/src/intent/schema.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
-import { resolveAdditionalOption, type SkillOption } from "./additional-skills.js";
-import { alreadyAdditionalMessage, type Submission } from "./feedback.js";
+import { additionalSkillRecords, resolveAdditionalOption, type SkillOption } from "./additional-skills.js";
+import { alreadyAdditionalMessage, blockingMessages, type Submission } from "./feedback.js";
 import { ENGINE_CHOICE, initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.js";
+import { initialListFilters, previewSkillList, type GroupId, type ListFilters, type SourceFilter } from "./skill-list.js";
 import {
   duplicatePreferences,
   duplicateSkill,
@@ -10,13 +11,31 @@ import {
   mainSkillConflicts,
   mapChoices,
   mechanicKey,
-  previewAllSkills,
   reconcileSkillChoices,
   ruleName,
   sameMechanic,
   sameSkill,
+  SUGGESTION_STEP,
   type SkillMenus,
 } from "./suggestions.js";
+
+/** The page shows the form (step 1) or the skill list (step 2). */
+export type View = "form" | "list";
+
+/** What the player changed in the skill list. It stays while the page is open. */
+export interface ListState {
+  filters: ListFilters;
+  /** The groups that the player opened or closed. The other groups follow openAtStart. */
+  open: Partial<Record<GroupId, boolean>>;
+  /** The number of skills to show in a group, after "Show more". */
+  limits: Partial<Record<GroupId, number>>;
+  /** The open text of "Find and add a skill". */
+  draft: string;
+  /** Why the last skill was not added. */
+  error: string;
+  /** The last skill that the player added here, for "Undo". */
+  added: { id: string; label: string; from: "menu" | "row" } | null;
+}
 
 export interface PlannerState {
   choices: BuildChoices;
@@ -32,6 +51,8 @@ export interface PlannerState {
   /** The open text of the main skill field. null when the player does not edit it. */
   mainSkillDraft: string | null;
   classNotice: string;
+  view: View;
+  list: ListState;
 }
 
 /** The part of the state that an action changes. */
@@ -55,6 +76,8 @@ export const initialState: PlannerState = {
   mainSkillError: "",
   mainSkillDraft: null,
   classNotice: "",
+  view: "form",
+  list: { filters: initialListFilters, open: {}, limits: {}, draft: "", error: "", added: null },
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
@@ -70,10 +93,8 @@ export function changeChoice<K extends "acquisitionMode" | "weapon" | "offHand" 
   return { choices: { ...state.choices, [key]: value }, submission: edited(state.submission) };
 }
 
-// Class, ascendancy and "Switch to" set "edited" also before the first preview. This is a known fault (C22).
-
 /** An ascendancy of another class goes away. */
-export function chooseClass({ choices }: PlannerState, selected: string, data: PreviewData | undefined): Patch {
+export function chooseClass({ choices, submission }: PlannerState, selected: string, data: PreviewData | undefined): Patch {
   const characterClass = selected === ENGINE_CHOICE ? "" : selected;
   const current = data?.objects.ascendancies.find((item) => item.name === choices.ascendancy);
   const reset = current !== undefined && current.className !== characterClass;
@@ -88,12 +109,12 @@ export function chooseClass({ choices }: PlannerState, selected: string, data: P
       },
     },
     classNotice: reset ? "Ascendancy cleared because the class choice changed." : "",
-    submission: { status: "edited" },
+    submission: edited(submission),
   };
 }
 
 /** The class changes to the class of the ascendancy. */
-export function chooseAscendancy({ choices }: PlannerState, selected: string, data: PreviewData | undefined): Patch {
+export function chooseAscendancy({ choices, submission }: PlannerState, selected: string, data: PreviewData | undefined): Patch {
   const ascendancy = selected === ENGINE_CHOICE ? "" : selected;
   const className = data?.objects.ascendancies.find((item) => item.name === ascendancy)?.className;
   return {
@@ -107,18 +128,18 @@ export function chooseAscendancy({ choices }: PlannerState, selected: string, da
       },
     },
     classNotice: "",
-    submission: { status: "edited" },
+    submission: edited(submission),
   };
 }
 
 export function switchCharacter(
-  { choices }: PlannerState,
+  { choices, submission }: PlannerState,
   character: Pick<BuildChoices, "characterClass" | "ascendancy">,
 ): Patch {
   return {
     choices: { ...choices, ...character, inferredCharacter: { characterClass: false, ascendancy: false } },
     classNotice: `Switched to ${character.characterClass} / ${character.ascendancy}`,
-    submission: { status: "edited" },
+    submission: edited(submission),
   };
 }
 
@@ -404,7 +425,7 @@ export function removeSkill(state: PlannerState, index: number, plannerData: Pla
   return changeSkills(state, { ...state.choices, additionalSkills }, plannerData);
 }
 
-/** Commits the open main skill text and starts the preview, or stops at the first problem. focus is the ID of its field. */
+/** Commits the open main skill text and opens the list, or stops at the first problem. focus is the ID of its field. */
 export function startPreview(
   state: PlannerState,
   data: PreviewData,
@@ -440,11 +461,87 @@ export function startPreview(
   const mechanics = choices.preferences.map((preference) => preference.mechanic);
   const [duplicate] = duplicatePreferences(mechanics, data).keys();
   if (duplicate !== undefined) return { patch: committed, focus: `preference-${duplicate}-weight` };
-  const result = previewAllSkills(toBuildIntent(choices), data);
-  return {
-    patch: {
-      ...committed,
-      submission: result.ok ? { status: "ready", result } : { status: "invalid", errors: result.errors },
-    },
-  };
+  const submission = submissionOf(choices, data);
+  const passes = submission.status === "ready" && blockingMessages(submission.result).length === 0;
+  return { patch: { ...committed, submission, ...(passes ? { view: "list" as const } : {}) } };
+}
+
+/** The full result for these choices. The list view makes it again after each change of a choice. */
+export function submissionOf(choices: BuildChoices, data: PreviewData): Submission {
+  const result = previewSkillList(toBuildIntent(choices), data);
+  return result.ok ? { status: "ready", result } : { status: "invalid", errors: result.errors };
+}
+
+/** Shows the form again. current is the last result of the list, so the form does not ask for an update. */
+export const showForm = (current: Submission): Patch => ({ view: "form", submission: current });
+
+const changeList = ({ list }: PlannerState, change: Partial<ListState>): Patch => ({ list: { ...list, ...change } });
+
+const changeFilters = (state: PlannerState, change: Partial<ListFilters>): Patch =>
+  changeList(state, { filters: { ...state.list.filters, ...change } });
+
+/** Two selected mechanics apply together. */
+export function toggleMechanicFilter(state: PlannerState, name: string): Patch {
+  const { mechanics } = state.list.filters;
+  return changeFilters(state, {
+    mechanics: mechanics.includes(name) ? mechanics.filter((item) => item !== name) : [...mechanics, name],
+  });
+}
+
+export const chooseSource = (state: PlannerState, source: SourceFilter): Patch => changeFilters(state, { source });
+
+export const toggleOtherAscendancies = (state: PlannerState): Patch =>
+  changeFilters(state, { otherAscendancies: !state.list.filters.otherAscendancies });
+
+export const setGroupOpen = (state: PlannerState, id: GroupId, open: boolean): Patch =>
+  changeList(state, { open: { ...state.list.open, [id]: open } });
+
+export const showMore = (state: PlannerState, id: GroupId): Patch =>
+  changeList(state, {
+    limits: { ...state.list.limits, [id]: (state.list.limits[id] ?? SUGGESTION_STEP) + SUGGESTION_STEP },
+  });
+
+export const typeListSearch = (state: PlannerState, value: string): Patch =>
+  changeList(state, { draft: value, error: "" });
+
+/** Says why the text of the search adds no skill. */
+export const refuseListSearch = (state: PlannerState, error: string): Patch => changeList(state, { error });
+
+/** Adds the record of the list with the role "Must use". The rules are those of the additional-skill menu. */
+export function addFromList(
+  state: PlannerState,
+  skill: { id: string; label: string },
+  from: "menu" | "row",
+  plannerData: PlannerData,
+  weaponChecks: Parameters<typeof addSkill>[3],
+): Patch {
+  const { skillError, ...patch } = addSkill(state, skill.label, plannerData, weaponChecks);
+  if (skillError) return changeList(state, { error: skillError });
+  const added = { id: skill.id, label: skill.label, from };
+  return { ...patch, skillError: "", ...changeList(state, { draft: "", error: "", added }) };
+}
+
+/** Removes the additional skill with this record. */
+export function removeFromList(state: PlannerState, id: string, plannerData: PlannerData): Patch {
+  const { data, menus } = plannerData;
+  if (data === undefined) return {};
+  const mapped = mapChoices(state.choices, data, menus.mainSkillIds);
+  const index = additionalSkillRecords(state.choices.additionalSkills, mapped, undefined).findIndex(
+    ({ record }) => record?.resolvedId === id,
+  );
+  if (index < 0) return {};
+  return { ...removeSkill(state, index, plannerData), ...changeList(state, { error: "", added: null }) };
+}
+
+/** The state after an action. A preference that the player removed also leaves the filter of the list. */
+export function withPatch(state: PlannerState, patch: Patch): PlannerState {
+  const next = { ...state, ...patch };
+  const { filters } = next.list;
+  const names = new Set(
+    next.choices.preferences.filter(({ weight }) => weight !== MUST).map(({ mechanic }) => mechanic.trim()),
+  );
+  const mechanics = filters.mechanics.filter((name) => names.has(name));
+  return mechanics.length === filters.mechanics.length
+    ? next
+    : { ...next, list: { ...next.list, filters: { ...filters, mechanics } } };
 }

@@ -2,19 +2,33 @@ import { describe, expect, it } from "vitest";
 import { initialChoices, type BuildChoices } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import {
+  addFromList,
   addPreference,
   addSkill,
+  changeChoice,
   chooseAscendancy,
   chooseClass,
+  chooseSource,
   commitMainSkill,
   initialState,
   mainSkillChoice,
+  refuseListSearch,
+  removeFromList,
   removePreference,
   removeSkill,
+  setGroupOpen,
   setPreferenceWeight,
   setSkillRole,
+  showForm,
+  showMore,
   startPreview,
+  submissionOf,
   switchCharacter,
+  toggleMechanicFilter,
+  toggleOtherAscendancies,
+  typeListSearch,
+  withPatch,
+  type Patch,
   type PlannerState,
 } from "./planner-actions.js";
 import { blockedMainSkillNames, mechanicKey, skillMenus, uniqueVariantNames } from "./suggestions.js";
@@ -27,6 +41,8 @@ const stateWith = (choices: Partial<BuildChoices>, rest: Partial<PlannerState> =
   ...rest,
   choices: { ...initialChoices, ...choices },
 });
+/** The state after an action, as the page makes it. */
+const after = (state: PlannerState, action: (now: PlannerState) => Patch): PlannerState => withPatch(state, action(state));
 const required = (name: string) => ({ name, mode: "required" as const });
 
 describe("main skill", () => {
@@ -117,6 +133,126 @@ describe("start of the preview", () => {
     expect(result.patch).toMatchObject(patch);
     expect(result.patch.submission?.status).not.toBe("ready");
     expect(result.focus).toBe(focus);
+  });
+});
+
+describe("the two views", () => {
+  const fire = [{ mechanic: "Fire", weight: "high" as const }];
+
+  it("opens the list when the checks pass, also for an empty form", () => {
+    for (const choices of [{}, { mainSkill: "Arc", preferences: fire }]) {
+      const { patch, focus } = startPreview(stateWith(choices), data, menus);
+      expect(patch).toMatchObject({ view: "list", submission: { status: "ready" } });
+      expect(focus).toBeUndefined();
+    }
+  });
+
+  it.each([
+    { name: "a conflict", choices: { mainSkill: "Ice Strike", weapon: "Bow" } },
+    { name: "a Never use of the main skill", choices: { mainSkill: "Arc", neverUse: ["Lightning"] } },
+    { name: "a main skill without a source", choices: { mainSkill: "Lightning Bolt" } },
+  ])("keeps the form for $name", ({ choices }) => {
+    expect(startPreview(stateWith(choices), data, menus).patch.view).toBeUndefined();
+  });
+
+  it("keeps all choices and the list state on the way back, and asks for no update", () => {
+    const state = after(stateWith({ mainSkill: "Arc", preferences: fire }, { view: "list" }), (now) =>
+      setPreferenceWeight(now, 0, "low", data),
+    );
+    const form = after(after(state, (now) => showMore(now, "full")), (now) => showForm(submissionOf(now.choices, data)));
+    expect(form).toMatchObject({
+      view: "form",
+      choices: { mainSkill: "Arc", preferences: [{ mechanic: "Fire", weight: "low" }] },
+      submission: { status: "ready" },
+      list: { limits: { full: 30 } },
+    });
+  });
+});
+
+describe("the state of the list", () => {
+  const spark = menus.additional.find(({ label }) => label === "Spark · Triggered by Earthbound")!;
+  const record = { id: spark.skill.id, label: spark.label };
+  const start = stateWith({ mainSkill: "Arc" }, { view: "list" });
+
+  it("adds the exact record as Must use, and Undo removes it", () => {
+    const added = after(after(start, (now) => typeListSearch(now, "spark")), (now) =>
+      addFromList(now, record, "menu", plannerData, new Map()),
+    );
+    expect(added.choices.additionalSkills).toEqual([
+      { name: "Spark", mode: "required", selection: { recordId: record.id, snapshotId: data.snapshotId } },
+    ]);
+    expect(added.list).toMatchObject({ draft: "", error: "", added: { ...record, from: "menu" } });
+    expect(added.skillError).toBe("");
+    const undone = after(added, (now) => removeFromList(now, record.id, plannerData));
+    expect(undone.choices).toEqual(start.choices);
+    expect(undone.list.added).toBeNull();
+  });
+
+  it("adds a skill with score 0", () => {
+    const preferences = [{ mechanic: "Curse", weight: "high" as const }];
+    const state = after(start, (now) => changeChoice(now, "preferences", preferences));
+    const next = after(state, (now) => addFromList(now, record, "row", plannerData, new Map()));
+    const submission = submissionOf(next.choices, data);
+    if (submission.status !== "ready") throw new Error("Expected valid input");
+    // The skill stays in the ranking, so its row stays at its place.
+    expect(submission.result.ranking.rows.find(({ id }) => id === record.id)).toMatchObject({ score: 0 });
+  });
+
+  it("removes only the skill with this record", () => {
+    const two = after(after(start, (now) => addFromList(now, record, "row", plannerData, new Map())), (now) =>
+      addSkill(now, "Ice Strike", plannerData, new Map()),
+    );
+    const next = after(two, (now) => removeFromList(now, record.id, plannerData));
+    expect(next.choices.additionalSkills.map(({ name }) => name)).toEqual(["Ice Strike"]);
+    expect(removeFromList(next, "nope", plannerData)).toEqual({});
+  });
+
+  it("says why it cannot add a skill, near the search and not in the form", () => {
+    const checks = new Map([[record.label, { unavailable: true, reason: "Requires weapon change" }]]);
+    const refused = after(start, (now) => addFromList(now, record, "row", plannerData, checks));
+    expect(refused.choices).toBe(start.choices);
+    expect([refused.list.error, refused.skillError]).toEqual(["Requires weapon change", ""]);
+    const typed = after(after(start, (now) => refuseListSearch(now, "Choose a skill from the list.")), (now) =>
+      typeListSearch(now, "a"),
+    );
+    expect(typed.list).toMatchObject({ draft: "a", error: "" });
+  });
+
+  it("does not change the build or the submission with a filter, a group or Show more", () => {
+    let state = start;
+    for (const action of [
+      (now: PlannerState) => toggleMechanicFilter(now, "Chaining"),
+      (now: PlannerState) => toggleMechanicFilter(now, "Lightning"),
+      (now: PlannerState) => chooseSource(now, "item"),
+      toggleOtherAscendancies,
+      (now: PlannerState) => setGroupOpen(now, "none", true),
+      (now: PlannerState) => showMore(now, "none"),
+    ]) {
+      const patch = action(state);
+      expect(Object.keys(patch)).toEqual(["list"]);
+      state = { ...state, ...patch };
+    }
+    expect(state.list).toMatchObject({
+      filters: { mechanics: ["Chaining", "Lightning"], source: "item", otherAscendancies: true },
+      open: { none: true },
+      limits: { none: 30 },
+    });
+    expect(toggleMechanicFilter(state, "Chaining").list?.filters.mechanics).toEqual(["Lightning"]);
+    // "Add" does not reset the amounts, the groups or the filters.
+    const { list } = addFromList(state, record, "row", plannerData, new Map());
+    expect(list).toMatchObject({ filters: state.list.filters, open: state.list.open, limits: state.list.limits });
+  });
+
+  it("takes a preference that goes away or becomes a Must out of the filter", () => {
+    const preferences = ["Chaining", "Lightning"].map((mechanic) => ({ mechanic, weight: "high" as const }));
+    const state = after(
+      after(stateWith({ preferences }), (now) => toggleMechanicFilter(now, "Chaining")),
+      (now) => toggleMechanicFilter(now, "Lightning"),
+    );
+    const mechanics = (action: (now: PlannerState) => Patch) => after(state, action).list.filters.mechanics;
+    expect(mechanics((now) => removePreference(now, 0))).toEqual(["Lightning"]);
+    expect(mechanics((now) => setPreferenceWeight(now, 1, "must", data))).toEqual(["Chaining"]);
+    expect(mechanics((now) => setPreferenceWeight(now, 1, "low", data))).toEqual(["Chaining", "Lightning"]);
   });
 });
 
@@ -217,6 +353,14 @@ describe("actions on selected choices", () => {
     { submission: { status: "initial" as const }, expected: "initial" },
     { submission: { status: "invalid" as const, errors: [] }, expected: "edited" },
   ])("change the status $submission.status to $expected", ({ submission, expected }) => {
-    expect(removePreference({ ...preferences, submission }, 0).submission?.status).toBe(expected);
+    const state = { ...preferences, submission };
+    // C22: the class, the ascendancy and "Switch to" follow the same rule.
+    for (const patch of [
+      removePreference(state, 0),
+      chooseClass(state, "Witch", data),
+      chooseAscendancy(state, "Infernalist", data),
+      switchCharacter(state, { characterClass: "Witch", ascendancy: "Infernalist" }),
+    ])
+      expect(patch.submission?.status).toBe(expected);
   });
 });

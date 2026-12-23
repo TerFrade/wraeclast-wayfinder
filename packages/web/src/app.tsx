@@ -1,53 +1,18 @@
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AdditionalSkillsSection } from "./additional-skills-section.js";
+import { BuildBar, BuildPanel, Steps } from "./build-panel.js";
 import { CharacterSection } from "./character-section.js";
 import { GGG_NOTICE, type DataState } from "./feedback.js";
+import { BuildNotices } from "./form-parts.js";
+import { InfoBox } from "./info-box.js";
 import type { Patch } from "./planner-actions.js";
 import { PreferencesSection } from "./preferences-section.js";
 import { loadPreviewData } from "./preview-data.js";
 import { PreviewSection } from "./preview-section.js";
 import { SkillsEquipmentSection } from "./skills-equipment-section.js";
-import { Badge, Button, Notice } from "./ui.js";
-import { usePlanner, type Planner } from "./use-planner.js";
-
-function FormNotices({ notices }: { notices: Planner["notices"] }) {
-  return (
-    <>
-      {notices.live !== undefined && (
-        <Notice id="live-conflict" role="alert" tone="danger" className="mb-6">
-          <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-          <span>{notices.live}</span>
-        </Notice>
-      )}
-      {notices.class && (
-        <Notice role="status" className="mb-6">
-          <Info className="size-5 shrink-0" aria-hidden="true" />
-          <span>{notices.class}</span>
-        </Notice>
-      )}
-      {notices.character && (
-        <Notice id="character-conflict" role="alert" tone="danger" className="mb-6">
-          <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-          <div className="space-y-2">
-            <p className="text-sm font-semibold">{notices.character.message}</p>
-            {notices.character.common.map((source) => (
-              <Button
-                key={source.ascendancy}
-                type="button"
-                variant="secondary"
-                className="h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left"
-                onClick={() => notices.switchTo(source)}
-              >
-                Switch to {source.characterClass} / {source.ascendancy}
-              </Button>
-            ))}
-          </div>
-        </Notice>
-      )}
-    </>
-  );
-}
+import { Badge } from "./ui.js";
+import { usePlanner, VIEW_HEADING_ID } from "./use-planner.js";
 
 /** start is only for a check that needs the page in a given state. The normal page does not use it. */
 export function App({
@@ -75,7 +40,7 @@ export function App({
 
   return (
     <main className="mx-auto max-w-[68rem] px-5 py-16">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 pb-5 sm:mb-8">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-muted-foreground">Wraeclast Wayfinder</p>
           <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">Build planner</h1>
@@ -96,33 +61,33 @@ export function App({
         )}
       </header>
 
-      <form
-        id="build-choices"
-        aria-label="Build choices"
-        onSubmit={planner.submit}
-        className="@container relative overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8"
-      >
-        <FormNotices notices={planner.notices} />
-        <div className="grid min-w-0 gap-x-8 gap-y-6 @min-[46rem]:grid-cols-2">
-          <CharacterSection character={planner.character} />
-          <SkillsEquipmentSection skills={planner.skills} />
-          <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
-          <AdditionalSkillsSection additional={planner.additional} />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-          <p className="text-[13px] tabular-nums text-muted-foreground">
-            {planner.preferenceCount} {planner.preferenceCount === 1 ? "preference" : "preferences"} selected
-          </p>
-          <Button
-            type="submit"
-            disabled={planner.disabledReason !== undefined}
-            aria-describedby={planner.disabledReason}
+      <Steps planner={planner} />
+      <div className="grid gap-6 min-[900px]:grid-cols-[minmax(0,1fr)_19rem]">
+        {planner.list === undefined ? (
+          <form
+            id="build-choices"
+            aria-labelledby={VIEW_HEADING_ID}
+            onSubmit={planner.submit}
+            className="relative min-w-0 overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8"
           >
-            Preview skills
-          </Button>
-        </div>
-      </form>
-      <PreviewSection preview={planner.preview} />
+            <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="mb-6 font-display text-2xl font-semibold">
+              Your choices
+            </h2>
+            <BuildNotices notices={planner.notices} />
+            <div className="space-y-8">
+              <CharacterSection character={planner.character} />
+              <SkillsEquipmentSection skills={planner.skills} />
+              <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
+              <AdditionalSkillsSection additional={planner.additional} />
+            </div>
+          </form>
+        ) : (
+          <PreviewSection planner={planner} list={planner.list} />
+        )}
+        <BuildPanel planner={planner} />
+      </div>
+      <BuildBar planner={planner} />
+      <InfoBox info={planner.info} view={planner.view} />
       <footer className="mt-6 text-[13px] text-muted-foreground">{GGG_NOTICE}</footer>
     </main>
   );

@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { compareNames } from "../../data/src/name-order.js";
 import { skillRules } from "../../data/src/blueprint/skill-rules.js";
-import { orderAdditionalSkills, ruleGroups, scoreAdditionalSkills } from "./additional-skills.js";
+import { ascendancyFirst, orderAdditionalSkills, ruleGroups, scoreAdditionalSkills } from "./additional-skills.js";
 import { App } from "./app.js";
-import { blockingMessages, disabledReasonId, liveBlockers, mainSkillIssue, ruleProblemText, statusText } from "./feedback.js";
+import { blockingMessages, disabledReasonId, liveBlockers, mainSkillIssue, ruleProblemText } from "./feedback.js";
 import { initialChoices, MUST, preferencePath, toBuildIntent, type BuildChoices } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import {
@@ -25,19 +26,16 @@ import {
   type Patch,
   type PlannerState,
 } from "./planner-actions.js";
-import { Preview } from "./preview.js";
+import { SkillInfoContent } from "./info-box.js";
+import { groupPage, groupSummary, listedSkills, makeSkillList, previewSkillList } from "./skill-list.js";
 import {
   canBeRules,
   mapChoices,
   mechanicKey,
   mechanicMatchText,
   mechanicSearch,
-  moreSuggestionsText,
-  previewAllSkills,
   ruleEffects,
   skillMenus,
-  suggestionList,
-  unmatchedText,
 } from "./suggestions.js";
 import { usePlanner } from "./use-planner.js";
 
@@ -69,30 +67,28 @@ const ball = {
 const FIRE_REASON = "The skill consumes a Fire Infusion to create Ignited Ground and a Fire explosion.";
 
 function build(choices: Partial<BuildChoices>) {
-  const result = previewAllSkills(toBuildIntent(choose(choices)), data);
+  const result = previewSkillList(toBuildIntent(choose(choices)), data);
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   return result;
 }
 function listOf(choices: Partial<BuildChoices>) {
   const result = build(choices);
-  return suggestionList(result.ranking, undefined, ruleEffects(result));
+  return makeSkillList(result, listedSkills(result, data, menus.labels));
 }
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ");
-const previewHtml = (choices: Partial<BuildChoices>) => {
-  const result = build(choices);
-  return renderToStaticMarkup(
-    <Preview
-      result={result}
-      requestedMainSkill={choices.mainSkill ?? ""}
-      mainSkillMessage={mainSkillIssue(result, data.rules.weaponRequirements)}
-      variantNames={new Set()}
-      skillLabels={menus.labels}
-    />,
-  );
+/** The page with the skill list. */
+const listHtml = (choices: Partial<BuildChoices>) => pageHtml(stateWith(choices, { view: "list" }));
+/** The information box of each skill that matches a preference. */
+const boxesHtml = (choices: Partial<BuildChoices>) => {
+  const { info } = planner(stateWith(choices, { view: "list" }));
+  return build(choices)
+    .ranking.rows.filter(({ matches }) => matches.length > 0)
+    .map(({ id }) => renderToStaticMarkup(<SkillInfoContent info={info.skill(id)!} />))
+    .join("");
 };
 const pageHtml = (state: Patch) =>
   renderToStaticMarkup(<App start={{ snapshot: { status: "ready", data }, ...state }} />);
@@ -156,19 +152,19 @@ describe("an effect in the preferences", () => {
   });
 
   it("shows the game text with the gem level as the reason, without link marks", () => {
-    const html = text(previewHtml({ preferences: [pick("Fire Resistance", "high")] }));
-    expect(html).toContain("Fire Resistance matches, because the skill gives or changes it (+4)");
+    const html = text(boxesHtml({ preferences: [pick("Fire Resistance", "high")] }));
+    expect(html).toMatch(/Fire Resistance \+4: [^.]*gives or changes it/);
     expect(html).toContain(
       "“Curse inflicts -23% to Fire Resistance” (gem level 1), “Curse inflicts -29% to Fire Resistance” (gem level 20)",
     );
     expect(html).not.toContain("The preview cannot confirm the conditions for this match.");
     expect(html).not.toMatch(/\[[^\]]*\|/);
     // The page keeps the line break of the game.
-    const bounty = previewHtml({ preferences: [pick("Projectile Speed", "high")], weapon: "Bows" });
+    const bounty = boxesHtml({ preferences: [pick("Projectile Speed", "high")], weapon: "Bows" });
     expect(bounty).toMatch(
       /<ul aria-label="Game text for Projectile Speed" class="[^"]*whitespace-pre-line[^"]*"><li>“Empowered Skills fire 2 additional Projectiles\nEmpowered Skills have 20% increased Projectile speed”/,
     );
-    const shred = text(previewHtml({ preferences: [pick("Attack Speed", "high")] }));
+    const shred = text(boxesHtml({ preferences: [pick("Attack Speed", "high")] }));
     expect(shred).toMatch(/less Attack Speed”( \(gem levels? [^)]*\))? \(gives no points\)/);
   });
 });
@@ -287,15 +283,18 @@ describe("Must", () => {
   it("shows only skills with the mechanic and the preference, and counts the rest", () => {
     const choices = { ...ball, preferences: [must("Lightning"), pick("AoE")] };
     const { ranking } = build(choices);
-    const list = suggestionList(ranking);
+    const [full, none] = listOf(choices).groups;
     const lightning = skillRules(mapChoices(choose(choices), data, menus.mainSkillIds), data.objects)[0]!;
     const byId = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
     expect(ranking.rows).toHaveLength(50);
     expect(ranking.rows.every((row) => filters.meets(byId.get(row.id)!, lightning.target))).toBe(true);
-    expect(list).toMatchObject({ total: 30, unmatched: 20, must: ["Lightning"], scored: true });
-    expect(list.rows.every((row) => row.score! > 0 && row.matches[0]?.preference === "AoE")).toBe(true);
-    expect(unmatchedText(list)).toBe("20 more skills have Lightning but match no preference.");
-    expect(text(previewHtml(choices))).toContain("20 more skills have Lightning but match no preference.");
+    // The ascendancy rule hides some of the 50 skills.
+    expect([full!.id, none!.id]).toEqual(["full", "none"]);
+    expect(full!.skills.every(({ row }) => row.score! > 0 && row.matches[0]?.preference === "AoE")).toBe(true);
+    expect(none!.skills.every(({ row }) => row.score === 0)).toBe(true);
+    expect(text(listHtml(choices))).toContain(
+      `Has Lightning, but nothing else that you like ${groupSummary(none!)}`,
+    );
   });
 
   it("keeps the list when the main skill does not have the mechanic, and says so", () => {
@@ -303,9 +302,9 @@ describe("Must", () => {
     const live = liveBlockers(choose(choices), data, false);
     expect(live.blocked).toBe(false);
     expect(blockingMessages(build(choices))).toEqual([]);
-    expect(listOf(choices).total).toBe(10);
+    expect(listOf(choices).groups[0]).toMatchObject({ id: "full", title: "Has AoE" });
     const notice = "Ball Lightning does not have Curse. “Must” applies to the suggested skills, so your main skill stays.";
-    expect(text(previewHtml(choices))).toContain(notice);
+    expect(text(listHtml(choices))).toContain(notice);
     const page = text(pageHtml(stateWith(choices)));
     expect(page).toContain(notice);
     expect(planner(stateWith(choices)).disabledReason).toBeUndefined();
@@ -321,39 +320,31 @@ describe("Must", () => {
       `${found} “Must” applies to the suggested skills, so your main skill stays.`,
     ]);
     expect(blockingMessages(result)).toEqual([]);
-    expect(listOf(choices).rows.length).toBeGreaterThan(0);
-    expect(text(previewHtml(choices))).toContain(found);
+    expect(listOf(choices).total).toBeGreaterThan(0);
+    expect(text(listHtml(choices))).toContain(found);
   });
 
   it("applies two Musts together", () => {
     const choices = { ...ball, preferences: [must("Lightning"), must("Curse")] };
     const list = listOf(choices);
-    expect(list).toMatchObject({ total: 2, scored: false, must: ["Lightning", "Curse"], more: 0 });
-    expect(statusText("ready", { status: "ready", result: build(choices) })).toBe("2 skills have Lightning and Curse.");
+    expect(list).toMatchObject({ total: 2, groups: [{ id: "must", title: "Has Lightning and Curse", scores: null }] });
+    expect(text(listHtml(choices))).toContain("2 skills have your Must mechanics");
   });
 
   it("shows an alphabetical list without scores when there is no preference, 15 skills first", () => {
-    const choices = { ...ball, preferences: [must("Lightning")] };
-    const list = listOf(choices);
-    const names = list.rows.map((row) => row.name);
-    expect(list).toMatchObject({ total: 50, more: 35, scored: false, message: undefined, unmatched: 0 });
-    expect(names).toHaveLength(15);
-    expect(names).toEqual([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
-    expect(list.rows.every((row) => row.score === null)).toBe(true);
-    expect(moreSuggestionsText(list)).toBe("35 more skills have Lightning.");
-    const html = previewHtml(choices);
-    expect(text(html)).toContain("50 skills have Lightning. They are in alphabetical order and have no score.");
+    const choices = { ...ball, ascendancy: "", preferences: [must("Lightning")] };
+    const { groups, total } = listOf(choices);
+    const [group] = groups;
+    const names = group!.skills.map(({ row }) => row.name);
+    expect([total, groups.length, names.length]).toEqual([50, 1, 50]);
+    expect(names).toEqual([...names].sort(compareNames));
+    expect(group!.scores).toBeNull();
+    expect(groupPage(group!).left).toEqual({ count: 35, text: "35 more skills in this group." });
+    const html = listHtml(choices);
+    expect(text(html)).toContain("50 skills have your Must mechanics");
+    expect(text(html)).toContain("They are in alphabetical order and have no score.");
     expect(text(html)).not.toMatch(/Score \d/);
-    expect(html).toContain("Show more");
-  });
-
-  it("shows no Show more for 15 skills, and one more skill for 16", () => {
-    const { ranking } = build({ ...ball, preferences: [must("Lightning")] });
-    const cut = (count: number) => suggestionList({ ...ranking, rows: ranking.rows.slice(0, count) });
-    expect(cut(15)).toMatchObject({ total: 15, more: 0 });
-    expect(moreSuggestionsText(cut(15))).toBeUndefined();
-    expect(cut(16)).toMatchObject({ total: 16, more: 1 });
-    expect(moreSuggestionsText(cut(16))).toBe("1 more skill has Lightning.");
+    expect(html).toContain("Show 15 more");
   });
 
   it("stays when its skill goes away", () => {
@@ -375,27 +366,24 @@ describe("Never use", () => {
   it("shows no list alone and asks for a choice", () => {
     const choices = { neverUse: ["Minion"] };
     const list = listOf(choices);
-    expect(list).toMatchObject({ rows: [], total: 0 });
+    expect(list).toMatchObject({ groups: [], total: 0 });
     expect(list.message).toBe("Add a preference or a Must to see skills. “Never use” alone gives no list.");
-    expect(text(previewHtml(choices))).toContain("Never use Minion : removed 62 skills.");
+    expect(text(listHtml(choices))).toContain("Never use Minion : removed 62 skills.");
   });
 
   it("names the rules that left no skill, without a rule that changes nothing", () => {
     const choices = { preferences: [must("Curse"), must("Warcry")], neverUse: ["Fire"] };
     const message = "No skill is left. These choices removed the skills: Must Curse, Must Warcry. Change one of them.";
     expect(listOf(choices)).toMatchObject({ total: 0, message });
-    expect(statusText("ready", { status: "ready", result: build(choices) })).toBe(message);
-    expect(text(previewHtml(choices))).toContain(message);
+    expect(text(listHtml(choices))).toContain(message);
     const withWeapon = { ...ball, preferences: [must("Curse"), must("Bow")] };
     expect(listOf(withWeapon).message).toContain("Must Curse, Must Bow");
   });
 
-  it("names the rules when skills are left but no preference matches", () => {
+  it("says that no preference matches when a Must leaves only other skills", () => {
     const list = listOf({ preferences: [must("Curse"), pick("Warcry")] });
-    expect(list.message).toBe(
-      "No suggested skill matches your preferences. Change a preference or another choice. These choices removed skills: Must Curse.",
-    );
-    expect(unmatchedText(list)).toBe("10 skills have Curse but match no preference.");
+    expect(list).toMatchObject({ message: undefined, noFullMatch: "No skill has Warcry." });
+    expect(list.groups).toMatchObject([{ id: "none", title: "Has Curse, but nothing else that you like", openAtStart: false }]);
   });
 
   it("says how many skills a rule removed without a tag, and why a second rule changes nothing", () => {
@@ -416,17 +404,17 @@ describe("Never use", () => {
     const result = build(choices);
     const uses = [...result.rowProblems.values()].flat().filter(({ evidence }) => evidence === "uses");
     expect(uses.length).toBeGreaterThan(0);
-    const html = previewHtml(choices);
-    expect(html).toMatch(/<\/svg>Uses Detonator<\/span>/);
+    const html = listHtml(choices);
+    expect(html).toMatch(/<\/svg><span[^>]*>Uses Detonator<\/span><\/p>/);
     expect(html).not.toMatch(/WARNING:|CONFLICT:|unsure: Detonator/);
   });
 
   it("writes its own text for an unsure skill, not the engine text", () => {
     const choices = { preferences: [pick("Minion")], neverUse: ["Attack"] };
-    const engine = listOf(choices).rows.filter(({ warnings }) => warnings.includes("unsure: Attack"));
+    const engine = build(choices).ranking.rows.filter(({ warnings }) => warnings.includes("unsure: Attack"));
     expect(engine.length).toBeGreaterThan(0);
-    const html = previewHtml(choices);
-    expect(html).toMatch(/<\/svg>May have Attack<\/span>/);
+    const html = listHtml(choices);
+    expect(html).toMatch(/<\/svg><span[^>]*>May have Attack<\/span><\/p>/);
     expect(html).not.toContain("unsure: Attack");
   });
 });
@@ -447,7 +435,7 @@ describe("a conflict with Never use", () => {
     expect(words).toContain("Change main skill");
     expect(page).not.toContain('id="live-conflict"');
     expect(page).toMatch(/id="mainSkill-message"[^>]*>This skill is in conflict with “Never use”/);
-    expect(text(previewHtml(state.choices))).toContain(message);
+    expect(text(listHtml(state.choices))).toContain(message);
 
     const allowed = after(state, removeNeverUse(state, "Fire"));
     expect(conflictOf(allowed)).toEqual([]);
@@ -459,7 +447,7 @@ describe("a conflict with Never use", () => {
     const message = "Ball Lightning has the mechanic Lightning, but you said “Never use”.";
     expect(text(pageHtml(state))).toContain(message);
     const weapon = { mainSkill: "Ice Strike", weapon: "Bow", preferences: [pick("Cold")] };
-    for (const html of [pageHtml(state), previewHtml(state.choices), pageHtml(stateWith(weapon)), previewHtml(weapon)])
+    for (const html of [pageHtml(state), listHtml(state.choices), pageHtml(stateWith(weapon)), listHtml(weapon)])
       expect(html).not.toMatch(/CONFLICT:|WARNING:/);
     expect(blockingMessages(build(weapon))).toEqual([expect.stringMatching(/^Ice Strike can’t be used with/)]);
   });
@@ -494,7 +482,7 @@ describe("a conflict with Never use", () => {
     expect(values.neverUse.conflicts).toEqual([]);
     expect(values.neverUse.warnings).toEqual([message]);
     expect(values.disabledReason).toBeUndefined();
-    expect(text(previewHtml(changed.choices))).toContain(`Warning: ${message}`);
+    expect(text(listHtml(changed.choices))).toContain(`Warning: ${message}`);
   });
 
   it("keeps another blocker above the form", () => {
@@ -543,6 +531,29 @@ describe("the additional-skill menu", () => {
     const { options } = planner(stateWith({ preferences: [must("Lightning")] })).additional;
     expect(options.slice(0, 5)).not.toEqual(plain.slice(0, 5));
     expect(options).toHaveLength(plain.length);
+  });
+
+  it("puts the skills of the ascendancy first, and keeps the order in each part", () => {
+    const links = data.rules.ascendancyLinks;
+    const labels = new Map(menus.additional.map(({ skill, label }) => [label, skill]));
+    const isLinked = (label: string) => (links.get(labels.get(label)!.id) ?? []).includes("Martial Artist");
+    const choices = { preferences: [must("Lightning"), pick("AoE")], neverUse: ["Cold"] };
+    const open = planner(stateWith({ ...choices, characterClass: "", ascendancy: "" })).additional;
+    const monk = planner(stateWith({ ...choices, characterClass: "Monk", ascendancy: "Martial Artist" })).additional;
+    expect(open.dividerBefore).toBeUndefined();
+
+    const place = monk.options.indexOf(monk.dividerBefore!);
+    expect(place).toBeGreaterThan(0);
+    const isNever = (label: string) => monk.details.get(label)!.rules.some(({ kind }) => kind === "never");
+    const isFirst = (label: string) => isLinked(label) && !isNever(label);
+    expect(monk.options.slice(0, place)).toEqual(open.options.filter(isFirst));
+    expect(monk.options.slice(place)).toEqual(open.options.filter((label) => !isFirst(label)));
+    expect(monk.details.get("Hollow Form")!.source).toBe("Martial Artist skill");
+
+    // A "Never use" mechanic of an ascendancy skill moves it to the last group.
+    const option = menus.additional.find(({ label }) => isLinked(label))!;
+    const last = ascendancyFirst(menus.additional, links, "Martial Artist", new Map([[option.skill.id, { group: 3 }]]));
+    expect(last.options.indexOf(option)).toBeGreaterThanOrEqual(last.options.findIndex(({ label }) => label === last.dividerBefore));
   });
 
   it("does not change without a rule", () => {

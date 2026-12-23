@@ -6,8 +6,8 @@ import { mapIntent, snapshotIdOf, type Mapped } from "../intent/map.js";
 import { parseBuildIntent } from "../intent/schema.js";
 import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";
-import { hasSpecificHandRequirement, skillSourceWays, UNSTATED_WEAPON_NEED } from "../rank/needs.js";
-import { rankSkills, type RankRow } from "../rank/rank.js";
+import { hidesUnstatedWeaponNeed } from "../rank/needs.js";
+import { rankSkills } from "../rank/rank.js";
 import { unavailableSkillIds } from "./availability.js";
 import { hiddenSkillVariants, isBasicWeaponAttack, offeredSkills, uniqueSourceIds } from "./skill-visibility.js";
 import { checkSkillAscendancies } from "./character.js";
@@ -92,36 +92,24 @@ export type PreviewData = ReturnType<typeof readPreviewData>;
 export interface SkillPreviewLabels {
   /** The name of the record for the player (skill-labels.ts). */
   label: string;
-  sources: string[];
-  needs: string[];
   showUnknownWeapon: boolean;
-  descriptions?: string[];
 }
 
 /** The text without its link marks: "[Fire]" becomes "Fire" and "[Fire|fire damage]" becomes "fire damage". */
 export const withoutLinkMarks = (text: string): string =>
   text.replace(/\[([^\]|]+)(?:\|([^\]]+))?\]/g, (_mark, key: string, display: string | undefined) => display ?? key);
 
-function skillLabels(row: RankRow, label: string, skill: PreviewData["objects"]["skills"][number], data: PreviewData): SkillPreviewLabels {
-  const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = data.rules;
-  const sourceData = { grants, links, sources };
-  const badges = skillSourceWays(skill, sourceData, data.uncutGemSources);
-  const combinedSources = skillSourceWays(skill, sourceData).join(" or ");
-  const item = sources.get(skill.id);
-  const hasRecordedSource = skill.craftingLevel > 0 || grants.has(skill.id) || links.has(skill.id)
-    || (item !== undefined && (item.itemClasses.length > 0 || item.uniqueModifier || item.otherModifier));
-  const redundant = hasRecordedSource && row.weaponSource === null && !hasSpecificHandRequirement(skill)
-    && row.needs.includes(UNSTATED_WEAPON_NEED);
-  return {
-    label,
-    sources: [...new Set(badges)],
-    needs: row.needs.filter((need) => need !== combinedSources && (!redundant || need !== UNSTATED_WEAPON_NEED)),
-    showUnknownWeapon: row.weapon === "unknown" && !redundant,
-    descriptions: [...new Set(skill.grantedSkills.flatMap((granted) => !granted.description?.trim() ? [] : [withoutLinkMarks(granted.description)]))],
-  };
+export interface PreviewOptions {
+  /** Ranks each skill record, also those that no menu offers. The command-line tool ranks these. */
+  includeAllSkillRecords?: boolean;
+  /**
+   * Keeps the selected additional skills in the ranking, also a record that the duplicate rule hides.
+   * The weapon, a "Must" and a "Never use" can still remove them.
+   */
+  keepSelectedSkills?: boolean;
 }
 
-export function previewSkills(input: unknown, data: PreviewData, top?: number, options?: { includeAllSkillRecords?: boolean }) {
+export function previewSkills(input: unknown, data: PreviewData, top?: number, options?: PreviewOptions) {
   const parsed = parseBuildIntent(input);
   if (!parsed.ok) return parsed;
   const { intent } = parsed;
@@ -139,7 +127,7 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   if (allRanking?.locked && allRanking.locked.weapon !== "not-usable") eligibleRows.set(allRanking.locked.id, allRanking.locked);
   const selectedAdditionalIds = new Set([...mapped.hard.requiredSkills, ...mapped.inspiration.skills].map((skill) => skill.resolvedId));
   const skills = eligibleSkills.filter((skill) => {
-    if (skill.id !== lockedId && selectedAdditionalIds.has(skill.id)) return false;
+    if (skill.id !== lockedId && selectedAdditionalIds.has(skill.id)) return options?.keepSelectedSkills === true;
     if (!data.hiddenSkillVariants.has(skill.id) || options?.includeAllSkillRecords) return true;
     const normal = eligibleRows.get(skill.id.replace("/UniqueSkillGem", "/SkillGem"));
     const unique = eligibleRows.get(skill.id);
@@ -152,7 +140,10 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   const skillsById = new Map(skills.map((skill) => [skill.id, skill]));
   for (const row of ranking.locked === null ? ranking.rows : [ranking.locked, ...ranking.rows]) {
     const skill = skillsById.get(row.id);
-    if (skill !== undefined) labelsById.set(row.id, skillLabels(row, labels.get(row.id) ?? row.name, skill, data));
+    if (skill === undefined) continue;
+    const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = data.rules;
+    const hidden = hidesUnstatedWeaponNeed(skill, row.needs, row.weaponSource, { grants, links, sources });
+    labelsById.set(row.id, { label: labels.get(row.id) ?? row.name, showUnknownWeapon: row.weapon === "unknown" && !hidden });
   }
   const characterSources = checkSkillAscendancies(mapped, data, labels);
 

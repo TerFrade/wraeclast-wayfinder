@@ -7,8 +7,11 @@ import {
   choiceSelectClass,
   Field,
   fieldsetClass,
+  focusNear,
   legendClass,
 } from "./form-parts.js";
+import { onSingleClick } from "./press.js";
+import { SkillName } from "./info-box.js";
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
 import { Button, ListRow } from "./ui.js";
@@ -23,6 +26,7 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
           id="additional-skill"
           value={additional.draft}
           options={additional.options}
+          dividerBefore={additional.dividerBefore}
           matchDetails={additional.details}
           unavailable={additional.unavailable}
           placeholder="Search skills"
@@ -52,7 +56,7 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
             return (
               <ListRow key={index} className={choiceRowClass}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere] max-[399px]:col-span-2">
-                  <span className="text-sm font-medium text-foreground">{skill.name}</span>
+                  <SkillName id={skill.id} name={skill.name} />
                   {skill.source && (
                     <span className="max-w-full rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">
                       {skill.source}
@@ -72,16 +76,6 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
                     </p>
                   )}
                   {skill.weaponReason && <p className="w-full text-[13px] text-warning">{skill.weaponReason}</p>}
-                  <details className="w-full text-[13px] text-muted-foreground">
-                    <summary className="cursor-pointer">Skill details</summary>
-                    <p>
-                      {skill.score === null
-                        ? "Preference score unavailable."
-                        : `Preference match: ${skill.score} points.`}
-                    </p>
-                    {skill.matches.length > 0 && <p className="whitespace-pre-line">{skill.matches.join(", ")}</p>}
-                    <p>Sources: {skill.sources.length > 0 ? skill.sources.join(", ") : "unknown"}.</p>
-                  </details>
                 </div>
                 <Field compact label={`Role for ${skill.name}, entry ${index + 1}`} id={`skill-mode-${index}`}>
                   <ChoiceSelect
@@ -101,7 +95,10 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
                   variant="remove"
                   className={`${choiceRemoveClass} enabled:hover:text-destructive`}
                   aria-label={`Remove ${skill.name}, entry ${index + 1}`}
-                  onClick={() => additional.remove(index)}
+                  onClick={onSingleClick(() => {
+                    additional.remove(index);
+                    if (index === additional.rows.length - 1) focusNear("additional-skill");
+                  })}
                 >
                   <X size={16} aria-hidden="true" />
                 </Button>

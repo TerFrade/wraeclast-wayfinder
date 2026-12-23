@@ -58,9 +58,25 @@ const HAND_TYPES: readonly (readonly [string, string])[] = [
 ];
 export const UNSTATED_WEAPON_NEED = "weapon: not stated";
 
-export function hasSpecificHandRequirement(skill: SkillObject): boolean {
+function hasSpecificHandRequirement(skill: SkillObject): boolean {
   const types = partTypes(skill).flat();
   return types.includes("ShieldSkill") || HAND_TYPES.some(([type]) => types.includes(type));
+}
+
+/**
+ * The page does not show "weapon: not stated" for a skill with a recorded source, when no evidence is about its weapon
+ * and its types name no hand use. needs comes from skillNeeds, and weaponSource from the answer for the weapon of the build.
+ */
+export function hidesUnstatedWeaponNeed(
+  skill: SkillObject,
+  needs: readonly string[],
+  weaponSource: string | null,
+  { grants, links, sources }: Pick<NeedsData, "grants" | "links" | "sources">,
+): boolean {
+  const item = sources.get(skill.id);
+  const hasRecordedSource = skill.craftingLevel > 0 || grants.has(skill.id) || links.has(skill.id)
+    || (item !== undefined && (item.itemClasses.length > 0 || item.uniqueModifier || item.otherModifier));
+  return hasRecordedSource && weaponSource === null && !hasSpecificHandRequirement(skill) && needs.includes(UNSTATED_WEAPON_NEED);
 }
 
 /** The PoB weapon names of the parts that the player uses. */
