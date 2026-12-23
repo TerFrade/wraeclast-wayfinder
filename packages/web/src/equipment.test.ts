@@ -8,10 +8,10 @@ import { mapChoices, skillMenus } from "./suggestions.js";
 describe("equipment of the main skill", () => {
   const data = loadLocalPreviewData();
   const filters = makeFilters(data.objects, data.rules);
-  const { mainSkillIds } = skillMenus(data);
+  const { mainSkillIds, main, labels } = skillMenus(data);
   const check = (choices: Partial<BuildChoices>) => {
     const all = { ...initialChoices, ...choices };
-    return checkEquipment(all.offHand, mapChoices(all, data, mainSkillIds), data, filters);
+    return checkEquipment(all.offHand, mapChoices(all, data, mainSkillIds), data, filters, labels);
   };
 
   it.each([
@@ -44,6 +44,18 @@ describe("equipment of the main skill", () => {
       else expect(result[key]).toMatch(text);
     }
     expect(result.requirement).toBeUndefined();
+  });
+
+  it("names the source of a second record of a name, and only the name of a normal gem", () => {
+    const second = main.find(({ label }) => label === "Parry · Dagger");
+    if (!second) throw new Error("Expected the second record of Parry");
+    const mainSkillSelection = { recordId: second.skill.id, snapshotId: data.snapshotId };
+    expect(check({ mainSkill: "Parry", mainSkillSelection, weapon: "Bows" }).conflict).toMatch(
+      /^Equipment conflict\. Parry · Dagger cannot use /,
+    );
+    expect(check({ mainSkill: "Ice Strike", weapon: "Daggers" }).conflict).toMatch(
+      /^Equipment conflict\. Ice Strike cannot use /,
+    );
   });
 
   it("shows the requirement and puts the usable weapons first when there is no weapon", () => {

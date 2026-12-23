@@ -4,8 +4,7 @@
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadObjects } from "../objects/build.js";
-import { loadModifiers } from "../objects/modifiers.js";
+import { loadToolData } from "../rank/load-tool-data.js";
 import { mapIntent, serializeMappedIntent } from "./map.js";
 import { readJsonFile } from "./read-json.js";
 import { formatIntentErrors, formatIntentReport } from "./report.js";
@@ -33,10 +32,9 @@ export function main(rawArgv: string[]): number {
     return 1;
   }
   const allowUnverified = argv.includes("--allow-unverified");
-  const objects = loadObjects({ allowUnverified });
   // The modifier layer (phase 2C) resolves words such as "Attack speed". It reads the same snapshot set.
-  const modifiers = loadModifiers({ allowUnverified });
-  const mapped = mapIntent(parsed.intent, objects, undefined, modifiers);
+  const { objects, modifiers, offered } = loadToolData({ allowUnverified });
+  const mapped = mapIntent(parsed.intent, objects, undefined, modifiers, offered);
   if (argv.includes("--json")) process.stdout.write(serializeMappedIntent(mapped));
   else if (argv.includes("--report")) process.stdout.write(formatIntentReport(mapped));
   else {

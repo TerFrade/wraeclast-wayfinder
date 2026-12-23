@@ -10,6 +10,7 @@ import { makeMarkResolver, type MarkResolver } from "../objects/marks.js";
 import { lookupModifier } from "../objects/modifier-lookup.js";
 import { DIRECTIONS, STAT_KINDS, type ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet } from "../objects/schemas.js";
+import type { OfferedSkills } from "../preview/skill-visibility.js";
 import { checkEquipmentPair, isOffHandItem, OFF_HAND_ITEM_IDS, type EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { tagDisplayInfo } from "./tag-display.js";
 import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
@@ -46,6 +47,8 @@ export interface Mapped {
   reason: string | null;
   /** true when a family name (a keyword that more than one weapon type shares, such as Sword) gave the candidates. Absent otherwise. */
   familyMatch?: true;
+  /** true when no skill menu offers the named skill, or when a main skill has a selected record that only the additional-skill menu offers. reason says why, in words for the player. Absent otherwise. */
+  refused?: true;
   /** Set when the rule is modifier. Absent otherwise. */
   modifier?: ModifierDetail;
 }
@@ -298,7 +301,7 @@ export function snapshotIdOf(objects: Pick<ObjectSet, "patch" | "sources">): str
   return [objects.patch, ...objects.sources.map((s) => `${s.sourceId}@${s.commit}`)].join("|");
 }
 
-export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS, modifiers: ModifierSet | null = null, options?: { mainSkillIds?: ReadonlySet<string> }): MappedIntent {
+export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: readonly Synonym[] = SYNONYMS, modifiers: ModifierSet | null = null, options?: Partial<OfferedSkills>): MappedIntent {
   const classIdx = makeIndex("class", "class", objects.classes.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   const ascIdx = makeIndex("ascendancy", "ascendancy", objects.ascendancies.map((x) => ({ id: x.id, display: x.name, names: [x.name] })));
   // A weapon type has a display name (often a plural) and a key such as "Bow". Both are names.
@@ -315,8 +318,11 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
     }),
   ]);
   offHandIdx.family = weaponIdx.family;
-  const skillIdx = makeIndex("skill", "gem skill", objects.skills.map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
-  const mainSkillIdx = options?.mainSkillIds === undefined ? skillIdx : makeIndex("skill", "gem skill", objects.skills.filter((x) => options.mainSkillIds!.has(x.id)).map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
+  const skillIndex = (skills: ObjectSet["skills"]): NameIndex => makeIndex("skill", "gem skill", skills.map((x) => ({ id: x.id, display: x.displayName, names: [x.displayName] })));
+  const refusal = options?.refusal ?? (() => null);
+  const skillIdx = skillIndex(objects.skills.filter((x) => refusal(x) === null));
+  const refusedIdx = skillIndex(objects.skills.filter((x) => refusal(x) !== null));
+  const mainSkillIdx = options?.mainSkillIds === undefined ? skillIdx : skillIndex(objects.skills.filter((x) => options.mainSkillIds!.has(x.id)));
   // The keyword index holds only keywords of class mechanic (D-041). The other keywords are named in the reason when a name fits only them.
   const keywordIdx = makeIndex("keyword", "mechanic keyword", objects.keywords.filter((x) => x.class === "mechanic").map((x) => ({ id: x.id, display: x.term === "" ? x.id : x.term, names: [x.id, x.term] })));
   const leftOut = new Map<string, string[]>();
@@ -537,20 +543,39 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   };
 
   /** Why the main skill cannot use a selected record. Additional skills do not use this check. */
-  const mainRecordProblem = (requestedName: string, record: ObjectSet["skills"][number]): string | null => {
-    if (record.displayName.trim().toLowerCase() !== requestedName.trim().toLowerCase()) return `The selected skill record has the name "${record.displayName}", not "${requestedName}". Select the skill again.`;
-    if (options?.mainSkillIds?.has(record.id) === false) return "The selected skill record is not in the list of main skills. Select a different source.";
+  const mainRecordProblem = (requestedName: string, record: ObjectSet["skills"][number]): { reason: string; refused?: true } | null => {
+    if (record.displayName.trim().toLowerCase() !== requestedName.trim().toLowerCase()) return { reason: `The selected skill record has the name "${record.displayName}", not "${requestedName}". Select the skill again.` };
+    if (options?.mainSkillIds?.has(record.id) === false) return { reason: `${record.displayName} from this source can only be an additional skill. Choose the ${record.displayName} from the main skill list.`, refused: true };
     return null;
   };
 
+  type SkillRequest = { requestedName: string; selection?: { recordId: string; snapshotId: string } | undefined };
+
+  /** Why no skill menu offers the named skill (preview/skill-visibility.ts). null when a menu offers a record for it, or when no record fits. */
+  const refusedReason = (idx: NameIndex, skill: SkillRequest): string | null => {
+    let id = skill.selection?.recordId;
+    if (id === undefined && resolveName(idx, skill.requestedName, null, synonyms, modifiers).status === "unresolved") {
+      const refused = resolveName(refusedIdx, skill.requestedName, null, [], null);
+      id = refused.status === "resolved" ? refused.id : refused.status === "ambiguous" ? refused.candidates[0] : undefined;
+    }
+    const record = objects.skills.find((x) => x.id === id);
+    return record === undefined ? null : refusal(record);
+  };
+
   /** A selected record wins over the name. The main skill and the additional skills use this function. */
-  const selectedSkill = (idx: NameIndex, skill: { requestedName: string; selection?: { recordId: string; snapshotId: string } | undefined }, section: ReportSection, mode: IntentMode | null, path: string, gemDefault = false, recordProblem: typeof mainRecordProblem = () => null): Mapped => {
+  const selectedSkill = (idx: NameIndex, skill: SkillRequest, section: ReportSection, mode: IntentMode | null, path: string, gemDefault = false, recordProblem: typeof mainRecordProblem = () => null): Mapped => {
+    const refused = refusedReason(idx, skill);
+    if (refused !== null) {
+      report.push({ path, section, mode, requestedName: skill.requestedName, status: "unresolved", rule: null, resolvedType: null, resolvedId: null, candidates: [], reason: refused, evidence: null, evidenceLevel: null, blocking: section === "hard" });
+      return { requestedName: skill.requestedName, status: "unresolved", resolvedId: null, resolvedName: null, rule: null, candidates: [], reason: refused, refused: true };
+    }
     if (skill.selection === undefined) return run(idx, section, mode, path, skill.requestedName, false, gemDefault);
     const record = objects.skills.find((item) => item.id === skill.selection!.recordId);
-    const reason = skill.selection.snapshotId !== snapshotIdOf(objects) || record === undefined
-      ? "The selected skill record is not present in this snapshot. Select it again." : recordProblem(skill.requestedName, record);
-    const valid = reason === null;
-    const result: Mapped = { requestedName: skill.requestedName, status: valid ? "resolved" : "unresolved", resolvedId: valid ? record!.id : null, resolvedName: valid ? record!.displayName : null, rule: valid ? "snapshot-selection" : null, candidates: [], reason };
+    const problem = skill.selection.snapshotId !== snapshotIdOf(objects) || record === undefined
+      ? { reason: "The selected skill record is not present in this snapshot. Select it again." } : recordProblem(skill.requestedName, record);
+    const valid = problem === null;
+    const reason = problem?.reason ?? null;
+    const result: Mapped = { requestedName: skill.requestedName, status: valid ? "resolved" : "unresolved", resolvedId: valid ? record!.id : null, resolvedName: valid ? record!.displayName : null, rule: valid ? "snapshot-selection" : null, candidates: [], reason, ...(problem?.refused ? { refused: true } : {}) };
     report.push({ path, section, mode, requestedName: skill.requestedName, status: result.status, rule: result.rule, resolvedType: valid ? "skill" : null, resolvedId: result.resolvedId, candidates: [], reason, evidence: null, evidenceLevel: null, blocking: !valid && section === "hard" });
     return result;
   };
@@ -563,7 +588,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   if (ms.requestedName === null) {
     mainMapped = notRequested;
     sourceCheck = "not-requested";
-  } else if (sourceType !== "gem" && sourceType !== "unspecified") {
+  } else if (sourceType !== "gem" && sourceType !== "unspecified" && refusedReason(mainSkillIdx, { requestedName: ms.requestedName, selection: ms.selection }) === null) {
     const reason = `Source not checkable yet. Phase 2B checks only the source types gem and unspecified. This source type is ${sourceType}.`;
     report.push({
       path: "target.mainSkill.requestedName",
@@ -585,7 +610,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
   } else {
     mainMapped = selectedSkill(mainSkillIdx, { requestedName: ms.requestedName, selection: ms.selection }, "hard", ms.mode, "target.mainSkill.requestedName", intentVersionHas(intent.schemaVersion, MAIN_SKILL_SOURCE_VERSION), mainRecordProblem);
     sourceCheck = mainMapped.status === "resolved" ? "gem-found" : mainMapped.status === "ambiguous" ? "gem-ambiguous" : "gem-not-found";
-    if (mainMapped.status === "unresolved" && sourceType === "unspecified" && ms.selection === undefined) {
+    if (mainMapped.status === "unresolved" && mainMapped.refused === undefined && sourceType === "unspecified" && ms.selection === undefined) {
       // The source is open, so another source can still hold the skill. Say so.
       const e = report[report.length - 1]!;
       e.reason = `${e.reason ?? ""} The source type is unspecified, so a source other than a gem can still exist.`;

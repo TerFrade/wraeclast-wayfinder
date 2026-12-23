@@ -1,5 +1,7 @@
-import { Check, Plus, X } from "lucide-react";
+import { Ban, Check, CircleAlert, Plus, TriangleAlert, X } from "lucide-react";
 import { WEIGHT_LEVELS } from "../../data/src/intent/schema.js";
+import { TEXT_MATCH_NOTE } from "./additional-skills.js";
+import { MUST } from "./form.js";
 import {
   ChoiceHeaders,
   choiceRemoveClass,
@@ -12,10 +14,145 @@ import {
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
 import { NO_EFFECT_MESSAGE } from "./suggestions.js";
-import { Button, Chip, ListRow } from "./ui.js";
+import { Button, Chip, ListRow, Notice } from "./ui.js";
 import type { Planner } from "./use-planner.js";
 
-export function PreferencesSection({ preferences }: { preferences: Planner["preferences"] }) {
+const LEVELS = [...WEIGHT_LEVELS, MUST].map((level) => ({
+  value: level,
+  label: `${level[0]?.toUpperCase()}${level.slice(1)}`,
+}));
+
+const RULE_SCOPE = "This applies to skills. It does not check supports, passives or equipment yet.";
+
+const actionClass = "h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left";
+
+/** An action can remove its own button. The focus then goes to the field near it. */
+const focusField = (id: string) => document.getElementById(id)?.focus();
+
+function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
+  const id = "never-use-draft";
+  /** Runs an action of this block that can remove its own button. */
+  const act = (action: () => void) => () => {
+    action();
+    focusField(id);
+  };
+  return (
+    <div className="space-y-3">
+      <Field label="Never use" id={id} message={neverUse.error || undefined}>
+        <Picker
+          id={id}
+          value={neverUse.draft}
+          disabled={!neverUse.ready}
+          options={neverUse.options}
+          placeholder="Search mechanics"
+          invalid={Boolean(neverUse.error)}
+          describedBy={neverUse.error ? `${id}-message` : "never-use-help"}
+          onSelect={neverUse.add}
+          onEnter={() => neverUse.add(neverUse.draft)}
+          onChange={neverUse.type}
+        />
+      </Field>
+      {neverUse.canMove && (
+        <Button type="button" variant="secondary" className={actionClass} onClick={act(neverUse.moveHere)}>
+          Move {neverUse.draft.trim()} to “Never use”
+        </Button>
+      )}
+      <p id="never-use-help" className="text-[13px] text-muted-foreground">
+        The list does not suggest skills that have this mechanic. {RULE_SCOPE}
+      </p>
+      {neverUse.names.length > 0 && (
+        <ul aria-label="Never use" className="flex flex-wrap gap-2">
+          {neverUse.names.map((name) => (
+            <li
+              key={name}
+              className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-sm bg-muted pl-3 text-[13px] text-foreground [overflow-wrap:anywhere]"
+            >
+              <Ban className="size-4 shrink-0" aria-hidden="true" />
+              {name}
+              <Button
+                type="button"
+                variant="remove"
+                className={`${choiceRemoveClass} enabled:hover:text-destructive`}
+                aria-label={`Remove ${name} from “Never use”`}
+                onClick={act(() => neverUse.remove(name))}
+              >
+                <X size={16} aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {neverUse.conflicts.length > 0 && (
+        <Notice id="never-use-conflict" role="alert" tone="danger">
+          <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+            <p className="text-sm font-semibold">Conflict with “Never use”</p>
+            {neverUse.conflicts.map(({ mechanic, texts, mainSkill, required }) => (
+              <div key={mechanic} className="space-y-2 text-sm">
+                {texts.map((text) => (
+                  <p key={text}>{text}</p>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className={actionClass}
+                    onClick={act(() => neverUse.remove(mechanic))}
+                  >
+                    Allow {mechanic}
+                  </Button>
+                  {mainSkill && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={actionClass}
+                      onClick={() => {
+                        const field = document.getElementById("mainSkill");
+                        field?.focus();
+                        if (field instanceof HTMLInputElement) field.select();
+                      }}
+                    >
+                      Change main skill
+                    </Button>
+                  )}
+                  {required.map(({ skill, index }) => (
+                    <Button
+                      key={index}
+                      type="button"
+                      variant="secondary"
+                      className={actionClass}
+                      onClick={act(() => neverUse.makeInterested(index))}
+                    >
+                      Change {skill} to Interested
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Notice>
+      )}
+      {neverUse.warnings.length > 0 && (
+        <ul role="status" className="space-y-1 text-[13px] text-warning">
+          {neverUse.warnings.map((text) => (
+            <li key={text} className="flex items-start gap-2">
+              <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">Warning: {text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function PreferencesSection({
+  preferences,
+  neverUse,
+}: {
+  preferences: Planner["preferences"];
+  neverUse: Planner["neverUse"];
+}) {
   return (
     <fieldset className={fieldsetClass}>
       <legend className={legendClass}>Preferences</legend>
@@ -44,13 +181,38 @@ export function PreferencesSection({ preferences }: { preferences: Planner["pref
           </p>
         )}
       </Field>
-      <p className="text-[13px] text-muted-foreground">Favour a mechanic, for example Attack speed.</p>
+      {preferences.canMove && (
+        <Button
+          type="button"
+          variant="secondary"
+          className={actionClass}
+          onClick={() => {
+            preferences.moveHere();
+            focusField("mechanic-draft");
+          }}
+        >
+          Move {preferences.draft.trim()} to your preferences
+        </Button>
+      )}
+      <p className="text-[13px] text-muted-foreground">
+        Favour a mechanic, for example Attack speed. {TEXT_MATCH_NOTE}
+      </p>
+      <p className="text-[13px] text-muted-foreground">
+        Set a mechanic to Must to suggest only skills that have it. A Must gives no points. {RULE_SCOPE}
+      </p>
       {preferences.suggestions.length > 0 && (
         <div>
           <p className="mb-2 text-sm">Suggested from your selected skills</p>
           <div className="flex flex-wrap gap-2">
-            {preferences.suggestions.map(({ name, index }) => {
+            {preferences.suggestions.map(({ name, index, neverUse: never }) => {
               const selected = index >= 0;
+              if (never)
+                return (
+                  <Chip key={name} selected={false} disabled className="cursor-not-allowed opacity-60">
+                    <Ban size={14} aria-hidden="true" />
+                    {name} · Never use
+                  </Chip>
+                );
               return (
                 <Chip
                   key={name}
@@ -66,9 +228,9 @@ export function PreferencesSection({ preferences }: { preferences: Planner["pref
         </div>
       )}
       {preferences.rows.length > 0 && (
-        <div aria-label="Selected preferences">
+        <div role="group" aria-label="Selected preferences">
           <ChoiceHeaders name="Mechanic" control="Weight" />
-          {preferences.rows.map(({ mechanic, weight, message, withoutEffect }, index) => {
+          {preferences.rows.map(({ mechanic, weight, message, withoutEffect, canBeMust, notice }, index) => {
             const id = `preference-${index}`;
             return (
               <ListRow key={index} className={choiceRowClass}>
@@ -79,6 +241,17 @@ export function PreferencesSection({ preferences }: { preferences: Planner["pref
                   ) : (
                     withoutEffect && <p className="text-warning">{NO_EFFECT_MESSAGE}</p>
                   )}
+                  {notice && (
+                    <p role="status" className="flex items-start gap-2 text-[13px] text-warning">
+                      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0">Notice: {notice}</span>
+                    </p>
+                  )}
+                  {!canBeMust && (
+                    <p id={`${id}-no-must`} className="text-[13px] text-muted-foreground">
+                      This can’t be a Must, because the engine can’t check it for each skill.
+                    </p>
+                  )}
                 </div>
                 <Field compact label={`Weight for ${mechanic}`} id={`${id}-weight`}>
                   <ChoiceSelect
@@ -86,10 +259,8 @@ export function PreferencesSection({ preferences }: { preferences: Planner["pref
                     id={`${id}-weight`}
                     className={choiceSelectClass}
                     value={weight}
-                    options={WEIGHT_LEVELS.map((level) => ({
-                      value: level,
-                      label: `${level[0]?.toUpperCase()}${level.slice(1)}`,
-                    }))}
+                    describedBy={canBeMust ? undefined : `${id}-no-must`}
+                    options={LEVELS.map((level) => (level.value === MUST ? { ...level, disabled: !canBeMust } : level))}
                     onChange={(value) => preferences.setWeight(index, value)}
                   />
                 </Field>
@@ -107,6 +278,7 @@ export function PreferencesSection({ preferences }: { preferences: Planner["pref
           })}
         </div>
       )}
+      <NeverUse neverUse={neverUse} />
     </fieldset>
   );
 }

@@ -119,6 +119,7 @@ export const isMechanicTagName = (name: string, objects: Pick<ObjectSet, "tags">
 
 /** The state of a name that did not resolve. null when the name resolved. tags is for a mechanic name only. */
 function nameProblem(m: Mapped, tags?: Pick<ObjectSet, "tags">): Stated | null {
+  if (m.refused === true) return unknown(m.reason!);
   if (m.status === "unresolved") {
     return unknown(tags !== undefined && isMechanicTagName(m.requestedName ?? "", tags) ? "The data has a skill tag with this name, but the tool cannot use it." : "The tool does not know this name.");
   }
@@ -351,7 +352,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
     if (uncheckable) return waits(`The tool cannot check a main skill from the source type "${sourceType}" yet. So it does not lock the skill.`);
     const problem = nameProblem(main);
     if (problem === null) return USED;
-    return sourceType === "unspecified" && main.status === "unresolved" ? unknown("The tool does not know this name as a skill gem. The skill can come from a different source.") : problem;
+    return sourceType === "unspecified" && main.status === "unresolved" && main.refused === undefined ? unknown("The tool does not know this name as a skill gem. The skill can come from a different source.") : problem;
   };
   const sourceState = (): Stated => {
     if (sourceType === "unspecified") return empty("The source is open.");

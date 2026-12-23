@@ -1,4 +1,5 @@
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
+import type { SkillRule } from "../../data/src/blueprint/skill-rules.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
 import { previewSkills, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
@@ -7,29 +8,62 @@ import type { MappedIntent } from "../../data/src/intent/map.js";
 import type { RankMatch } from "../../data/src/rank/rank.js";
 import { requirementOf } from "../../data/src/rank/weapons.js";
 import { LEVEL_POINTS } from "../../data/src/blueprint/rules.js";
-import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
+import { initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.js";
 
 type Skill = PreviewData["objects"]["skills"][number];
 export type SkillOption = { skill: Skill; label: string };
+
+export interface RuleGroup {
+  /** 1: the skill has each "Must" mechanic. 3: it has a "Never use" mechanic. 2: all other skills. */
+  group: 1 | 2 | 3;
+  labels: { kind: SkillRule["kind"]; text: string }[];
+}
+
+/** The group of each skill in the menu, by record ID. The match rules are those of the ranking. */
+export function ruleGroups(
+  options: readonly SkillOption[],
+  rules: readonly SkillRule[],
+  { meets, excluded }: Pick<ReturnType<typeof makeFilters>, "meets" | "excluded">,
+): Map<string, RuleGroup> {
+  if (rules.length === 0) return new Map();
+  const musts = rules.filter(({ kind }) => kind === "must");
+  return new Map(
+    options.map(({ skill }): [string, RuleGroup] => {
+      const never = rules.filter(({ kind, target }) => kind === "never" && excluded(skill, target));
+      if (never.length > 0)
+        return [
+          skill.id,
+          { group: 3, labels: never.map(({ kind, mechanic }) => ({ kind, text: `Never use · ${mechanic}` })) },
+        ];
+      return musts.length > 0 && musts.every(({ target }) => meets(skill, target))
+        ? [skill.id, { group: 1, labels: musts.map(({ kind, mechanic }) => ({ kind, text: `Must · ${mechanic}` })) }]
+        : [skill.id, { group: 2, labels: [] }];
+    }),
+  );
+}
 
 export function orderAdditionalSkills(
   options: readonly SkillOption[],
   selected: ReadonlySet<string>,
   scores: ReadonlyMap<string, { score: number | null }>,
+  groups: ReadonlyMap<string, Pick<RuleGroup, "group">> = new Map(),
 ) {
+  const groupOf = ({ skill }: SkillOption) => groups.get(skill.id)?.group ?? 2;
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return options
     .filter(({ skill }) => !selected.has(skill.id))
     .sort(
       (a, b) =>
+        groupOf(a) - groupOf(b) ||
         (scores.get(b.skill.id)?.score ?? -1) - (scores.get(a.skill.id)?.score ?? -1) ||
         compare(a.skill.displayName, b.skill.displayName) ||
         compare(a.skill.id, b.skill.id),
     );
 }
 
-/** Score without equipment or selection filters, using the existing ranking rules. */
-export function scoreAdditionalSkills(data: PreviewData, preferences: BuildChoices["preferences"]) {
+/** Score without equipment or selection filters, using the existing ranking rules. A "Must" gives no points and removes no skill here. */
+export function scoreAdditionalSkills(data: PreviewData, selected: BuildChoices["preferences"]) {
+  const preferences = selected.filter(({ weight }) => weight !== MUST);
   const result = previewSkills(
     toBuildIntent({ ...initialChoices, preferences }),
     data,

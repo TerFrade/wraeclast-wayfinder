@@ -1,5 +1,6 @@
 import type { Mapped, MappedIntent } from "../intent/map.js";
 import type { PreviewData } from "./browser.js";
+import { skillOptionLabels } from "./skill-labels.js";
 
 export interface CharacterSource {
   characterClass: string;
@@ -12,7 +13,7 @@ interface SkillRequirement {
   conflict: boolean;
 }
 
-export function checkSkillAscendancies(mapped: MappedIntent, data: PreviewData) {
+export function checkSkillAscendancies(mapped: MappedIntent, data: PreviewData, labels: ReadonlyMap<string, string> = skillOptionLabels(data)) {
   const { class: characterClass, ascendancy } = mapped.hard;
   const fitsChoice = (choice: typeof characterClass, name: string) => choice.mode === "engine_select"
     || (choice.mode === "must_use" ? choice.resolvedName === name : choice.resolvedName !== name);
@@ -33,7 +34,7 @@ export function checkSkillAscendancies(mapped: MappedIntent, data: PreviewData) 
     if (sources.length !== links.length) return null;
     return {
       sources,
-      message: `${skill.displayName} requires ${sources.map((source) => `${source.characterClass} / ${source.ascendancy}`).join(" or ")}.`,
+      message: `${labels.get(skill.id) ?? skill.displayName} requires ${sources.map((source) => `${source.characterClass} / ${source.ascendancy}`).join(" or ")}.`,
       conflict: !sources.some(fitsCharacter),
     };
   }

@@ -2,7 +2,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useEffect, useRef } from "react";
-import { ChevronDownIcon } from "lucide-react";
+import { Ban, ChevronDownIcon, Pin } from "lucide-react";
 import { Input } from "./ui.js";
 import { ChoiceSelect, menuItemClass, menuPopupClass } from "./select-controls.js";
 import { pickerValueAfterInputEvent } from "./picker-state.js";
@@ -143,6 +143,8 @@ export function Picker({
       matches: { label: string; shortLabel: string; description: string }[];
       descriptions: string[];
       reason?: string;
+      /** The "Must" or "Never use" rules that this choice matches. */
+      rules?: { kind: "must" | "never"; text: string }[];
     }
   >;
 }) {
@@ -283,6 +285,23 @@ export function Picker({
                                 {detail.score === null ? "Score unavailable" : `Score ${detail.score}`}
                               </span>
                             </span>
+                            {detail.rules !== undefined && detail.rules.length > 0 && (
+                              <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                                {detail.rules.map(({ kind, text }) => (
+                                  <span
+                                    key={text}
+                                    className={`inline-flex items-center gap-1 ${kind === "never" ? "text-warning" : "text-foreground"}`}
+                                  >
+                                    {kind === "never" ? (
+                                      <Ban className="size-4 shrink-0" aria-hidden="true" />
+                                    ) : (
+                                      <Pin className="size-4 shrink-0" aria-hidden="true" />
+                                    )}
+                                    {text}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                             {detail.matches.length > 0 && (
                               <span
                                 className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"

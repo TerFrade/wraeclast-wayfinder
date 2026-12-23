@@ -2,7 +2,6 @@
 //   tsx src/rank/rank-cli.ts --file <intent.json> [--allow-unverified] [--top N] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
-import { loadAscendancyLinks, loadItemSources, loadInherentOffHandGrants, loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "./load-ranking-data.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { makeBlueprint } from "../blueprint/blueprint.js";
@@ -10,14 +9,8 @@ import { mapIntent } from "../intent/map.js";
 import { readJsonFile } from "../intent/read-json.js";
 import { formatIntentErrors } from "../intent/report.js";
 import { parseBuildIntent } from "../intent/schema.js";
-import { buildObjects } from "../objects/build.js";
-import { loadModifiers } from "../objects/modifiers.js";
-import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
-import { negatedMentions } from "./mentions.js";
-import { grantOnlySkills } from "./needs.js";
+import { loadToolData } from "./load-tool-data.js";
 import { DEFAULT_TOP, formatRanking, rankSkills, serializeRanking } from "./rank.js";
-import { loadTagDecisions } from "./tag-decisions.js";
-import { loadPoe2dbRequirements } from "./weapons.js";
 
 export function main(rawArgv: string[]): number {
   // pnpm can pass a bare "--" to the script. Skip it.
@@ -53,27 +46,10 @@ export function main(rawArgv: string[]): number {
     return 1;
   }
   const allowUnverified = argv.includes("--allow-unverified");
-  const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified });
-  const objects = buildObjects(set);
-  const mapped = mapIntent(parsed.intent, objects, undefined, loadModifiers({ allowUnverified }));
-  const negated = negatedMentions(set, objects);
-  const tagDecisions = loadTagDecisions(set, objects);
-  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
-  const itemGrants = loadItemGrants(set, weaponTypeIds);
-  const ascendancyLinks = loadAscendancyLinks(set, objects);
-  const itemSources = loadItemSources(set, weaponTypeIds);
-  const data = {
-    negated,
-    tagDecisions,
-    weaponRequirements: loadWeaponRequirements(set),
-    weaponLists: loadWeaponLists(set),
-    itemGrants,
-    poe2dbRequirements: loadPoe2dbRequirements(objects),
-    grantOnly: grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks),
-    ...(mapped.hard.equipmentPair === null ? {} : { inherentOffHandGrants: loadInherentOffHandGrants(set) }),
-  };
-  const blueprint = makeBlueprint(parsed.intent, mapped, objects, data);
-  const ranking = rankSkills(blueprint, objects, { ...data, top, ascendancyLinks, itemSources });
+  const { objects, modifiers, rules, offered } = loadToolData({ allowUnverified });
+  const mapped = mapIntent(parsed.intent, objects, undefined, modifiers, offered);
+  const blueprint = makeBlueprint(parsed.intent, mapped, objects, rules);
+  const ranking = rankSkills(blueprint, objects, { ...rules, top });
   process.stdout.write(argv.includes("--json") ? serializeRanking(ranking) : formatRanking(ranking));
   return 0;
 }

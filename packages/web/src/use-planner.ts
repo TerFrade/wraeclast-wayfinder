@@ -1,12 +1,15 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { skillRules } from "../../data/src/blueprint/skill-rules.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import {
   additionalSkillDescriptions,
+  additionalSkillRecords,
   additionalSkillRows,
   additionalWeaponCheck,
   orderAdditionalSkills,
   preferenceMatchLabels,
+  ruleGroups,
   scoreAdditionalSkills,
 } from "./additional-skills.js";
 import { checkEquipment } from "./equipment.js";
@@ -17,33 +20,45 @@ import {
   fieldFeedback,
   issueFor,
   liveBlockers,
+  NEVER_USE_POINTER,
   offHandUnavailable,
+  ruleProblemText,
   statusText,
   type DataState,
 } from "./feedback.js";
-import { ascendancyOptions, ENGINE_CHOICE, initialChoices, type BuildChoices } from "./form.js";
+import { ascendancyOptions, ENGINE_CHOICE, initialChoices, preferencePath, type BuildChoices } from "./form.js";
 import {
+  addNeverUse,
   addPreference,
   addSkill,
   changeChoice,
   chooseAscendancy,
   chooseClass,
   commitMainSkill,
+  hasMechanic,
   initialState,
+  leaveMainSkill,
+  moveToNeverUse,
+  moveToPreferences,
+  removeNeverUse,
   removePreference,
   removeSkill,
   setPreferenceWeight,
   setSkillRole,
+  skillTextLabel,
   startPreview,
   switchCharacter,
   typeMainSkill,
   typeMechanic,
+  typeNeverUse,
   typeSkill,
   type Patch,
   type PlannerState,
 } from "./planner-actions.js";
+import { watchPress } from "./press.js";
 import {
   blockedMainSkillNames,
+  canBeRules,
   duplicatePreferences,
   mainSkillOptions,
   mapChoices,
@@ -51,6 +66,7 @@ import {
   mechanicMatchText,
   mechanicSearch,
   mechanicsWithoutEffect,
+  ruleName,
   sameMechanic,
   skillMenus,
   skillSuggestions,
@@ -63,16 +79,22 @@ const NO_MENUS: SkillMenus = { mainSkillIds: new Set(), labels: new Map(), main:
 /** The state of the page, the finished values for each section and the actions of the player. */
 export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const [state, setState] = useState<PlannerState>(() => ({ ...initialState, ...start }));
-  const { choices, submission, mechanicDraft, draftError, skillDraft, skillError, mainSkillError, mainSkillDraft } =
-    state;
+  const { choices, submission, mechanicDraft, draftError, neverDraft, neverError } = state;
+  const { skillDraft, skillError, mainSkillError, mainSkillDraft } = state;
   const data = snapshot.status === "ready" ? snapshot.data : undefined;
+
+  const press = useRef<ReturnType<typeof watchPress> | null>(null);
+  useEffect(() => {
+    press.current = watchPress(document, window);
+    return () => press.current?.stop();
+  }, []);
 
   // The results below stay until one of their inputs changes. An open text field is not an input of the score calculation.
   const menus = useMemo(() => (data === undefined ? NO_MENUS : skillMenus(data)), [data]);
   const filters = useMemo(() => (data === undefined ? undefined : makeFilters(data.objects, data.rules)), [data]);
   const variantNames = useMemo(() => (data === undefined ? new Set<string>() : uniqueVariantNames(data)), [data]);
-  const { mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy, preferences } =
-    choices;
+  const { mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy } = choices;
+  const { preferences, neverUse } = choices;
   const blockedNames = useMemo(
     () => (data === undefined ? new Set<string>() : blockedMainSkillNames(additionalSkills, menus, data)),
     [additionalSkills, data, menus],
@@ -154,23 +176,39 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     () => (data === undefined ? [] : preferences.map((preference) => mechanicKey(preference.mechanic, data))),
     [preferences, data],
   );
+  const neverKeys = useMemo(
+    () => (data === undefined ? [] : neverUse.map((mechanic) => mechanicKey(mechanic, data))),
+    [neverUse, data],
+  );
+  const canBeMust = useMemo(
+    () =>
+      data === undefined
+        ? []
+        : canBeRules(
+            preferences.map((preference) => preference.mechanic),
+            data,
+          ),
+    [preferences, data],
+  );
+  // Each menu leaves out its own mechanics and those of the other list.
   const availableMechanics = useMemo(() => {
-    const available = (items: typeof mechanics.search) =>
-      items
-        .filter(
-          ({ key }) =>
-            !selectedKeys.some(
-              (selected, index) => preferences[index]?.source !== "skill" && sameMechanic(selected, key),
-            ),
-        )
-        .map(({ name }) => name);
-    return { menu: available(mechanics.menu), search: available(mechanics.search) };
-  }, [mechanics, selectedKeys, preferences]);
+    const available = (items: typeof mechanics.search, taken: readonly string[][]) =>
+      items.filter(({ key }) => !taken.some((keys) => sameMechanic(keys, key))).map(({ name }) => name);
+    const byHand = selectedKeys.filter((_, index) => preferences[index]?.source !== "skill");
+    return {
+      menu: available(mechanics.menu, [...byHand, ...neverKeys]),
+      search: available(mechanics.search, [...byHand, ...neverKeys]),
+      neverUse: available(
+        mechanics.search.filter((item) => item.canBeRule),
+        [...selectedKeys, ...neverKeys],
+      ),
+    };
+  }, [mechanics, selectedKeys, preferences, neverKeys]);
   const scoring = useMemo(
     () => (data ? scoreAdditionalSkills(data, preferences) : { rows: new Map(), unscored: [] }),
     [data, preferences],
   );
-  const equipment = checkEquipment(offHand, mapped, data, filters);
+  const equipment = checkEquipment(offHand, mapped, data, filters, menus.labels);
   const { pair, weaponId, offHandId } = equipment;
   const weaponChecks = useMemo(() => {
     const pending = Boolean((weapon.trim() && weaponId === null) || (offHand.trim() && offHandId === null));
@@ -186,9 +224,15 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       ),
     );
   }, [menus, filters, weaponId, offHandId, pair, weapon, offHand, data]);
+  const groups = useMemo(() => {
+    if (data === undefined || filters === undefined) return undefined;
+    const { mainSkillIds } = menus;
+    const rules = mapChoices({ ...initialChoices, preferences, neverUse }, data, mainSkillIds);
+    return ruleGroups(menus.additional, skillRules(rules, data.objects), filters);
+  }, [data, filters, menus, preferences, neverUse]);
   const orderedAdditional = useMemo(
-    () => orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows),
-    [menus, selectedSkillIds, scoring],
+    () => orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows, groups),
+    [menus, selectedSkillIds, scoring, groups],
   );
   const additionalOptions = useMemo(() => orderedAdditional.map(({ label }) => label), [orderedAdditional]);
   const additionalDetails = useMemo(
@@ -203,11 +247,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
               matches: preferenceMatchLabels(row?.matches ?? []),
               descriptions: additionalSkillDescriptions(skill),
               reason: weaponChecks.get(label)?.reason,
+              rules: groups?.get(skill.id)?.labels ?? [],
             },
           ] as const;
         }),
       ),
-    [orderedAdditional, scoring, weaponChecks],
+    [orderedAdditional, scoring, weaponChecks, groups],
   );
   const unavailableAdditional = useMemo(
     () => new Set([...weaponChecks].filter(([, check]) => check.unavailable).map(([label]) => label)),
@@ -222,6 +267,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     live,
   });
   const issue = (path: string) => issueFor(submission, path, data?.rules.weaponRequirements);
+  const ruleProblems = live.ruleProblems ?? [];
+  const neverConflicts = ruleProblems.filter(({ kind, blocking }) => kind === "never" && blocking);
   const mainSkillText = menus.labels.get(mainSkillSelection?.recordId ?? "") ?? mainSkill;
   const mainSkillSource = editingMain ? undefined : mainOptions?.descriptions.get(mainSkillText);
   const noOffHand = offHandUnavailable(weapon, data?.objects.weaponTypes ?? []);
@@ -288,20 +335,25 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
             mainSkillDraft !== null
               ? [
                   blockedNames.has(mainSkillDraft.trim().toLowerCase())
-                    ? alreadyAdditionalMessage(mainSkillDraft)
+                    ? alreadyAdditionalMessage(skillTextLabel(mainSkillDraft, menus.main))
                     : undefined,
                 ]
               : [
                   mainSkillError,
-                  live.sourceNeeded ? chooseSourceMessage(mainSkill.trim()) : undefined,
+                  live.sourceNeeded ? chooseSourceMessage(mainSkill.trim()) : live.refused,
                   equipment.conflict === undefined ? issue("target.mainSkill.requestedName") : undefined,
+                  neverConflicts.some(({ role }) => role === "main") ? NEVER_USE_POINTER : undefined,
                 ],
           characterConflict: characterSources?.main?.conflict === true,
           helpId: mainSkillSource ? "main-skill-source" : undefined,
         }),
         type: (value: string) => update((previous) => typeMainSkill(previous, value)),
         select: (value: string) => apply(commitMainSkill(state, value, plannerData)),
-        leave: mainSkillDraft === null ? undefined : () => apply(commitMainSkill(state, mainSkillDraft, plannerData)),
+        leave: () => {
+          const leave = () => update((previous) => leaveMainSkill(previous, plannerData));
+          if (press.current === null) leave();
+          else press.current.run(leave);
+        },
       },
       weapon: {
         value: weapon,
@@ -316,7 +368,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
         }),
         change: (value: string) => change("weapon", value),
       },
-      requirement: equipment.requirement ? { skill: mainSkill, weapon: equipment.requirement } : undefined,
+      requirement: equipment.requirement ? { skill: mainSkillText, weapon: equipment.requirement } : undefined,
       offHand: {
         value: offHand,
         options: equipment.offHands,
@@ -333,6 +385,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       ready: data !== undefined,
       draft: mechanicDraft,
       error: draftError,
+      /** The draft names a mechanic of the other list, so the page offers to move it. */
+      canMove: draftError !== "" && data !== undefined && hasMechanic(neverUse, mechanicDraft, data),
       options: availableMechanics.menu,
       searchOptions: availableMechanics.search,
       descriptions: mechanicDescriptions,
@@ -340,20 +394,67 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
         name,
         /** The place of the selected preference, or -1. */
         index: selectedKeys.findIndex((keys) => sameMechanic(keys, key)),
+        neverUse: neverKeys.some((keys) => sameMechanic(keys, key)),
       })),
       rows: preferences.map(({ mechanic, weight }, index) => ({
         mechanic,
         weight,
         message: duplicates.has(index)
           ? "Already selected above. Change its weight instead or remove this entry."
-          : issue(`preferences[${index}].mechanic`),
+          : issue(preferencePath(preferences, index)),
         withoutEffect: withoutEffect.has(mechanic),
+        canBeMust: canBeMust[index] ?? false,
+        /** The main skill does not have this "Must". */
+        notice: ruleProblems
+          .filter((problem) => problem.kind === "must" && problem.mechanic === mechanic)
+          .map(ruleProblemText)[0],
       })),
       type: (value: string) => apply(typeMechanic(value)),
       add: (name: string, from: "manual" | "skill" = "manual") =>
         apply(addPreference(state, name, from, selectedKeys, data)),
-      setWeight: (index: number, value: string) => apply(setPreferenceWeight(state, index, value)),
+      setWeight: (index: number, value: string) => apply(setPreferenceWeight(state, index, value, data)),
       remove: (index: number) => apply(removePreference(state, index)),
+      moveHere: () => data && apply(moveToPreferences(state, mechanicDraft, data)),
+    },
+    neverUse: {
+      ready: data !== undefined,
+      draft: neverDraft,
+      error: neverError,
+      /** The draft names a preference that can be a "Never use", so the page offers to move it. */
+      canMove:
+        neverError !== "" &&
+        data !== undefined &&
+        ruleName(neverDraft, data) !== null &&
+        hasMechanic(
+          preferences.map((preference) => preference.mechanic),
+          neverDraft,
+          data,
+        ),
+      options: availableMechanics.neverUse,
+      names: neverUse,
+      /** One entry for each rule that a required skill breaks. */
+      conflicts: [...new Set(neverConflicts.map(({ mechanic }) => mechanic))].map((mechanic) => {
+        const problems = neverConflicts.filter((problem) => problem.mechanic === mechanic);
+        return {
+          mechanic,
+          texts: problems.map(ruleProblemText),
+          mainSkill: problems.some(({ role }) => role === "main"),
+          required: problems
+            .filter(({ role }) => role === "required")
+            .map(({ skillId, skill }) => ({
+              skill,
+              index: additionalSkillRecords(additionalSkills, mapped, undefined).findIndex(
+                ({ skill: { mode }, record }) => mode === "required" && record?.resolvedId === skillId,
+              ),
+            })),
+        };
+      }),
+      warnings: ruleProblems.filter(({ kind, blocking }) => kind === "never" && !blocking).map(ruleProblemText),
+      type: (value: string) => apply(typeNeverUse(value)),
+      add: (name: string) => apply(addNeverUse(state, name, data)),
+      remove: (mechanic: string) => apply(removeNeverUse(state, mechanic)),
+      moveHere: () => data && apply(moveToNeverUse(state, neverDraft, data)),
+      makeInterested: (index: number) => apply(setSkillRole(state, index, "interested", plannerData)),
     },
     additional: {
       draft: skillDraft,

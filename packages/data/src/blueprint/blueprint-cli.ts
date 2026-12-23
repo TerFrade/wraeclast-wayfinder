@@ -2,20 +2,13 @@
 //   tsx src/blueprint/blueprint-cli.ts --file <intent.json> [--allow-unverified] [--json]
 // A relative file path counts from the folder where the user started pnpm (INIT_CWD), else from the current folder.
 
-import { loadAscendancyLinks, loadItemSources, loadInherentOffHandGrants, loadItemGrants, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { mapIntent } from "../intent/map.js";
 import { readJsonFile } from "../intent/read-json.js";
 import { formatIntentErrors } from "../intent/report.js";
 import { parseBuildIntent } from "../intent/schema.js";
-import { buildObjects } from "../objects/build.js";
-import { loadModifiers } from "../objects/modifiers.js";
-import { negatedMentions } from "../rank/mentions.js";
-import { grantOnlySkills } from "../rank/needs.js";
-import { loadTagDecisions } from "../rank/tag-decisions.js";
-import { loadPoe2dbRequirements } from "../rank/weapons.js";
-import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { loadToolData } from "../rank/load-tool-data.js";
 import { formatBlueprint, makeBlueprint, serializeBlueprint } from "./blueprint.js";
 
 export function main(rawArgv: string[]): number {
@@ -45,22 +38,9 @@ export function main(rawArgv: string[]): number {
     return 1;
   }
   const allowUnverified = argv.includes("--allow-unverified");
-  const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified });
-  const objects = buildObjects(set);
-  const mapped = mapIntent(parsed.intent, objects, undefined, loadModifiers({ allowUnverified }));
-  const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
-  const itemGrants = loadItemGrants(set, weaponTypeIds);
-  const grantOnly = grantOnlySkills(objects, itemGrants, loadItemSources(set, weaponTypeIds), loadAscendancyLinks(set, objects));
-  const blueprint = makeBlueprint(parsed.intent, mapped, objects, {
-    negated: negatedMentions(set, objects),
-    tagDecisions: loadTagDecisions(set, objects),
-    weaponRequirements: loadWeaponRequirements(set),
-    weaponLists: loadWeaponLists(set),
-    itemGrants,
-    grantOnly,
-    ...(mapped.hard.equipmentPair === null ? {} : { inherentOffHandGrants: loadInherentOffHandGrants(set) }),
-    poe2dbRequirements: loadPoe2dbRequirements(objects),
-  });
+  const { objects, modifiers, rules, offered } = loadToolData({ allowUnverified });
+  const mapped = mapIntent(parsed.intent, objects, undefined, modifiers, offered);
+  const blueprint = makeBlueprint(parsed.intent, mapped, objects, rules);
   process.stdout.write(argv.includes("--json") ? serializeBlueprint(blueprint) : formatBlueprint(blueprint));
   return 0;
 }
