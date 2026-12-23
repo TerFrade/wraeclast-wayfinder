@@ -4,7 +4,6 @@ import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapo
 import { previewSkills } from "../../data/src/preview/browser.js";
 import { toBuildIntent, type BuildChoices } from "./form.js";
 import type { IntentError } from "../../data/src/intent/schema.js";
-import { ruleEffects, skillsWithMust, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
 
 export type PreviewResult = Extract<ReturnType<typeof previewSkills>, { ok: true }>;
 
@@ -15,15 +14,18 @@ export type Submission =
   | { status: "invalid"; errors: IntentError[] }
   | { status: "ready"; result: PreviewResult };
 
+/** Why a skill does not have a mechanic of its own, in words for the player. */
+export const withoutMechanicText = (skill: string, mechanic: string, evidence: "uses" | "unsure" | "none"): string =>
+  evidence === "unsure"
+    ? `The data does not show for certain if ${skill} has ${mechanic}.`
+    : evidence === "uses"
+      ? `${skill} uses ${mechanic}, but does not have it as its own mechanic.`
+      : `${skill} does not have ${mechanic}.`;
+
 /** What a "Must" or a "Never use" means for one skill, in words for the player. */
 export function ruleProblemText({ skill, mechanic, kind, evidence, reason }: RuleProblem): string {
   if (kind === "must") {
-    const found =
-      evidence === "unsure"
-        ? `The data does not show for certain if ${skill} has ${mechanic}.`
-        : evidence === "uses"
-          ? `${skill} uses ${mechanic}, but does not have it as its own mechanic.`
-          : `${skill} does not have ${mechanic}.`;
+    const found = withoutMechanicText(skill, mechanic, evidence === "unsure" || evidence === "uses" ? evidence : "none");
     return `${found} “Must” applies to the suggested skills, so your main skill stays.`;
   }
   const because = reason === null ? "" : ` ${reason}`;
@@ -79,21 +81,23 @@ export const blockingMessages = (result: PreviewResult, mainSkillMessage?: strin
   ...result.ruleProblems.filter(({ blocking }) => blocking).map(ruleProblemText),
 ];
 
-/** The status line of the preview section. */
-export function statusText(data: DataState["status"], submission: Submission): string {
-  if (data === "loading") return "Loading the game data snapshot.";
-  if (data === "unavailable") return "Game data unavailable. Prepare the local snapshot and reload this page.";
-  if (submission.status === "edited") return "Choices changed. Update preview.";
-  if (submission.status === "invalid") return "Some choices need attention. Check the highlighted fields.";
-  if (submission.status !== "ready") return "Choose your inputs, then preview skills.";
-  if (blockingMessages(submission.result).length > 0) return "Preview blocked. Review the conflicts.";
-  const { total, message, scored, must } = suggestionList(
-    submission.result.ranking,
-    SUGGESTION_STEP,
-    ruleEffects(submission.result),
-  );
-  if (message === undefined && !scored) return `${skillsWithMust(total, must)}.`;
-  return message ?? (total === 1 ? "1 skill matches your preferences." : `${total} skills match your preferences.`);
+export interface BuildStatus {
+  tone: "ok" | "info" | "problem";
+  text: string;
+}
+
+/** The status in "Your build" and in the bar. blocked: a live check stops the preview. */
+export function buildStatus(data: DataState["status"], submission: Submission, blocked: boolean): BuildStatus {
+  if (data === "loading") return { tone: "info", text: "Loading the game data snapshot." };
+  if (data === "unavailable")
+    return { tone: "problem", text: "Game data unavailable. Prepare the local snapshot and reload this page." };
+  if (blocked || (submission.status === "ready" && blockingMessages(submission.result).length > 0))
+    return { tone: "problem", text: "Preview blocked. Review the conflicts." };
+  if (submission.status === "edited") return { tone: "info", text: "Choices changed. Update preview." };
+  if (submission.status === "invalid")
+    return { tone: "problem", text: "Some choices need attention. Check the highlighted fields." };
+  if (submission.status === "initial") return { tone: "info", text: "Choose your inputs, then preview skills." };
+  return { tone: "ok", text: "No conflict found." };
 }
 
 type WeaponChoice = Pick<PreviewData["objects"]["weaponTypes"][number], "name" | "id" | "keywordId">;

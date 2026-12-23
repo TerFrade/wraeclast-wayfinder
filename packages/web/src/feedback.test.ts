@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { disabledReasonId, liveBlockers, offHandUnavailable, statusText, type Submission } from "./feedback.js";
+import { buildStatus, disabledReasonId, liveBlockers, offHandUnavailable, type Submission } from "./feedback.js";
 import { initialChoices, toBuildIntent } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { previewAllSkills } from "./suggestions.js";
+import { previewSkillList } from "./skill-list.js";
 
 const weaponTypes = [
   { id: "Warstaff", name: "Quarterstaves", keywordId: "Quarterstaff" },
@@ -68,21 +68,30 @@ describe("off-hand availability", () => {
   });
 });
 
-describe("status text of the preview", () => {
+describe("status of the build", () => {
   it("names the data status first, and then the status of the last preview", () => {
     const data = loadLocalPreviewData();
     const ready = (choices: Partial<typeof initialChoices>): Submission => {
-      const result = previewAllSkills(toBuildIntent({ ...initialChoices, ...choices }), data);
+      const result = previewSkillList(toBuildIntent({ ...initialChoices, ...choices }), data);
       if (!result.ok) throw new Error("Expected valid input");
       return { status: "ready", result };
     };
     const matching = ready({ preferences: [{ mechanic: "Fire", weight: "medium" }] });
-    expect(statusText("loading", matching)).toBe("Loading the game data snapshot.");
-    expect(statusText("unavailable", matching)).toContain("Game data unavailable.");
-    expect(statusText("ready", { status: "initial" })).toBe("Choose your inputs, then preview skills.");
-    expect(statusText("ready", { status: "edited" })).toBe("Choices changed. Update preview.");
-    expect(statusText("ready", { status: "invalid", errors: [] })).toContain("Some choices need attention.");
-    expect(statusText("ready", matching)).toMatch(/^\d+ skills match your preferences\.$/);
-    expect(statusText("ready", ready({ mainSkill: "Lightning Bolt" }))).toBe("Preview blocked. Review the conflicts.");
+    const blocked = { tone: "problem", text: "Preview blocked. Review the conflicts." };
+    expect(buildStatus("loading", matching, true)).toEqual({ tone: "info", text: "Loading the game data snapshot." });
+    expect(buildStatus("unavailable", matching, false)).toMatchObject({
+      tone: "problem",
+      text: expect.stringContaining("Game data unavailable."),
+    });
+    expect(buildStatus("ready", { status: "initial" }, false).text).toBe("Choose your inputs, then preview skills.");
+    expect(buildStatus("ready", { status: "edited" }, false).text).toBe("Choices changed. Update preview.");
+    expect(buildStatus("ready", { status: "invalid", errors: [] }, false)).toMatchObject({
+      tone: "problem",
+      text: expect.stringContaining("Some choices need attention."),
+    });
+    expect(buildStatus("ready", matching, false)).toEqual({ tone: "ok", text: "No conflict found." });
+    // A live conflict counts before the first preview also.
+    expect(buildStatus("ready", { status: "initial" }, true)).toEqual(blocked);
+    expect(buildStatus("ready", ready({ mainSkill: "Lightning Bolt" }), false)).toEqual(blocked);
   });
 });

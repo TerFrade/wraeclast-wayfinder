@@ -1,9 +1,10 @@
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { SkillRule } from "../../data/src/blueprint/skill-rules.js";
+import { compareNames, compareSkills } from "../../data/src/name-order.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
 import { previewSkills, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
-import { isTriggeredSkill, skillSourceWays } from "../../data/src/rank/needs.js";
+import { isTriggeredSkill } from "../../data/src/rank/needs.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
 import { effectText, type RankMatch } from "../../data/src/rank/rank.js";
 import { requirementOf } from "../../data/src/rank/weapons.js";
@@ -42,6 +43,13 @@ export function ruleGroups(
   );
 }
 
+/** The name order of the skill menus. The record that the plain name means comes before the other records of that name. */
+export function compareOptions(a: SkillOption, b: SkillOption): number {
+  const plain = ({ skill, label }: SkillOption) => (label === skill.displayName ? 0 : 1);
+  const named = ({ skill }: SkillOption) => ({ name: skill.displayName, id: skill.id });
+  return compareNames(a.skill.displayName, b.skill.displayName) || plain(a) - plain(b) || compareSkills(named(a), named(b));
+}
+
 export function orderAdditionalSkills(
   options: readonly SkillOption[],
   selected: ReadonlySet<string>,
@@ -49,27 +57,54 @@ export function orderAdditionalSkills(
   groups: ReadonlyMap<string, Pick<RuleGroup, "group">> = new Map(),
 ) {
   const groupOf = ({ skill }: SkillOption) => groups.get(skill.id)?.group ?? 2;
-  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return options
     .filter(({ skill }) => !selected.has(skill.id))
     .sort(
       (a, b) =>
         groupOf(a) - groupOf(b) ||
         (scores.get(b.skill.id)?.score ?? -1) - (scores.get(a.skill.id)?.score ?? -1) ||
-        compare(a.skill.displayName, b.skill.displayName) ||
-        compare(a.skill.id, b.skill.id),
+        compareOptions(a, b),
     );
+}
+
+type AscendancyLinks = PreviewData["rules"]["ascendancyLinks"];
+
+/** The ascendancies that give the skill. null when there are none, or when the label already names the source. */
+export function ascendancyNote({ skill, label }: SkillOption, links: AscendancyLinks): string | null {
+  const grants = links.get(skill.id) ?? [];
+  return grants.length > 0 && label === skill.displayName ? `${grants.join(", ")} skill` : null;
+}
+
+/**
+ * Puts the skills of the selected ascendancy first, as in the main skill menu. Each part keeps its order.
+ * A skill with a "Never use" mechanic stays in the last group.
+ */
+export function ascendancyFirst(
+  ordered: readonly SkillOption[],
+  links: AscendancyLinks,
+  ascendancy: string,
+  groups: ReadonlyMap<string, Pick<RuleGroup, "group">> = new Map(),
+): { options: SkillOption[]; dividerBefore: string | undefined } {
+  const isFirst = ({ skill }: SkillOption) =>
+    (links.get(skill.id) ?? []).includes(ascendancy) && groups.get(skill.id)?.group !== 3;
+  const first = ordered.filter(isFirst);
+  const others = ordered.filter((option) => !isFirst(option));
+  return { options: [...first, ...others], dividerBefore: first.length > 0 ? others[0]?.label : undefined };
 }
 
 /** Score without equipment or selection filters, using the existing ranking rules. A "Must" gives no points and removes no skill here. */
 export function scoreAdditionalSkills(data: PreviewData, selected: BuildChoices["preferences"]) {
   const preferences = selected.filter(({ weight }) => weight !== MUST);
-  const result = previewSkills(
-    toBuildIntent({ ...initialChoices, preferences }),
-    data,
-    Math.max(1, data.objects.skills.length),
-    { includeAllSkillRecords: true },
-  );
+  const rank = (scored: BuildChoices["preferences"]) =>
+    previewSkills(
+      toBuildIntent({ ...initialChoices, preferences: scored }),
+      data,
+      Math.max(1, data.objects.skills.length),
+      { includeAllSkillRecords: true },
+    );
+  const result = rank(preferences);
+  // The information box needs the snapshot also when the preferences are not a valid intent.
+  const base = result.ok ? result : rank([]);
   const unscored = result.ok
     ? result.ranking.preferences.filter((preference) => !preference.used).map((preference) => preference.requestedName)
     : preferences.map((preference) => preference.mechanic);
@@ -83,6 +118,7 @@ export function scoreAdditionalSkills(data: PreviewData, selected: BuildChoices[
         : [],
     ),
     unscored,
+    ranking: base.ok ? base.ranking : undefined,
   };
 }
 
@@ -185,43 +221,31 @@ export function additionalSkillRows(
     characterSources,
     labels,
     checks,
-    scores,
   }: {
     data: PreviewData | undefined;
     mapped: MappedIntent | undefined;
     characterSources: CharacterSources | undefined;
     labels: ReadonlyMap<string, string>;
     checks: ReadonlyMap<string, { reason: string | undefined }>;
-    scores: ReturnType<typeof scoreAdditionalSkills>["rows"];
   },
 ) {
   return additionalSkillRecords(skills, mapped, characterSources).map(
     ({ skill: { name, mode }, record, requirement }) => {
       const skill = data?.objects.skills.find((item) => item.id === record?.resolvedId);
       const label = skill ? (labels.get(skill.id) ?? name) : name;
-      const match = skill ? scores.get(skill.id) : undefined;
       return {
+        /** null when the name has no record, so there is no information on it. */
+        id: skill?.id ?? null,
         name,
         mode,
         /** The source part of the label. A plain name has none. */
         source: label.startsWith(`${name} · `) ? label.slice(name.length + 3) : null,
         triggered: skill !== undefined && isTriggeredSkill(skill),
+        /** Why the name has no record. */
+        problem:
+          record === undefined || record.status === "resolved" ? null : (record.reason ?? `Skill ${record.status}.`),
         requirement,
         weaponReason: checks.get(label)?.reason,
-        score: match?.score ?? null,
-        matches: (match?.matches ?? []).map(describePreferenceMatch),
-        sources:
-          skill && data
-            ? skillSourceWays(
-                skill,
-                {
-                  grants: data.rules.itemGrants,
-                  links: data.rules.ascendancyLinks,
-                  sources: data.rules.itemSources,
-                },
-                data.uncutGemSources,
-              )
-            : [],
       };
     },
   );

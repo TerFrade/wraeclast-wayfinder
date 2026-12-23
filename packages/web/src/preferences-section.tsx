@@ -9,8 +9,11 @@ import {
   choiceSelectClass,
   Field,
   fieldsetClass,
+  focusNear,
   legendClass,
 } from "./form-parts.js";
+import { onSingleClick } from "./press.js";
+import { MechanicChip, MechanicName } from "./info-box.js";
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
 import { EFFECT_MEANING } from "./suggestions.js";
@@ -26,9 +29,6 @@ const RULE_SCOPE = "This applies to skills. It does not check supports, passives
 
 const actionClass = "h-auto min-h-8 max-w-full border border-current px-3 py-1 whitespace-normal text-left";
 
-/** An action can remove its own button. The focus then goes to the field near it. */
-const focusField = (id: string) => document.getElementById(id)?.focus();
-
 /** The tags in the name of an effect. The page adds one only when the player presses its button. */
 function TagButtons({ names, add }: { names: readonly string[]; add: (name: string) => void }) {
   if (names.length === 0) return null;
@@ -40,10 +40,10 @@ function TagButtons({ names, add }: { names: readonly string[]; add: (name: stri
           type="button"
           variant="secondary"
           className={actionClass}
-          onClick={() => {
+          onClick={onSingleClick(() => {
             add(name);
-            focusField("mechanic-draft");
-          }}
+            focusNear("mechanic-draft");
+          })}
         >
           Add {name}
         </Button>
@@ -52,13 +52,66 @@ function TagButtons({ names, add }: { names: readonly string[]; add: (name: stri
   );
 }
 
-function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
-  const id = "never-use-draft";
-  /** Runs an action of this block that can remove its own button. */
-  const act = (action: () => void) => () => {
+/** Runs an action near the "Never use" field that can remove its own button. */
+const actNear = (action: () => void) =>
+  onSingleClick(() => {
     action();
-    focusField(id);
-  };
+    focusNear("never-use-draft");
+  });
+
+/** The conflicts with "Never use" and their actions. The form and the list view show it, never both. */
+export function NeverUseConflicts({ neverUse }: { neverUse: Planner["neverUse"] }) {
+  if (neverUse.conflicts.length === 0) return null;
+  return (
+    <Notice id="never-use-conflict" role="alert" tone="danger">
+      <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+        <p className="text-sm font-semibold">Conflict with “Never use”</p>
+        {neverUse.conflicts.map(({ mechanic, texts, mainSkill, required }) => (
+          <div key={mechanic} className="space-y-2 text-sm">
+            {texts.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                className={actionClass}
+                onClick={actNear(() => neverUse.remove(mechanic))}
+              >
+                Allow {mechanic}
+              </Button>
+              {mainSkill && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className={actionClass}
+                  onClick={neverUse.changeMainSkill}
+                >
+                  Change main skill
+                </Button>
+              )}
+              {required.map(({ skill, index }) => (
+                <Button
+                  key={index}
+                  type="button"
+                  variant="secondary"
+                  className={actionClass}
+                  onClick={actNear(() => neverUse.makeInterested(index))}
+                >
+                  Change {skill} to Interested
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Notice>
+  );
+}
+
+function NeverUse({ neverUse, showConflicts }: { neverUse: Planner["neverUse"]; showConflicts: boolean }) {
+  const id = "never-use-draft";
   return (
     <div className="space-y-3">
       <Field label="Never use" id={id} message={neverUse.error || undefined}>
@@ -76,7 +129,7 @@ function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
         />
       </Field>
       {neverUse.canMove && (
-        <Button type="button" variant="secondary" className={actionClass} onClick={act(neverUse.moveHere)}>
+        <Button type="button" variant="secondary" className={actionClass} onClick={actNear(neverUse.moveHere)}>
           Move {neverUse.draft.trim()} to “Never use”
         </Button>
       )}
@@ -91,13 +144,13 @@ function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
               className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-sm bg-muted pl-3 text-[13px] text-foreground [overflow-wrap:anywhere]"
             >
               <Ban className="size-4 shrink-0" aria-hidden="true" />
-              {name}
+              <MechanicName name={name} />
               <Button
                 type="button"
                 variant="remove"
                 className={`${choiceRemoveClass} enabled:hover:text-destructive`}
                 aria-label={`Remove ${name} from “Never use”`}
-                onClick={act(() => neverUse.remove(name))}
+                onClick={actNear(() => neverUse.remove(name))}
               >
                 <X size={16} aria-hidden="true" />
               </Button>
@@ -105,56 +158,7 @@ function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
           ))}
         </ul>
       )}
-      {neverUse.conflicts.length > 0 && (
-        <Notice id="never-use-conflict" role="alert" tone="danger">
-          <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
-            <p className="text-sm font-semibold">Conflict with “Never use”</p>
-            {neverUse.conflicts.map(({ mechanic, texts, mainSkill, required }) => (
-              <div key={mechanic} className="space-y-2 text-sm">
-                {texts.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className={actionClass}
-                    onClick={act(() => neverUse.remove(mechanic))}
-                  >
-                    Allow {mechanic}
-                  </Button>
-                  {mainSkill && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className={actionClass}
-                      onClick={() => {
-                        const field = document.getElementById("mainSkill");
-                        field?.focus();
-                        if (field instanceof HTMLInputElement) field.select();
-                      }}
-                    >
-                      Change main skill
-                    </Button>
-                  )}
-                  {required.map(({ skill, index }) => (
-                    <Button
-                      key={index}
-                      type="button"
-                      variant="secondary"
-                      className={actionClass}
-                      onClick={act(() => neverUse.makeInterested(index))}
-                    >
-                      Change {skill} to Interested
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Notice>
-      )}
+      {showConflicts && <NeverUseConflicts neverUse={neverUse} />}
       {neverUse.warnings.length > 0 && (
         <ul role="status" className="space-y-1 text-[13px] text-warning">
           {neverUse.warnings.map((text) => (
@@ -172,9 +176,12 @@ function NeverUse({ neverUse }: { neverUse: Planner["neverUse"] }) {
 export function PreferencesSection({
   preferences,
   neverUse,
+  showConflicts = true,
 }: {
   preferences: Planner["preferences"];
   neverUse: Planner["neverUse"];
+  /** The list view shows the conflicts with "Never use" above the section. */
+  showConflicts?: boolean;
 }) {
   return (
     <fieldset className={fieldsetClass}>
@@ -197,7 +204,7 @@ export function PreferencesSection({
             preferences.error ? "mechanic-draft-message" : "mechanic-help",
             ...(preferences.draftProblem ? ["mechanic-problem"] : []),
           ].join(" ")}
-          emptyText={preferences.draftProblem}
+          note={preferences.draftProblem}
           onSelect={(value) => preferences.add(value)}
           onEnter={() => preferences.add(preferences.draft)}
           onChange={preferences.type}
@@ -221,7 +228,7 @@ export function PreferencesSection({
           className={actionClass}
           onClick={() => {
             preferences.moveHere();
-            focusField("mechanic-draft");
+            focusNear("mechanic-draft");
           }}
         >
           Move {preferences.draft.trim()} to your preferences
@@ -247,14 +254,13 @@ export function PreferencesSection({
                   </Chip>
                 );
               return (
-                <Chip
+                <MechanicChip
                   key={name}
+                  name={name}
                   selected={selected}
                   onClick={() => (selected ? preferences.remove(index) : preferences.add(name, "skill"))}
-                >
-                  {selected ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-                  {name}
-                </Chip>
+                  icon={selected ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                />
               );
             })}
           </div>
@@ -268,7 +274,7 @@ export function PreferencesSection({
             return (
               <ListRow key={index} className={choiceRowClass}>
                 <div id={id} className="min-w-0 text-sm [overflow-wrap:anywhere] max-[399px]:col-span-2">
-                  <span className="font-medium text-foreground">{mechanic}</span>
+                  <MechanicName name={mechanic} />
                   {message ? (
                     <p className="text-destructive">{message}</p>
                   ) : (
@@ -305,7 +311,11 @@ export function PreferencesSection({
                   variant="remove"
                   className={`${choiceRemoveClass} enabled:hover:text-destructive`}
                   aria-label={`Remove ${mechanic}`}
-                  onClick={() => preferences.remove(index)}
+                  onClick={onSingleClick(() => {
+                    preferences.remove(index);
+                    // The next preference takes the place and the button of this one. The last one has no next.
+                    if (index === preferences.rows.length - 1) focusNear("mechanic-draft");
+                  })}
                 >
                   <X size={16} aria-hidden="true" />
                 </Button>
@@ -314,7 +324,7 @@ export function PreferencesSection({
           })}
         </div>
       )}
-      <NeverUse neverUse={neverUse} />
+      <NeverUse neverUse={neverUse} showConflicts={showConflicts} />
     </fieldset>
   );
 }

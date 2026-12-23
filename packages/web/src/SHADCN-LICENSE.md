@@ -1,6 +1,6 @@
 # shadcn/ui components
 
-`ui.tsx` adapts Button, Input, Native Select and Alert from the [shadcn/ui New York v4 registry](https://github.com/shadcn-ui/ui/tree/main/apps/v4/registry/new-york-v4/ui).
+`ui.tsx` adapts Button and Input from the [shadcn/ui New York v4 registry](https://github.com/shadcn-ui/ui/tree/main/apps/v4/registry/new-york-v4/ui).
 
 ## MIT License
 

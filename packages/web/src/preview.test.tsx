@@ -1,252 +1,442 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
-import { orderAdditionalSkills, preferenceMatchLabels, scoreAdditionalSkills } from "./additional-skills.js";
-import { mainSkillIssue } from "./feedback.js";
-import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
+import { describe, expect, it, vi } from "vitest";
+import type { PreviewData } from "../../data/src/preview/browser.js";
+import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { additionalWeaponCheck, preferenceMatchLabels, scoreAdditionalSkills } from "./additional-skills.js";
+import { App } from "./app.js";
+import { initialChoices, MUST, type BuildChoices } from "./form.js";
+import { MechanicInfoContent, SkillInfoContent } from "./info-box.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { previewAllSkills, skillMenus, skillOptionLabels, suggestionList } from "./suggestions.js";
-import { Preview } from "./preview.js";
+import { addFromList, initialState, withPatch, type ListState, type Patch, type PlannerState } from "./planner-actions.js";
+import { skillMenus } from "./suggestions.js";
+import { usePlanner } from "./use-planner.js";
 
-let data: PreviewData;
+const data = loadLocalPreviewData();
+const menus = skillMenus(data);
 
-function build(choices: BuildChoices) {
-  const result = previewAllSkills(toBuildIntent(choices), data);
-  if (!result.ok) throw new Error(JSON.stringify(result.errors));
-  return result;
+const pick = (mechanic: string, weight: BuildChoices["preferences"][number]["weight"] = "high") => ({
+  mechanic,
+  weight,
+});
+const three = [pick("Chaining"), pick("Lightning", "medium"), pick("Repeatable")];
+const arc: Partial<BuildChoices> = {
+  mainSkill: "Arc",
+  characterClass: "Monk",
+  ascendancy: "Martial Artist",
+  weapon: "Quarterstaves",
+  preferences: three,
+};
+const optionOf = (label: string) => menus.additional.find((option) => option.label === label)!;
+const add = (label: string, mode: "required" | "interested" = "required") => ({
+  name: optionOf(label).skill.displayName,
+  mode,
+  selection: { recordId: optionOf(label).skill.id, snapshotId: data.snapshotId },
+});
+
+const stateWith = (choices: Partial<BuildChoices>, list: Partial<ListState> = {}): PlannerState => ({
+  ...initialState,
+  view: "list",
+  choices: { ...initialChoices, ...choices },
+  list: { ...initialState.list, ...list },
+});
+const html = (state: Patch) => renderToStaticMarkup(<App start={{ snapshot: { status: "ready", data }, ...state }} />);
+const text = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, " ")
+    .replaceAll("&#x27;", "'")
+    .replace(/\s+/g, " ");
+/** The page with the list, or with the conflict that hides it. */
+const listPage = (choices: Partial<BuildChoices>, list?: Partial<ListState>) => html(stateWith(choices, list));
+const panelOf = (markup: string) => markup.match(/<aside.*?<\/aside>/s)![0];
+const contentOf = (markup: string) => markup.match(/<section aria-labelledby="view-heading".*?(?=<aside)/s)![0];
+
+const ascendancyPart = /<section aria-labelledby="ascendancy-skills".*?<\/section>/s;
+/** The rows of the open groups. */
+const rowsOf = (markup: string) => allRows(markup.replace(ascendancyPart, ""));
+function allRows(markup: string) {
+  return [...markup.matchAll(/<li class="flex flex-wrap items-center gap-x-4.*?<\/li>/gs)].map(([row]) => ({
+    name: text(row.match(/<button[^>]*>([^<]*)<\/button>/)![1]!).trim(),
+    chips: [...row.matchAll(/<span class="rounded-sm bg-card[^>]*>([^<]*)</g)].map((match) => match[1]!),
+    button: row.match(/<button[^>]*aria-label="(?:Added: |Add )[^>]*>/)![0],
+    text: text(row),
+  }));
 }
 
-function render(choices: BuildChoices, result = build(choices)) {
-  return renderToStaticMarkup(
-    <Preview
-      result={result}
-      requestedMainSkill={choices.mainSkill}
-      mainSkillMessage={mainSkillIssue(result, data.rules.weaponRequirements)}
-      variantNames={new Set()}
-      skillLabels={new Map()}
-    />,
+/** The values that the sections of the page get. */
+function planner(state: Patch, snapshot: PreviewData = data) {
+  let values: ReturnType<typeof usePlanner> | undefined;
+  function Probe() {
+    values = usePlanner({ status: "ready", data: snapshot }, state);
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  return values!;
+}
+/** The information box of one record. */
+const boxOf = (choices: Partial<BuildChoices>, label: string, snapshot: PreviewData = data) =>
+  text(
+    renderToStaticMarkup(
+      <SkillInfoContent info={planner(stateWith(choices), snapshot).info.skill(optionOf(label).skill.id)!} />,
+    ),
   );
-}
 
-describe("preview presentation with local data", () => {
-  beforeAll(() => {
-    data = loadLocalPreviewData();
+describe("the steps, the panel and the bar", () => {
+  const form = html({ ...stateWith(arc), view: "form" });
+  const list = listPage(arc);
+
+  it("shows the position, and has no button for a guide", () => {
+    expect(form).toMatch(/<span aria-current="step"[^>]*>1\. Your choices<\/span>/);
+    expect(form).toMatch(/<button[^>]*type="submit"[^>]*form="build-choices"[^>]*>2\. Skills<\/button>/);
+    expect(list).toMatch(/<button[^>]*>1\. Your choices<\/button>/);
+    expect(list).toMatch(/<span aria-current="step"[^>]*>2\. Skills<\/span>/);
+    for (const page of [form, list]) {
+      expect(text(page)).toContain("The guide is not available yet.");
+      expect(page).not.toMatch(/<button[^>]*>[^<]*guide/i);
+    }
   });
 
-  it("always shows the shared label of the record in the closed row", () => {
-    const herald = new Set(["Herald of Ash", "Lightning Arrow"]);
-    const closedRows = (weapon: string) => {
-      const all = build({
-        ...initialChoices,
-        weapon,
-        preferences: [
-          { mechanic: "Fire", weight: "high" },
-          { mechanic: "Lightning", weight: "low" },
-        ],
-      });
-      const result = {
-        ...all,
-        ranking: { ...all.ranking, rows: all.ranking.rows.filter((row) => herald.has(row.name)) },
-      };
-      const html = renderToStaticMarkup(
-        <Preview
-          result={result}
-          requestedMainSkill=""
-          variantNames={new Set()}
-          skillLabels={skillOptionLabels(data)}
-        />,
+  it("disables step 2 and the button only for a reason that the page shows", () => {
+    const blocked = html({ ...stateWith({ ...arc, neverUse: ["Lightning"], preferences: [] }), view: "form" });
+    for (const name of ["2\\. Skills", "Preview skills"]) {
+      expect(blocked).toMatch(
+        new RegExp(`<button(?=[^>]*disabled="")(?=[^>]*aria-describedby="never-use-conflict")[^>]*>${name}<`),
       );
-      const shown = [
-        ...html.slice(html.indexOf("<ol")).matchAll(/<summary.*?<span class="font-semibold[^>]*>([^<]*)</g),
-      ].map((match) => match[1]!);
-      expect(shown).toHaveLength(result.ranking.rows.length);
-      return new Map(result.ranking.rows.map((row, index) => [row.id, shown[index]!]));
+      expect(form).not.toMatch(new RegExp(`<button[^>]*disabled=""[^>]*>${name}<`));
+    }
+    expect(blocked).toContain('id="never-use-conflict"');
+  });
+
+  it("replaces the form with the list, and shows the build beside both", () => {
+    expect(form).toContain('<form id="build-choices"');
+    expect(form).not.toContain("Find and add a skill");
+    expect(list).not.toContain("<form");
+    expect(text(panelOf(form))).toContain("Preview skills");
+    expect(text(panelOf(list))).toContain("Edit choices");
+    for (const page of [form, list]) {
+      const panel = text(panelOf(page));
+      for (const part of ["Your build", "Arc", "Monk / Martial Artist", "Quarterstaves", "Chaining High", "Lightning Medium"])
+        expect(panel).toContain(part);
+    }
+  });
+
+  it("has the status with an icon in the panel and in the bar, above the part that scrolls", () => {
+    const panel = panelOf(list);
+    expect(panel.slice(0, panel.indexOf("<dl"))).toMatch(
+      /Your build<\/h2>.*id="preview-status" role="status"[^>]*><svg.*No conflict found\..*Edit choices/s,
+    );
+    expect(panel).toMatch(/<dl class="[^"]*min-\[900px\]:overflow-y-auto/);
+    const bar = list.slice(list.indexOf("</aside>"));
+    expect(bar).toMatch(/<div class="sticky bottom-0[^"]*min-\[900px\]:hidden"><p role="status"[^>]*><svg.*Edit choices/s);
+  });
+
+  it("uses each ID one time", () => {
+    const conflict = { ...arc, characterClass: "Duelist", ascendancy: "Knight", mainSkill: "Demon Form" };
+    for (const page of [form, list, listPage({}), listPage(conflict), listPage({ ...arc, neverUse: ["Lightning"] })]) {
+      const ids = [...page.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]!);
+      expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+    }
+  });
+
+  it("shows the GGG notice at the bottom, also before the data is there", () => {
+    const footer =
+      /<footer[^>]*>This product isn't affiliated with or endorsed by Grinding Gear Games in any way\.<\/footer><\/main>/;
+    expect(list.replaceAll("&#x27;", "'")).toMatch(footer);
+    vi.stubGlobal("document", { getElementById: () => null });
+    try {
+      const loading = renderToStaticMarkup(<App />).replaceAll("&#x27;", "'");
+      expect(loading).toContain("Loading the game data snapshot.");
+      expect(loading).toMatch(footer);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("the skill list", () => {
+  it("shows the groups of the Arc example, the first two open with 15 skills", () => {
+    const page = listPage(arc);
+    const headings = [...page.matchAll(/aria-expanded="(true|false)" aria-controls="group-(\w+)"/g)].map((match) => [
+      match[2],
+      match[1],
+    ]);
+    expect(headings).toEqual([
+      ["full", "true"],
+      ["strong", "true"],
+      ["partial", "false"],
+      ["none", "false"],
+    ]);
+    const words = text(page);
+    expect(words).toContain("87 skills match what you like 326 skills in the list.");
+    expect(words).toContain("It shows how well a skill matches, not how strong it is.");
+    for (const heading of ["Matches all 3 5 skills", "Strong match 14 skills", "Partial match 68 skills"])
+      expect(words).toContain(heading);
+    expect(words).toContain("No match, but you can add them 239 skills · score 0");
+    expect(rowsOf(page)).toHaveLength(19);
+    expect(words).not.toContain("Show 15 more");
+    expect(words).toContain("220 skills are not in the list, because you cannot use them with Quarterstaves.");
+  });
+
+  it("shows more skills, and says how many are left", () => {
+    const start = listPage(arc, { open: { full: false, strong: false, partial: true } });
+    expect(rowsOf(start)).toHaveLength(15);
+    expect(text(start)).toContain("Showing 15 of 68 skills. 53 more skills in this group. Show 15 more");
+    const all = listPage(arc, { open: { full: false, strong: false, partial: true }, limits: { partial: 75 } });
+    expect(rowsOf(all)).toHaveLength(68);
+    expect(text(all)).toContain("Showing 68 of 68 skills.");
+    expect(text(all)).not.toMatch(/Show \d+ more/);
+  });
+
+  it("shows an added skill at its place, in the panel, and with Undo after the search menu", () => {
+    const [first] = rowsOf(listPage(arc));
+    const option = optionOf(first!.name);
+    const added = { id: option.skill.id, label: option.label };
+    const choices = { ...arc, additionalSkills: [add(first!.name)] };
+    const page = listPage(choices, { added: { ...added, from: "menu" } });
+    const [row] = rowsOf(page);
+    expect(row).toMatchObject({ name: first!.name, button: expect.stringContaining(`Added: ${first!.name}`) });
+    expect(text(panelOf(page))).toContain(`${first!.name} Must use`);
+    expect(text(page)).toContain(`${first!.name} is in your build. Undo`);
+    // After "Add" in the row, the row itself says "Added". The text is there for a screen reader.
+    const byRow = listPage(choices, { added: { ...added, from: "row" } });
+    expect(byRow).toMatch(/<div role="status" class="sr-only"><span/);
+    expect(text(byRow)).not.toContain("Undo");
+  });
+
+  it("shows the skills of other ascendancies with their name and a disabled button", () => {
+    expect(text(listPage(arc))).toContain("Show 80 skills of other ascendancies");
+    const filters = { mechanics: [], source: "ascendancy" as const, otherAscendancies: true };
+    const open = { full: true, strong: true, partial: true, none: true };
+    const page = listPage(arc, { filters, open, limits: { partial: 600, none: 600 } });
+    const other = rowsOf(page).filter((row) => row.text.includes("Needs "));
+    expect(other.length).toBeGreaterThan(0);
+    for (const row of rowsOf(page)) expect(row.button.includes('disabled=""')).toBe(row.text.includes("Needs "));
+    expect(text(page)).toContain("Hide skills of other ascendancies");
+  });
+
+  it("has no list without a preference, and the search is there", () => {
+    const words = text(listPage({}));
+    expect(words).toContain("Add a preference to see matching skills.");
+    expect(words).toContain("Find and add a skill");
+    expect(words).toContain("You did not select a main skill yet.");
+    for (const absent of ["Showing", "not in the list, because", "Show only skills with", "Matches all"])
+      expect(words).not.toContain(absent);
+    expect(rowsOf(listPage({}))).toEqual([]);
+    expect(planner(stateWith({})).list!.search.options.length).toBeGreaterThan(600);
+  });
+
+  it("shows no part of a list with an ascendancy and a weapon but no preference", () => {
+    const filters = { mechanics: ["Chaining"], source: "item" as const, otherAscendancies: true };
+    for (const list of [{}, { filters }]) {
+      const words = text(contentOf(listPage({ ...arc, preferences: [] }, list)));
+      expect(words).toContain("Add a preference to see matching skills.");
+      for (const absent of ["other ascendancies", "Where it comes from", "Show only skills with", "in the list", "current filters", "Weapon compatibility:"])
+        expect(words, absent).not.toContain(absent);
+    }
+    // A list that hides each skill still offers the button.
+    expect(text(listPage(arc, { filters: { ...filters, source: "all", otherAscendancies: false } }))).toMatch(
+      /Show \d+ skills? of other ascendancies/,
+    );
+  });
+
+  it("does not say that it removed skills when no weapon is selected", () => {
+    expect(text(listPage({ ...arc, weapon: "" }))).not.toContain("because you cannot use");
+  });
+
+  it("names a preference that gives no points, with the reason", () => {
+    const unknown = "Unrecognised mechanic fixture";
+    const words = text(listPage({ preferences: [pick("Fire"), pick(unknown), pick("Cast")] }));
+    const page = listPage({ preferences: [pick("Cast")] });
+    expect(page).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>Cast<\/button> gives no points\./);
+    expect(words).toContain(`${unknown} gives no points. `);
+    expect(words).toContain("The tool does not know this name.");
+    expect(words).toContain("Cast gives no points. ");
+    expect(words).toContain("The data has a skill tag with this name, but the tool cannot use it.");
+    expect(words).toContain("Has Fire");
+    expect(text(listPage({ preferences: [pick(unknown)] }))).toContain("The preview cannot score your preferences.");
+  });
+
+  it("explains the star only when the list has a text match", () => {
+    const note = "* means a text match with unconfirmed conditions. ";
+    const head = (mechanic: string) => {
+      const words = text(contentOf(listPage({ preferences: [pick(mechanic)] })));
+      return words.slice(words.indexOf("Skills with the same score"), words.indexOf("Show only skills with"));
     };
-    const [gem, unique] = ["Metadata/Items/Gems/SkillGemHeraldOfAsh", "Metadata/Items/Gems/UniqueSkillGemHeraldOfAsh"];
-    // With this weapon, only the unique record is in the list. The plain name would show it as the gem.
-    const staves = closedRows("Staves");
-    expect([staves.get(gem), staves.get(unique)]).toEqual([undefined, "Herald of Ash · Unique item, name unknown"]);
-    const bows = closedRows("Bows");
-    expect([bows.get(gem), bows.get(unique)]).toEqual(["Herald of Ash", "Herald of Ash · Unique item, name unknown"]);
-    // This skill has one record.
-    const one = data.objects.skills.filter((skill) => skill.displayName === "Lightning Arrow");
-    expect(one).toHaveLength(1);
-    expect(bows.get(one[0]!.id)).toBe("Lightning Arrow");
+    expect(head("Bleeding")).toContain(note);
+    expect(head("Attack Speed")).not.toContain(note);
   });
 
-  it.each(["required", "interested"] as const)(
-    "keeps Holyflame Link in its %s role and reports no suggested match",
-    (mode) => {
-      const preferences = [{ mechanic: "Link", weight: "medium" as const }];
-      const baseline = build({ ...initialChoices, preferences });
-      const recordId = "Metadata/Items/Gem/SkillGemHolyflameLink";
-      expect(baseline.ranking.rows.find((row) => row.id === recordId)?.matches).toEqual([
-        expect.objectContaining({ preference: "Link" }),
-      ]);
+  it("shows the match labels of the additional-skill menu, four at most", () => {
+    const preferences = [...three, pick("AoE"), pick("Projectile", "medium"), pick("Duration", "low"), pick("Spell")];
+    const { rows } = scoreAdditionalSkills(data, preferences);
+    const shown = rowsOf(listPage({ ...arc, preferences }));
+    expect(shown.length).toBeGreaterThan(10);
+    for (const row of shown) {
+      const labels = preferenceMatchLabels(rows.get(optionOf(row.name).skill.id)!.matches).map((label) => label.shortLabel);
+      expect(row.chips, row.name).toEqual(labels.slice(0, 4));
+      if (labels.length > 4) expect(row.text).toContain(`+${labels.length - 4} more`);
+    }
+    expect(shown.some(({ text: words }) => /\+\d more/.test(words))).toBe(true);
+  });
 
-      const choices = {
-        ...initialChoices,
-        preferences,
-        additionalSkills: [{ name: "Holyflame Link", mode, selection: { recordId, snapshotId: data.snapshotId } }],
-      };
-      const result = build(choices);
-      expect(result.ranking.rows.map(({ id, score }) => [id, score])).toEqual(
-        baseline.ranking.rows.filter(({ id }) => id !== recordId).map(({ id, score }) => [id, score]),
-      );
-      const markup = render(choices, result);
-      expect(markup).toContain("Holyflame Link");
-      expect(markup).toContain(mode === "required" ? "Must use" : "Interested in");
-      expect(markup).toContain("Link</strong>:  No suggested skill matches.");
-      expect(markup).toContain("No suggested skill matches your preferences. Change a preference or another choice.");
+  it("keeps the evidence of a match in the box, not in the row", () => {
+    const page = contentOf(listPage({ preferences: [pick("Attack Speed")] }));
+    expect(page).not.toContain("increased Attack Speed”");
+    expect(text(page)).not.toContain("Description");
+    expect(boxOf({ preferences: [pick("Attack Speed")] }, "War Banner")).toContain("increased Attack Speed”");
+  });
+
+  it("has the snapshot and the counts at the end, closed", () => {
+    const page = listPage(arc);
+    expect(page).toMatch(/<details class="[^"]*"><summary[^>]*>(?:(?!<\/summary>).)*Preview details/s);
+    expect(text(page)).toMatch(/Weapon compatibility: \d+ usable, 220 not usable, \d+ unknown\./);
+    expect(text(contentOf(page))).toContain(`Snapshot ${data.snapshotId}`);
+  });
+});
+
+describe("the menus", () => {
+  it("disables each search result with a reason, after the skills that the player can add", () => {
+    const { search } = planner(stateWith({ ...arc, additionalSkills: [add("Ice Strike")] })).list!;
+    const reasonOf = (label: string) => [search.unavailable!.has(label), search.details!.get(label)!.reason];
+    expect(reasonOf("Arc")).toEqual([true, "Your main skill"]);
+    expect(reasonOf("Ice Strike")).toEqual([true, "Added"]);
+    expect(reasonOf("Blood Boil")).toEqual([true, "Needs Ritualist"]);
+    expect(reasonOf("Lightning Arrow")).toEqual([true, "Not usable with Quarterstaves"]);
+    expect(search.dividerBefore).toHaveLength(2);
+    const first = search.options.indexOf(search.dividerBefore!.at(-1)!);
+    expect(search.options.slice(0, first).some((label) => search.unavailable!.has(label))).toBe(false);
+    expect(search.options.slice(first).every((label) => search.unavailable!.has(label))).toBe(true);
+  });
+
+  it("opens the main skill menu with the records of a name that has more than one source (C1)", () => {
+    const first = (mainSkill: string) => planner({ ...stateWith({ mainSkill }), view: "form" }).skills.mainSkill.firstOptions;
+    expect(first("Parry")!.length).toBeGreaterThan(1);
+    expect(first("Parry")!.every((label) => label.startsWith("Parry"))).toBe(true);
+    expect(first("Arc")).toBeUndefined();
+  });
+});
+
+describe("a change in the list", () => {
+  it("uses the controls and the state of the form for the preferences", () => {
+    const state = stateWith(arc);
+    // React makes some IDs from the position on the page.
+    const controls = (page: string) =>
+      page.match(/id="preference-0-weight".*?(?=id="never-use-draft")/s)![0].replace(/_R_\w+_/g, "");
+    expect(controls(html(state))).toBe(controls(html({ ...state, view: "form" })));
+  });
+
+  it("gives a new list for the choices of now, without an update", () => {
+    // The state has no result of its own, or an old one.
+    for (const submission of [{ status: "initial" as const }, { status: "edited" as const }]) {
+      const words = text(html({ ...stateWith({ ...arc, preferences: [pick("Chaining")] }), submission }));
+      expect(words).toContain("Has Chaining");
+      expect(words).not.toContain("Update preview");
+      expect(words).not.toMatch(/Strong match \d|Partial match \d/);
+    }
+  });
+
+  it("keeps only the skills with a selected mechanic, and does not change the build", () => {
+    const state = stateWith(arc, { filters: { mechanics: ["Chaining"], source: "all", otherAscendancies: false } });
+    const page = html(state);
+    const rows = rowsOf(page);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every(({ chips }) => chips.some((chip) => chip.startsWith("Chaining")))).toBe(true);
+    expect(page).toMatch(/<button[^>]*aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Chaining/);
+    expect(panelOf(page)).toBe(panelOf(listPage(arc)));
+    // The preference goes away, so the filter does also.
+    const without = withPatch(state, { choices: { ...state.choices, preferences: three.slice(1) } });
+    expect(without.list.filters.mechanics).toEqual([]);
+  });
+});
+
+describe("a conflict in the list", () => {
+  it.each([
+    {
+      name: "the weapon",
+      choices: { mainSkill: "Fulmination", weapon: "Dagger", offHand: "Wand", preferences: three },
+      texts: ["Fulmination"],
     },
-  );
-
-  it("distinguishes a match outside the display limit from an unscorable preference", () => {
-    const choices: BuildChoices = {
-      ...initialChoices,
-      preferences: [
-        { mechanic: "Attack", weight: "high" },
-        { mechanic: "Link", weight: "low" },
-        { mechanic: "Unrecognised mechanic fixture", weight: "medium" },
-      ],
-    };
-    const all = build(choices);
-    const matchesLink = (row: (typeof all.ranking.rows)[number]) =>
-      row.matches.some(({ preference }) => preference === "Link");
-    expect(suggestionList(all.ranking).rows.some(matchesLink)).toBe(false);
-    expect(all.ranking.rows.some(matchesLink)).toBe(true);
-
-    const markup = render(choices, all);
-    expect(markup).toContain("Attack</strong>:  Matches suggested skills.");
-    expect(markup).toContain("group-open:hidden");
-    expect(markup).toContain("Link</strong>:  Matches suggested skills.");
-    const disclosure = markup.indexOf("<details");
-    expect(disclosure).toBeGreaterThan(0);
-    expect(markup.slice(0, disclosure)).toContain(
-      "Unrecognised mechanic fixture</strong>:  The preview cannot score this preference.",
-    );
-    expect(markup).toContain("(+4)");
+    {
+      name: "the weapon of the main skill",
+      choices: { mainSkill: "Ice Strike", weapon: "Dagger", preferences: three },
+      texts: ["Ice Strike can’t be used with the selected equipment."],
+    },
+    {
+      name: "the ascendancy",
+      choices: { characterClass: "Duelist", ascendancy: "Knight", mainSkill: "Demon Form", preferences: three },
+      texts: ["Demon Form requires Witch / Infernalist.", "Switch to Witch / Infernalist"],
+    },
+    {
+      name: "two ascendancies",
+      choices: { mainSkill: "Demon Form", additionalSkills: [add("Hollow Form")], preferences: three },
+      texts: ["The required skills need different ascendancies."],
+    },
+    {
+      name: "a Never use",
+      choices: { ...arc, neverUse: ["Lightning"], preferences: [pick("Chaining")] },
+      texts: ["Arc has the mechanic Lightning, but you said “Never use”.", "Allow Lightning", "Change main skill"],
+    },
+  ])("hides the list and shows the reason and its actions for $name", ({ choices, texts }) => {
+    const page = listPage(choices);
+    const words = text(contentOf(page));
+    for (const reason of texts) expect(words).toContain(reason);
+    for (const absent of ["Find and add a skill", "Where it comes from", "Preview details"])
+      expect(words).not.toContain(absent);
+    expect(rowsOf(page)).toEqual([]);
+    expect(words).toContain("Change what you like");
+    expect(text(panelOf(page))).toContain("Preview blocked. Review the conflicts.");
+    expect(text(panelOf(page))).toContain(choices.mainSkill!);
   });
 
-  it("shows source conditions for text-derived matches inside the skill disclosure without changing scores", () => {
-    const choices: BuildChoices = {
-      ...initialChoices,
-      preferences: [
-        { mechanic: "AoE", weight: "high" },
-        { mechanic: "Fire", weight: "high" },
-      ],
-    };
-    const result = build(choices);
-    const acid = result.ranking.rows.find(({ name }) => name === "Acidic Concoction");
-    if (!acid) throw new Error("Expected Acidic Concoction");
-    expect(acid.score).toBe(8);
-    expect(acid.matches).toEqual(
-      expect.arrayContaining([expect.objectContaining({ preference: "Fire", evidence: "added", points: 4 })]),
-    );
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [acid] } });
-    expect(markup).toContain("cloud will explode if hit by a Detonator Skill");
-    expect(markup).toContain(
-      "A hit on a poisoned enemy can create a gas cloud. A Detonator can explode the cloud for Fire damage.",
-    );
-    expect(markup).toContain('matches a skill tag <span class="tabular-nums text-secondary-foreground">(+4)</span>');
-    expect(markup).toContain("target that is Poisoned");
-    expect(markup).toContain("Matches can have conditions. The preview does not check them");
-    expect(markup.indexOf("Skill description")).toBeGreaterThan(
-      markup.indexOf("</summary>", markup.indexOf("Acidic Concoction")),
-    );
-    expect(markup).not.toContain("[Detonator]");
+  it("names each conflict one time", () => {
+    const cases: [Partial<BuildChoices>, string][] = [
+      [{ mainSkill: "Ice Strike", weapon: "Dagger" }, "Ice Strike can’t be used with"],
+      [{ ...arc, neverUse: ["Lightning"], preferences: [] }, "Arc has the mechanic Lightning"],
+      [{ characterClass: "Duelist", ascendancy: "Knight", mainSkill: "Demon Form" }, "Demon Form requires Witch"],
+    ];
+    for (const [choices, reason] of cases)
+      expect(text(contentOf(listPage(choices))).split(reason), reason).toHaveLength(2);
+  });
 
-    const differentSnapshot = render(choices, {
-      ...result,
-      ranking: {
-        ...result.ranking,
-        snapshot: { ...result.ranking.snapshot, snapshotId: "different-source" },
-        rows: [acid],
-      },
+  it("offers Undo for the added skill that made the conflict", () => {
+    const option = optionOf("Hollow Form");
+    const page = listPage(
+      { mainSkill: "Demon Form", additionalSkills: [add("Hollow Form")] },
+      { added: { id: option.skill.id, label: option.label, from: "row" } },
+    );
+    expect(text(contentOf(page))).toContain("Hollow Form is in your build. Undo");
+  });
+
+  it("keeps the list for a skill that the player is only interested in, with a warning in the panel", () => {
+    const page = listPage({
+      characterClass: "Duelist",
+      ascendancy: "Knight",
+      additionalSkills: [add("Demon Form", "interested")],
+      preferences: three,
     });
-    expect(differentSnapshot).not.toContain(
-      "A hit on a poisoned enemy can create a gas cloud. A Detonator can explode the cloud for Fire damage.",
-    );
-    expect(differentSnapshot).toContain("The preview cannot confirm the conditions for this match.");
+    expect(rowsOf(page).length).toBeGreaterThan(0);
+    expect(text(panelOf(page))).toContain("Demon Form Interested in Warning: Demon Form requires Witch / Infernalist.");
+  });
+});
 
-    const ball = result.ranking.rows.find(({ name }) => name === "Ball Lightning");
-    if (!ball) throw new Error("Expected Ball Lightning");
-    const ballMarkup = render(choices, { ...result, ranking: { ...result.ranking, rows: [ball] } });
-    expect(ballMarkup).toContain("Consumes a Fire Infusion");
-    expect(ballMarkup).toContain("The skill consumes a Fire Infusion to create Ignited Ground and a Fire explosion.");
-
-    const noDescription = new Map(result.labelsById);
-    noDescription.set(acid.id, { ...noDescription.get(acid.id)!, descriptions: [] });
-    const missingMarkup = render(choices, {
-      ...result,
-      labelsById: noDescription,
-      ranking: { ...result.ranking, rows: [acid] },
-    });
-    expect(missingMarkup).toContain("No description is available in this snapshot.");
+describe("the main skill above the list", () => {
+  it("shows the full label of the selected record in the list and in the panel", () => {
+    const label = "Spark · Triggered by Earthbound";
+    const { name, selection } = add(label);
+    const page = listPage({ mainSkill: name, mainSkillSelection: selection, preferences: three });
+    const words = text(contentOf(page));
+    expect(words).toContain(`Your main skill ${label}`);
+    expect(text(panelOf(page))).toContain(`Main skill ${label}`);
+    expect(text(panelOf(listPage({ additionalSkills: [add(label, "interested")] })))).toContain(`${label} Interested in`);
   });
 
-  it("does not present an unreviewed text-match reason as confirmed", () => {
-    const choices: BuildChoices = { ...initialChoices, preferences: [{ mechanic: "Fire", weight: "high" }] };
-    const result = build(choices);
-    const row = result.ranking.rows.find(({ name }) => name === "Blazing Vortex");
-    if (!row) throw new Error("Expected Blazing Vortex");
-    expect(row.matches).toEqual(expect.arrayContaining([expect.objectContaining({ evidence: "added" })]));
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [row] } });
-    expect(markup).toContain("The preview cannot confirm the conditions for this match.");
-    expect(markup).not.toContain("The skill deals this damage type.");
+  it("gives the state of the weapon and of the off-hand", () => {
+    expect(text(contentOf(listPage(arc)))).toContain("Your main skill Arc Skill gem Works with your equipment");
+    const pair = text(contentOf(listPage({ mainSkill: "Arc", weapon: "Wands", offHand: "Foci" })));
+    expect(pair).toContain("Off-hand applied.");
   });
+});
 
-  it("shows the skill description without a text-derived preference match", () => {
-    const choices: BuildChoices = { ...initialChoices, preferences: [{ mechanic: "AoE", weight: "high" }] };
-    const result = build(choices);
-    const acid = result.ranking.rows.find(({ name }) => name === "Acidic Concoction");
-    if (!acid) throw new Error("Expected Acidic Concoction");
-    expect(acid.matches).toEqual([expect.objectContaining({ preference: "AoE", evidence: "tag" })]);
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [acid] } });
-    expect(markup).toContain("Skill description");
-    expect(markup).toContain("cloud will explode if hit by a Detonator Skill");
-    expect(markup).not.toContain(
-      "A hit on a poisoned enemy can create a gas cloud. A Detonator can explode the cloud for Fire damage.",
-    );
-    expect(markup).not.toContain("The preview cannot confirm the conditions for this match.");
-  });
-
-  it("treats blank source descriptions as unavailable", () => {
-    const choices: BuildChoices = { ...initialChoices, preferences: [{ mechanic: "AoE", weight: "high" }] };
-    const altered: PreviewData = {
-      ...data,
-      objects: {
-        ...data.objects,
-        skills: data.objects.skills.map((skill) =>
-          skill.displayName !== "Acidic Concoction"
-            ? skill
-            : {
-                ...skill,
-                grantedSkills: skill.grantedSkills.map((grant) => ({ ...grant, description: "  " })),
-              },
-        ),
-      },
-    };
-    const result = previewSkills(toBuildIntent(choices), altered, 1000);
-    if (!result.ok) throw new Error("Expected preview");
-    const acid = result.ranking.rows.find(({ name }) => name === "Acidic Concoction");
-    if (!acid) throw new Error("Expected Acidic Concoction");
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [acid] } });
-    expect(markup).toContain("No description is available in this snapshot.");
-  });
-
-  it("retains the Main Skill on an equipment conflict and hides the ranked results", () => {
-    const choices = { ...initialChoices, mainSkill: "Fulmination", weapon: "Dagger", offHand: "Wand" };
-    const markup = render(choices);
-    expect(markup).toContain("Required main skill");
-    expect(markup).toContain("Fulmination");
-    expect(markup).toContain("Blocking conflict");
-    expect(markup).not.toContain("Skills to consider");
-    expect(markup).not.toContain("Showing 0 of");
-    expect(markup).toContain("Preview details");
-    expect(markup).toContain(data.snapshotId);
-  });
-
+describe("the information box", () => {
   it.each([
     ["Pestilent Volley", "Fire", "Knives lodged in a poisoned enemy create a gas cloud."],
     ["Rend", "Lightning", "The skill can consume a Power Charge"],
@@ -265,264 +455,181 @@ describe("preview presentation with local data", () => {
     ["Blade Plunge", "Lightning", "Chaining Lightning beams can charge the blades"],
     ["Gas Arrow", "Detonator", "A Detonator can explode the gas cloud."],
     ["Oil Grenade", "Detonator", "A Detonator or Ignited Ground can ignite the Oil."],
-  ])("explains the recorded %s match for %s", (skill, mechanic, explanation) => {
-    const choices: BuildChoices = { ...initialChoices, preferences: [{ mechanic, weight: "high" }] };
-    const result = build(choices);
-    const row = result.ranking.rows.find(({ name }) => name === skill);
-    if (!row) throw new Error(`Expected ${skill}`);
-    expect(row.matches.some((match) => match.preference === mechanic)).toBe(true);
-    expect(render(choices, { ...result, ranking: { ...result.ranking, rows: [row] } })).toContain(explanation);
+    ["Ball Lightning", "Fire", "The skill consumes a Fire Infusion to create Ignited Ground and a Fire explosion."],
+  ])("explains the match of %s with %s", (label, mechanic, explanation) => {
+    expect(boxOf({ preferences: [pick(mechanic)] }, label)).toContain(explanation);
   });
 
-  it("shows separate acquisition badges for Alchemist's Boon without a generic weapon warning", () => {
-    const choices: BuildChoices = {
-      ...initialChoices,
-      weapon: "Dagger",
-      preferences: [{ mechanic: "Buff", weight: "high" }],
+  it("shows the reason of a text match, and says when the reason is not reviewed", () => {
+    const REASON = "A hit on a poisoned enemy can create a gas cloud. A Detonator can explode the cloud for Fire damage.";
+    const UNCONFIRMED = "The preview cannot confirm the conditions for this match.";
+    const choices = { preferences: [pick("AoE"), pick("Fire"), pick("Cold")] };
+    const box = boxOf(choices, "Acidic Concoction");
+    expect(box).toContain("AoE +4: matches a skill tag.");
+    expect(box).toContain(REASON);
+    expect(box).toContain("cloud will explode if hit by a Detonator Skill");
+    expect(box).toContain("Matches can have conditions.");
+    expect(box).toContain("Does not match Cold");
+    expect(box).not.toContain("[Detonator]");
+    const unreviewed = boxOf({ preferences: [pick("Fire")] }, "Blazing Vortex");
+    expect(unreviewed).toContain(UNCONFIRMED);
+    expect(unreviewed).not.toContain("The skill deals this damage type.");
+  });
+
+  it("says so when the snapshot has no description", () => {
+    const { id } = optionOf("Acidic Concoction").skill;
+    const skills = data.objects.skills.map((skill) =>
+      skill.id !== id
+        ? skill
+        : { ...skill, grantedSkills: skill.grantedSkills.map((grant) => ({ ...grant, description: "  " })) },
+    );
+    const NONE = "No description is available in this snapshot.";
+    expect(boxOf({}, "Acidic Concoction", { ...data, objects: { ...data.objects, skills } })).toContain(NONE);
+    expect(boxOf({}, "Acidic Concoction")).not.toContain(NONE);
+  });
+
+  it("shows each source, the gem level and a stated weapon need, and no unknown need", () => {
+    const boon = boxOf({ weapon: "Dagger" }, "Alchemist's Boon");
+    expect(boon).toContain("Uncut Spirit Gem (Level 4), Lament Amulet");
+    expect(boon).not.toContain("not stated");
+    expect(boxOf({}, "Ice Strike")).toMatch(/Skill gem · Gem level \d+ .*Needs Quarterstaff/);
+    const mage = boxOf({}, "Skeletal Frost Mage");
+    expect(mage).toContain("Skill gem");
+    expect(mage).not.toContain("Uncut Spirit Gem");
+    expect(boxOf({}, "Spark · Triggered by Earthbound")).toContain("You do not press it.");
+  });
+
+  it("shows the definition of a mechanic, the number of skills and the main skill", () => {
+    const { info } = planner(stateWith(arc));
+    const box = (name: string) => text(renderToStaticMarkup(<MechanicInfoContent info={info.mechanic(name)!} />));
+    expect(box("Chaining")).toMatch(/Chaining Effects that Chain .* \d+ skills have it\. Your main skill Arc has Chaining\./);
+    expect(box("Link")).toContain("No definition is available in this snapshot.");
+    expect(box("Cast")).toContain("The preview cannot check which skills have this mechanic.");
+  });
+
+  it("says when the data states no weapon need, by the rule of the list row", () => {
+    const { info } = planner(stateWith({ mainSkill: "Arc", characterClass: "Monk", ascendancy: "Martial Artist" }));
+    const unstated = menus.additional.filter(({ skill }) => skill.displayName !== "Arc" && info.skill(skill.id)!.weaponNotStated);
+    expect(unstated).toHaveLength(137);
+    const NOT_STATED = "The data does not state a weapon need.";
+    expect(boxOf({}, unstated[0]!.label)).toContain(NOT_STATED);
+    expect(boxOf({}, "Alchemist's Boon")).not.toContain(NOT_STATED);
+    expect(boxOf({}, "Ice Strike")).not.toContain(NOT_STATED);
+    // Each row of a list with a weapon that has an unknown answer agrees with its box.
+    const list = planner(stateWith(arc));
+    const { ranking, labelsById } = list.list!.result!;
+    const stated = ranking.rows.filter(({ weapon, needs }) => weapon === "unknown" && needs.includes("weapon: not stated"));
+    expect(stated.length).toBeGreaterThan(0);
+    for (const { id, name } of stated)
+      expect(list.info.skill(id)!.weaponNotStated, name).toBe(labelsById.get(id)!.showUnknownWeapon);
+  });
+
+  it("has the same content in the form and in the list", () => {
+    const boxes = (view: "form" | "list") => {
+      const { info } = planner({ ...stateWith({ ...arc, neverUse: ["Minion"] }), view });
+      return menus.additional.map(({ skill }) => info.skill(skill.id)!);
     };
-    const result = build(choices);
-    const boon = result.ranking.rows.find(({ name }) => name === "Alchemist's Boon");
-    if (boon === undefined) throw new Error("Expected Alchemist's Boon in the ranked skills");
-    expect(boon.weapon).toBe("unknown");
-    expect(result.labelsById.get(boon.id)).toMatchObject({
-      sources: ["Uncut Spirit Gem (Level 4)", "Lament Amulet"],
-      needs: [],
-      showUnknownWeapon: false,
-    });
-
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [boon] } });
-    expect(markup).toContain("Uncut Spirit Gem (Level 4)</span>");
-    expect(markup).toContain("Lament Amulet</span>");
-    expect(markup).not.toContain("Weapon compatibility unknown");
-    expect(markup).not.toContain("weapon: not stated");
+    const form = boxes("form");
+    expect(form).toEqual(boxes("list"));
+    const herald = form.find(({ label }) => label === "Herald of Ash · Unique item, name unknown")!;
+    expect(herald.notes).toContain("The snapshot records a unique-item source. Its availability is unverified.");
+    expect(form.some(({ warnings }) => warnings.length > 0)).toBe(true);
   });
 
-  it("keeps a stated weapon requirement even when a skill has a gem source", () => {
-    const choices: BuildChoices = {
-      ...initialChoices,
-      weapon: "Quarterstaff",
-      preferences: [{ mechanic: "Attack", weight: "high" }],
-    };
-    const result = build(choices);
-    const ice = result.ranking.rows.find(({ name }) => name === "Ice Strike");
-    if (ice === undefined) throw new Error("Expected Ice Strike in the ranked skills");
-
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [ice] } });
-    expect(markup).toContain("Quarterstaff</span>");
-    expect(markup).toContain("Skill gem</span>");
+  it("keeps the notes and the rule warnings while the choices are not valid", () => {
+    const herald = "Herald of Ash · Unique item, name unknown";
+    // Fire stops nothing here, because the player is only interested in the skill.
+    const choices = { ...arc, additionalSkills: [add(herald, "interested")], neverUse: ["Fire"] };
+    const twice = { ...choices, preferences: [...three, pick("Lightning")] };
+    const formOf = (now: Partial<BuildChoices>) => planner({ ...stateWith(now), view: "form" });
+    const id = optionOf(herald).skill.id;
+    expect(formOf(twice).preferences.rows.at(-1)!.message).toMatch(/^Already selected above/);
+    const ice = optionOf("Herald of Ice · Unique item, name unknown").skill.id;
+    expect(formOf(twice).info.skill(ice)!.notes).toContain("The snapshot records a unique-item source. Its availability is unverified.");
+    const { notes, warnings } = formOf(twice).info.skill(id)!;
+    expect(warnings).toEqual(expect.arrayContaining(formOf(choices).additional.rows[0]!.warnings));
+    expect(warnings.length).toBeGreaterThan(0);
+    const valid = formOf(choices).info.skill(id)!;
+    expect({ notes, warnings }).toEqual({ notes: valid.notes, warnings: valid.warnings });
   });
 
-  it("uses a generic gem label when the uncut family has no source evidence", () => {
-    const choices = { ...initialChoices, mainSkill: "Skeletal Frost Mage" };
-    const result = build(choices);
-    const markup = render(choices, { ...result, ranking: { ...result.ranking, rows: [] } });
-    expect(markup).toContain("Skeletal Frost Mage");
-    expect(markup).toContain("Skill gem</span>");
-    expect(markup).not.toContain("Uncut Spirit Gem");
+  it("opens from each skill name and mechanic of the form, the list and the panel", () => {
+    const isTrigger = (page: string, name: string) =>
+      new RegExp(`<button[^>]*aria-haspopup="dialog"[^>]*decoration-dotted[^>]*>${name}</button>`).test(page);
+    const choices = { ...arc, additionalSkills: [add("Ice Strike")], neverUse: ["Minion"] };
+    const form = html({ ...stateWith(choices), view: "form" });
+    const list = listPage(choices);
+    for (const name of ["Ice Strike", "Chaining", "Minion"]) expect(isTrigger(form, name), name).toBe(true);
+    for (const name of ["Arc", "Ice Strike", "Chaining", "Minion", rowsOf(list)[0]!.name])
+      expect(isTrigger(list, name), name).toBe(true);
+    expect(isTrigger(panelOf(list), "Arc")).toBe(true);
+  });
+});
+
+describe("the skills of the ascendancy", () => {
+  const ownRows = (page: string) => allRows(page.match(ascendancyPart)?.[0] ?? "");
+  const names = ["Hollow Focus", "Hollow Form", "Hollow Resonance"];
+
+  it("are above the list with each filter and without a preference", () => {
+    const filters = { mechanics: ["Chaining"], source: "gem" as const, otherAscendancies: false };
+    const unarmed = { ...arc, mainSkill: "Ice Strike", weapon: "Unarmed" };
+    for (const page of [listPage(arc), listPage(arc, { filters }), listPage({ ...arc, preferences: [] }), listPage(unarmed)]) {
+      expect(ownRows(page).map(({ name }) => name).sort()).toEqual(names);
+      expect(ownRows(page).some(({ button }) => button.includes('disabled=""'))).toBe(false);
+      expect(page.indexOf('id="ascendancy-skills"')).toBeLessThan(page.indexOf('id="list-heading"'));
+    }
+    expect(ownRows(listPage(unarmed))[0]!.text).toContain("Weapon compatibility not checked");
+    expect(listPage({ preferences: three })).not.toContain('id="ascendancy-skills"');
   });
 
-  it("keeps the required Main Skill visible and blocks suggestions for a conflicting character", () => {
-    const choices = { ...initialChoices, characterClass: "Duelist", ascendancy: "Knight", mainSkill: "Demon Form" };
-    const result = build(choices);
-    expect(result.characterSources.blocking).toEqual(["Demon Form requires Witch / Infernalist."]);
-    expect(result.characterSources.common).toEqual([{ characterClass: "Witch", ascendancy: "Infernalist" }]);
-    const markup = render(choices, result);
-    expect(markup).toContain("Required main skill");
-    expect(markup).toContain("Demon Form requires Witch / Infernalist.");
-    expect(markup).not.toContain("Skills to consider");
-    const fixed = { ...choices, characterClass: "Witch", ascendancy: "Infernalist" };
-    expect(build(fixed).characterSources.blocking).toEqual([]);
-    expect(render(fixed)).toContain("Skills to consider");
-  });
-
-  it.each(["required", "interested"] as const)("reports an exclusive source for an additional %s skill", (mode) => {
-    const choices = {
-      ...initialChoices,
-      characterClass: "Duelist",
-      ascendancy: "Knight",
-      additionalSkills: [{ name: "Demon Form", mode }],
-    };
-    const result = build(choices);
-    const markup = render(choices, result);
-    expect(markup).toContain("Demon Form requires Witch / Infernalist.");
-    expect(result.characterSources.blocking.length).toBe(mode === "required" ? 1 : 0);
-    expect(markup.includes("Skills to consider")).toBe(mode === "interested");
-  });
-
-  it("blocks mutually exclusive required sources even when character choices are open", () => {
-    const choices = {
-      ...initialChoices,
-      mainSkill: "Demon Form",
-      additionalSkills: [{ name: "Hollow Form", mode: "required" as const }],
-    };
-    const result = build(choices);
-    expect(result.characterSources.common).toEqual([]);
-    expect(result.characterSources.blocking).toEqual([
-      "The required skills need different ascendancies. Remove a conflicting skill or change an additional skill to Interested in.",
-    ]);
-    expect(render(choices, result)).not.toContain("Skills to consider");
-  });
-
-  /** The page after "Preview skills": the names in the list and the visible text. */
-  function page(choices: BuildChoices) {
-    const markup = render(choices);
-    return {
-      markup,
-      rows: [...markup.matchAll(/<summary.*?<span class="font-semibold[^>]*>([^<]*)</g)].map((match) => match[1]!),
-    };
+  /** The state after "Add" in the part, with the weapon check of the form. */
+  function addOwn(choices: Partial<BuildChoices>, name: string, weaponId: string) {
+    const before = stateWith(choices);
+    const skill = planner(before).list!.ascendancy!.skills.find(({ label }) => label === name)!;
+    const filters = makeFilters(data.objects, data.rules);
+    const check = additionalWeaponCheck(optionOf(name).skill, data, filters, weaponId, null, null, false);
+    const patch = addFromList(before, skill, "row", { data, menus }, new Map([[name, check]]));
+    return { reason: skill.reason, after: planner(withPatch(before, patch)).list! };
   }
 
-  it("asks for a preference and shows no ranked list when there is none", () => {
-    const { markup, rows } = page(initialChoices);
-    expect(markup).toContain("Add a preference to see matching skills.");
-    expect(rows).toEqual([]);
-    for (const text of ["<ol", "Show more", "Showing", "alphabetical", "Required main skill"])
-      expect(markup).not.toContain(text);
+  it("cannot be added with a weapon that the form refuses", () => {
+    const { reason, after } = addOwn({ ...arc, weapon: "Bow" }, "Hollow Focus", "Bow");
+    expect(reason).toBe("Not usable with Bows");
+    expect(after.error).toMatch(/^Selected equipment cannot use this skill\. Requires: /);
+    expect(after.ascendancy!.skills.find(({ label }) => label === "Hollow Focus")!.added).toBe(false);
   });
 
-  it("keeps the result for the main skill when there is no preference", () => {
-    const { markup, rows } = page({ ...initialChoices, mainSkill: "Spark" });
-    expect(markup).toContain("Add a preference to see matching skills.");
-    expect(rows).toEqual([]);
-    expect(markup).toMatch(/Required main skill<\/h3><p[^>]*>Spark<\/p>/);
-    const conflict = page({ ...initialChoices, mainSkill: "Ice Strike", weapon: "Dagger" }).markup;
-    expect(conflict).toContain("Blocking conflict");
-    expect(conflict).toContain("Ice Strike can’t be used with the selected equipment.");
-    expect(conflict).not.toContain("Add a preference");
-  });
-
-  it("says so when the preview cannot score any preference", () => {
-    const { markup, rows } = page({
-      ...initialChoices,
-      mainSkill: "Spark",
-      preferences: [{ mechanic: "Unrecognised mechanic fixture", weight: "high" }],
-    });
-    expect(markup).toContain(
-      "The preview cannot score your preferences. Add a different preference to see matching skills.",
-    );
-    expect(markup).toContain("Required main skill");
-    expect(markup).not.toContain("Showing");
-    expect(rows).toEqual([]);
-  });
-
-  it("says for a known tag that the tool cannot use it, and for another name that it does not know it", () => {
-    const result = (mechanic: string) =>
-      page({ ...initialChoices, preferences: [{ mechanic, weight: "high" }] }).markup;
-    for (const name of ["Cast", "vaal"]) {
-      expect(result(name)).toContain(
-        "The preview cannot score this preference. The data has a skill tag with this name, but the tool cannot use it.",
-      );
-      expect(result(name)).not.toContain("does not know this name");
+  it("can be added with Unarmed and against a Must, without a conflict", () => {
+    const choices = { ...arc, mainSkill: "Ice Strike", weapon: "Unarmed", preferences: [...three, pick("Cold", MUST)] };
+    for (const name of names) {
+      const { reason, after } = addOwn(choices, name, "Unarmed");
+      expect(reason).toBeNull();
+      expect(after).toMatchObject({ hidden: false, conflicts: [], error: "" });
+      expect(after.ascendancy!.skills.find(({ label }) => label === name)).toMatchObject({ added: true, reason: null });
     }
-    expect(result("Unrecognised mechanic fixture")).toContain(
-      "The preview cannot score this preference. The tool does not know this name.",
-    );
   });
+});
 
-  it("shows 15 skills for Fire and the correct number of further matches", () => {
-    const { markup, rows } = page({ ...initialChoices, preferences: [{ mechanic: "Fire", weight: "high" }] });
-    expect(rows).toHaveLength(15);
-    expect(markup).toContain("Skills with the same score are in alphabetical order.");
-    expect(markup).toContain("99 more skills match. All of them have the same score as the last skill shown.");
-    expect(markup).toContain("Showing 15 of 114 matching skills.");
-    expect(markup).toMatch(/<button[^>]*type="button"[^>]*>Show more<\/button>/);
+describe("the button of a mechanic", () => {
+  it("takes the pointer only on the name, and stays a button for the keyboard", () => {
+    const page = listPage(arc);
+    const chip = page.slice(page.indexOf('id="mechanic-filter"')).match(/<span class="group\/chip[^>]*><button[^>]*>.*?<\/button><\/span>/s)![0];
+    expect(chip).toMatch(/<button[^>]*class="[^"]*pointer-events-none/);
+    expect(chip.match(/pointer-events-auto[^>]*>([^<]*)</)![1]).toBe("Chaining");
+    // A click only selects the mechanic, so the button does not say that it opens a dialog.
+    expect(chip).toMatch(/<button[^>]*aria-pressed="false"/);
+    expect(chip).not.toMatch(/aria-(haspopup|expanded|controls)/);
+    expect(chip).not.toContain('tabindex="-1"');
+    expect(text(chip)).toMatch(/Chaining \(\s*\d+\s*\)/);
   });
+});
 
-  it("has no Show more button when all matches are shown", () => {
-    const { markup, rows } = page({ ...initialChoices, preferences: [{ mechanic: "Link", weight: "high" }] });
-    expect(rows).toEqual(["Holyflame Link"]);
-    expect(markup).toContain("Showing 1 of 1 matching skills.");
-    expect(markup).not.toContain("Show more");
-  });
-
-  it("shows the full label of the selected record in the main skill box and in the additional skills", () => {
-    const recordId = data.objects.skills.find(
-      (skill) => skillOptionLabels(data).get(skill.id) === "Spark · Triggered by Earthbound",
-    )!.id;
-    const selection = { recordId, snapshotId: data.snapshotId };
-    const labelled = (choices: BuildChoices) =>
-      renderToStaticMarkup(
-        <Preview
-          result={build(choices)}
-          requestedMainSkill={choices.mainSkill}
-          variantNames={new Set()}
-          skillLabels={skillOptionLabels(data)}
-        />,
-      );
-    expect(labelled({ ...initialChoices, mainSkill: "Spark", mainSkillSelection: selection })).toMatch(
-      /Required main skill<\/h3><p[^>]*>Spark · Triggered by Earthbound<\/p>/,
-    );
-    expect(
-      labelled({ ...initialChoices, additionalSkills: [{ name: "Spark", mode: "interested", selection }] }),
-    ).toMatch(/Additional skills<\/h3>.*<span class="font-semibold">Spark · Triggered by Earthbound<\/span>/);
-  });
-
-  it("shows the same match labels in the closed row and in the additional skill menu", () => {
-    const choices: BuildChoices = {
-      ...initialChoices,
-      preferences: [
-        { mechanic: "Fire", weight: "high" },
-        { mechanic: "AoE", weight: "medium" },
-        { mechanic: "Bleeding", weight: "low" },
-      ],
-    };
-    const closed = new Map(
-      [...render(choices).matchAll(/<li class="min-w-0">.*?<\/summary>/g)].map(([row]) => [
-        row.match(/<span class="font-semibold[^>]*>([^<]*)</)![1]!.replaceAll("&#x27;", "'"),
-        [...row.matchAll(/<span class="rounded-sm bg-card[^>]*>([^<]*)</g)].map((match) => match[1]!),
-      ]),
-    );
-    expect(closed.size).toBe(15);
-    // The menu of the page: the options, their scores and the labels.
-    const { rows } = scoreAdditionalSkills(data, choices.preferences);
-    for (const { skill } of orderAdditionalSkills(skillMenus(data).additional, new Set(), rows)) {
-      const labels = closed.get(skill.displayName);
-      if (
-        labels === undefined ||
-        !build(choices)
-          .ranking.rows.slice(0, 15)
-          .some(({ id }) => id === skill.id)
-      )
-        continue;
-      expect(labels, skill.displayName).toEqual(
-        preferenceMatchLabels(rows.get(skill.id)!.matches).map(({ shortLabel }) => shortLabel),
-      );
-      closed.delete(skill.displayName);
-    }
-    expect([...closed.keys()]).toEqual([]);
-    expect(page(choices).markup).toMatch(/>Fire\* · High</);
-  });
-
-  it("explains the star only when a shown row has a text match", () => {
-    const note = "* means a text match with unconfirmed conditions.";
-    const starred = (mechanic: string) =>
-      page({ ...initialChoices, preferences: [{ mechanic, weight: "high" }] }).markup;
-    expect(starred("Bleeding")).toContain(note);
-    expect(starred("Bleeding")).toContain(">Bleeding* · High<");
-    const tagOnly = starred("Attack Speed");
-    expect(tagOnly).toContain(">Attack Speed · High<");
-    expect(tagOnly).not.toContain(note);
-    // A text match on a hidden row does not count.
-    const { ranking } = build({ ...initialChoices, preferences: [{ mechanic: "Bleeding", weight: "high" }] });
-    const tagged = ranking.rows
-      .slice(0, 15)
-      .map((row) => ({ ...row, matches: row.matches.map((match) => ({ ...match, evidence: "tag" as const })) }));
-    const hidden = { preferences: ranking.preferences, rows: [...tagged, ranking.rows[15]!] };
-    expect(suggestionList(hidden).hasTextMatch).toBe(false);
-    expect(suggestionList(hidden, 16).hasTextMatch).toBe(true);
-  });
-
-  it("shows the GGG notice at the bottom before the data is there", async () => {
-    vi.stubGlobal("document", { getElementById: () => null });
-    try {
-      const { App } = await import("./app.js");
-      const text = renderToStaticMarkup(<App />).replaceAll("&#x27;", "'");
-      expect(text).toContain("Loading the game data snapshot.");
-      expect(text).toMatch(
-        /<footer[^>]*>This product isn't affiliated with or endorsed by Grinding Gear Games in any way\.<\/footer><\/main>$/,
-      );
-    } finally {
-      vi.unstubAllGlobals();
-    }
+describe("a Must in the list", () => {
+  it("has one alphabetical group without scores", () => {
+    const words = text(listPage({ ...arc, preferences: [pick("Lightning", MUST)] }));
+    expect(words).toMatch(/\d+ skills have your Must mechanics/);
+    expect(words).toMatch(/Has Lightning \d+ skills /);
+    expect(words).not.toMatch(/Score \d/);
+    expect(words).toContain("Must Lightning : removed");
   });
 });

@@ -74,6 +74,24 @@ describe("additional skill menu with the local snapshot", () => {
     expect(after.indexOf(lightningRow![0])).toBeLessThan(after.indexOf(coldRow![0]));
   });
 
+  it("orders equal scores by the name, the plain name and the record ID", () => {
+    const skill = data().objects.skills[0]!;
+    const option = (displayName: string, id: string, label = displayName) => ({ skill: { ...skill, displayName, id }, label });
+    const options = [
+      option("Blade Vortex", "1"),
+      option("Spark", "2", "Spark · B"),
+      option("Spark", "1", "Spark · A"),
+      option("Spark", "3"),
+      option("Blade of Night", "9"),
+      option("Zed", "8"),
+    ];
+    const scores = new Map([["8", { score: 2 }]]);
+    const order = (list: typeof options) => orderAdditionalSkills(list, new Set(), scores).map(({ label }) => label);
+    const expected = ["Zed", "Blade of Night", "Blade Vortex", "Spark", "Spark · A", "Spark · B"];
+    expect(order(options)).toEqual(expected);
+    expect(order([...options].reverse())).toEqual(expected);
+  });
+
   it("keeps Hollow Palm and unmodelled unarmed exceptions conditional", () => {
     const snapshot = data();
     const filters = makeFilters(snapshot.objects, snapshot.rules);

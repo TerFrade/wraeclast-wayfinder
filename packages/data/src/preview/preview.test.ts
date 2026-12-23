@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { main as rankCli } from "../rank/rank-cli.js";
+import { skillSourceWays } from "../rank/needs.js";
 import { serializeRanking } from "../rank/rank.js";
-import { previewSkills, readPreviewData, type PreviewData, type PreviewDataFile } from "./browser.js";
+import { checkSkillAscendancies, exclusiveSources } from "./character.js";
+import { previewSkills, readPreviewData, type PreviewOptions, type PreviewData, type PreviewDataFile } from "./browser.js";
 import { preparePreviewData } from "./prepare.js";
 import { serializeBlueprint } from "../blueprint/blueprint.js";
 
@@ -29,8 +31,8 @@ beforeAll(() => {
   data = readPreviewData(wire);
 }, 120_000);
 
-function preview(input: unknown, top = 10_000) {
-  const result = previewSkills(input, data, top);
+function preview(input: unknown, top = 10_000, options?: PreviewOptions) {
+  const result = previewSkills(input, data, top, options);
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   return result;
 }
@@ -45,7 +47,9 @@ describe("build preview transport", () => {
     });
     const result = previewSkills({ ...base, target: { mainSkill: required("Alchemist's Boon") } }, old);
     if (!result.ok || result.ranking.locked === null) throw new Error("Expected the required skill");
-    expect(result.labelsById.get(result.ranking.locked.id)?.sources).toEqual(["Skill gem", "Granted by amulet"]);
+    const boon = old.objects.skills.find((skill) => skill.id === result.ranking.locked!.id)!;
+    const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = old.rules;
+    expect(skillSourceWays(boon, { grants, links, sources }, old.uncutGemSources)).toEqual(["Skill gem", "Granted by amulet"]);
     // An old file has no effect links. The engine then stops, and does not say that no skill matches.
     const { skillEffects: _skillEffects, ...noEffects } = wire;
     const effect = { ...base, preferences: [{ mechanic: "Fire Resistance", weight: "high" }] };
@@ -87,6 +91,64 @@ describe("build preview transport", () => {
     const expected = rows.filter((row) => row.id !== selected!.id);
     expect(result.ranking.rows).toEqual(expected);
     expect(preview({ ...base, schemaVersion: "3b.1", [role]: [{ requestedName: "Ancestral Cry" }] }, 15).ranking.rows).toEqual(expected.slice(0, 15));
+  });
+
+  describe("with the option that keeps the selected skills", () => {
+    const keep = { keepSelectedSkills: true };
+    const rowIds = (input: unknown, options?: PreviewOptions) => preview(input, undefined, options).ranking.rows.map((row) => row.id);
+    const idOf = (name: string) => data.objects.skills.find((skill) => skill.displayName === name)!.id;
+
+    it.each(["requiredSkills", "inspirationSkills"])("does not change the list when the player selects a skill in %s", (role) => {
+      const input = { ...base, schemaVersion: "3b.1", weapon: required("Bow"), preferences: [{ mechanic: "Fire", weight: "high" }] };
+      const selected = { ...input, [role]: [{ requestedName: "Ancestral Cry" }] };
+      const kept = preview(selected, undefined, keep);
+      expect(kept.ranking.rows).toEqual(preview(input).ranking.rows);
+      expect(kept.labelsById.get(idOf("Ancestral Cry"))?.label).toBe("Ancestral Cry");
+      expect(rowIds(selected, { keepSelectedSkills: false })).toEqual(rowIds(selected));
+      expect(rowIds(selected)).not.toContain(idOf("Ancestral Cry"));
+    });
+
+    it("changes nothing when no skill is selected, and does not put the main skill in the list", () => {
+      const input = { ...base, target: { mainSkill: required("Arc") } };
+      expect(preview(input, undefined, keep)).toEqual(preview(input));
+      expect(rowIds(input, keep)).not.toContain(idOf("Arc"));
+    });
+
+    it("keeps a selected record that the duplicate rule hides", () => {
+      const unique = data.objects.skills.find((skill) => skill.id.endsWith("/UniqueSkillGemHeraldOfIce"))!.id;
+      const input = { ...base, schemaVersion: "3b.1", inspirationSkills: [{ requestedName: "Herald of Ice", selection: { recordId: unique, snapshotId: data.snapshotId } }] };
+      expect(rowIds(base, keep)).not.toContain(unique);
+      expect(rowIds(input)).not.toContain(unique);
+      const kept = rowIds(input, keep);
+      expect(kept.filter((id) => id !== unique)).toEqual(rowIds(base));
+      expect(kept).toContain(unique);
+    });
+
+    it("does not keep a selected skill that the weapon, a Never use or a Must removes", () => {
+      const input = { ...base, schemaVersion: "3b.1", inspirationSkills: [{ requestedName: "Ice Strike" }] };
+      const rule = (requestedMechanic: string) => ({ requestedMechanic, scope: ["skills"], semanticMatchRequired: false });
+      expect(rowIds(input, keep)).toContain(idOf("Ice Strike"));
+      expect(rowIds({ ...input, weapon: required("Bow") }, keep)).not.toContain(idOf("Ice Strike"));
+      expect(rowIds({ ...input, exclusions: [rule("Cold")] }, keep)).not.toContain(idOf("Ice Strike"));
+      expect(rowIds({ ...input, hardRequirements: [rule("Fire")] }, keep)).not.toContain(idOf("Ice Strike"));
+    });
+  });
+
+  it("gives the exclusive ascendancy of a skill, with the rule of the character check", () => {
+    const idOf = (name: string) => data.objects.skills.find((skill) => skill.displayName === name)!.id;
+    expect(exclusiveSources(idOf("Hollow Form"), data)).toEqual([{ characterClass: "Monk", ascendancy: "Martial Artist" }]);
+    expect(exclusiveSources(idOf("Arc"), data)).toBeNull();
+    expect(exclusiveSources("no such record", data)).toBeNull();
+    // An ascendancy and a unique item both grant it, so the ascendancy is not the only source.
+    expect(data.rules.ascendancyLinks.has(idOf("Life Remnants"))).toBe(true);
+    expect(exclusiveSources(idOf("Life Remnants"), data)).toBeNull();
+    const linked = [...data.rules.ascendancyLinks.keys()];
+    const skills = linked.map((recordId) => ({ requestedName: "x", selection: { recordId, snapshotId: data.snapshotId } }));
+    const { mapped } = preview({ ...base, schemaVersion: "3b.1", inspirationSkills: skills });
+    expect(checkSkillAscendancies(mapped, data).interested.map((entry) => entry?.sources ?? null)).toEqual(linked.map((id) => exclusiveSources(id, data)));
+    // An ascendancy that the data does not know gives no source, also when another one is known.
+    const unknown = { ...data, rules: { ...data.rules, ascendancyLinks: new Map([[idOf("Hollow Form"), ["Martial Artist", "No such ascendancy"]]]) } };
+    expect(exclusiveSources(idOf("Hollow Form"), unknown)).toBeNull();
   });
 
   it("keeps an unresolved required skill visible without changing the candidate ranking", () => {

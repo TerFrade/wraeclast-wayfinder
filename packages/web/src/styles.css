@@ -124,25 +124,29 @@
 /* Keep the active picker indicator on the control border, including while its menu is open. */
 .picker-select:not([aria-invalid="true"]):is(:focus, [aria-expanded="true"]),
 .picker-control:focus-within [data-slot="input"]:not([aria-invalid="true"]),
-.picker-control:has([aria-expanded="true"]) [data-slot="input"]:not([aria-invalid="true"]),
-[data-slot="native-select"]:not([aria-invalid="true"]):focus {
+.picker-control:has([aria-expanded="true"]) [data-slot="input"]:not([aria-invalid="true"]) {
   border-color: var(--ring);
 }
 
 .picker-select:focus-visible,
-.picker-control [data-slot="input"]:focus-visible,
-[data-slot="native-select"]:focus-visible {
+.picker-control [data-slot="input"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
 .picker-select[aria-invalid="true"]:focus-visible,
-.picker-control [data-slot="input"][aria-invalid="true"]:focus-visible,
-[data-slot="native-select"][aria-invalid="true"]:focus-visible {
+.picker-control [data-slot="input"][aria-invalid="true"]:focus-visible {
   outline-color: var(--destructive);
 }
 
 @layer base {
+  /* The bar with the status and the button stays at the bottom below 900 px. A field with the focus must not be under it. */
+  @media (max-width: 899px) {
+    html {
+      scroll-padding-bottom: 7rem;
+    }
+  }
+
   body {
     min-width: 0;
     min-height: 100vh;

@@ -1,29 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { previewSkills } from "../../data/src/preview/browser.js";
-import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
+import type { Ranking } from "../../data/src/rank/rank.js";
 import { mainSkillIssue } from "./feedback.js";
 import { initialChoices, toBuildIntent } from "./form.js";
 import { mapIntent, plainNameSkill, type Mapped } from "../../data/src/intent/map.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
+import { compareNames } from "../../data/src/name-order.js";
 import { hiddenNameReason } from "../../data/src/preview/effect-names.js";
-import { resolveAdditionalOption } from "./additional-skills.js";
+import { additionalSkillDescriptions, resolveAdditionalOption } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
+import { pickerMatches } from "./picker.js";
+import { previewSkillList } from "./skill-list.js";
 import {
   checkMechanics,
   duplicatePreferences,
   duplicateSkill,
+  mechanicKey,
+  mechanicKeys,
   mechanicMatchText,
   mechanicSearch,
-  moreSuggestionsText,
-  previewAllSkills,
+  noListMessage,
   reconcileSkillChoices,
   mainSkillConflicts,
   mainSkillOptions,
+  sameNameLabels,
   sameSkill,
   skillMenus,
   skillSuggestions,
-  suggestionList,
-  SUGGESTION_STEP,
   tagsToAdd,
   TRIGGERED_NOTE,
 } from "./suggestions.js";
@@ -33,6 +36,19 @@ function mainMenu(data: PreviewData) {
   const { mainSkillIds: ids, main: entries } = skillMenus(data);
   return { ids, entries };
 }
+
+describe("the keys of many mechanics in one mapper run", () => {
+  it("gives each name the key that it has alone, also for unknown, empty and repeated names", () => {
+    const data = loadLocalPreviewData();
+    const tags = data.objects.tags.flatMap((tag) => (tag.class === "mechanic" && tag.display !== null ? [tag.display] : []));
+    const names = ["", ...tags, " ", "No such mechanic", "fire", "Fire", "Attack Speed", ""];
+    const keys = mechanicKeys(names, data);
+    expect(keys).toEqual(names.map((name) => mechanicKey(name, data)));
+    expect(keys[0]).toEqual([]);
+    expect(keys[names.indexOf("No such mechanic")]).toEqual(["name:no such mechanic"]);
+    expect(keys.at(-1)).toEqual([]);
+  });
+});
 
 describe("main skill sources from the local snapshot", () => {
   const TWO_SOURCE_NAMES: Record<string, string[]> = {
@@ -132,6 +148,16 @@ describe("main skill sources from the local snapshot", () => {
     expect(descriptions.get("Leylines · Infiltrator skill")).toBeUndefined();
   });
 
+  it("gives the game text of each skill in the main skill menu", () => {
+    const data = loadLocalPreviewData();
+    const { options, skillTexts } = mainSkillOptions(mainMenu(data).entries, data, "Martial Artist", new Set());
+    expect([...skillTexts.keys()].sort()).toEqual([...options].sort());
+    expect(skillTexts.get("Arc")?.[0]).toMatch(/^An arc of Lightning stretches /);
+    // Two records with one name keep their own text.
+    const { main } = skillMenus(data);
+    for (const { skill, label } of main) expect(skillTexts.get(label), label).toEqual(additionalSkillDescriptions(skill));
+  });
+
   it("shows an unnamed unique item before the weapon text", () => {
     const data = loadLocalPreviewData();
     const id = "Metadata/Items/Gem/SkillGemParryDagger";
@@ -220,6 +246,25 @@ describe("main skill sources from the local snapshot", () => {
       );
     expect(spark("spark")).toEqual(["Spark · Triggered by Earthbound"]);
     expect(spark("spark · triggered by earthbound")).toEqual(["Spark"]);
+  });
+
+  it("puts both menus in alphabetical order, with the plain name first and equal names together", () => {
+    const data = loadLocalPreviewData();
+    const { main, additional } = skillMenus(data);
+    for (const menu of [main, additional]) {
+      const names = menu.map(({ skill }) => skill.displayName);
+      expect(names).toEqual([...names].sort(compareNames));
+      const starts = names.filter((name, index) => name !== names[index - 1]);
+      expect(new Set(starts).size).toBe(starts.length);
+      for (const [index, { skill, label }] of menu.entries())
+        if (label === skill.displayName) expect(names.indexOf(label), label).toBe(index);
+    }
+    const labels = main.map(({ label }) => label);
+    expect(labels.indexOf("Blade of Night")).toBeLessThan(labels.indexOf("Blade Vortex"));
+    // The record ID alone would put the triggered record first.
+    expect(labels.indexOf("Spark · Triggered by Earthbound")).toBe(labels.indexOf("Spark") + 1);
+    const reversed = { ...data, objects: { ...data.objects, skills: [...data.objects.skills].reverse() } };
+    expect(skillMenus(reversed).main.map(({ skill }) => skill.id)).toEqual(main.map(({ skill }) => skill.id));
   });
 
   it("gives both skill menus the same labels, and a different label to each record", () => {
@@ -528,7 +573,7 @@ describe("skill suggestions from the local snapshot", () => {
   });
 });
 
-describe("suggestion list", () => {
+describe("the message of a list with no skill", () => {
   const preference = (requestedName: string, used = true): Ranking["preferences"][number] => ({
     requestedName,
     level: "high",
@@ -539,117 +584,46 @@ describe("suggestion list", () => {
     tagIds: [],
     reason: null,
   });
-  const row = (score: number, index: number, name = "Fire"): RankRow => ({
-    id: `skill-${index}`,
-    name: `Skill ${index}`,
-    kind: "active",
-    score,
-    matches: score === 0 ? [] : [{ preference: name, points: score, evidence: "tag" }],
-    weapon: null,
-    weaponSource: null,
-    needs: [],
-    warnings: [],
-  });
-  /** A ranking with these scores, best first, as the ranking tool gives them. */
-  const ranking = (scores: number[], preferences = [preference("Fire")]) => ({
-    rows: scores.map((score, index) => row(score, index)),
-    preferences,
-  });
-  const times = (count: number, score: number) => Array.from({ length: count }, () => score);
 
   it.each([
-    // matches, limit, shown, more, same score as the last row
-    [0, 15, 0, 0, 0],
-    [1, 15, 1, 0, 0],
-    [15, 15, 15, 0, 0],
-    [16, 15, 15, 1, 1],
-    [30, 15, 15, 15, 15],
-    [30, 30, 30, 0, 0],
-    [31, 30, 30, 1, 1],
-    [31, 45, 31, 0, 0],
-  ])("with %i matches and a limit of %i, shows %i and counts %i more", (matches, limit, shown, more, sameScore) => {
-    const input = ranking([...times(matches, 4), ...times(5, 0)]);
-    const list = suggestionList(input, limit);
-    expect(list).toMatchObject({ total: matches, more, sameScore });
-    expect(list.rows).toEqual(input.rows.slice(0, shown));
-    expect(list.message === undefined).toBe(matches > 0);
+    { name: "no preference", preferences: [], message: "Add a preference to see matching skills." },
+    {
+      name: "a preference that cannot score",
+      preferences: [preference("Nope", false)],
+      message: "The preview cannot score your preferences. Add a different preference to see matching skills.",
+    },
+    {
+      name: "one preference that can score",
+      preferences: [preference("Nope", false), preference("Fire")],
+      message: "No suggested skill matches your preferences. Change a preference or another choice.",
+    },
+  ])("names the cause for $name", ({ preferences, message }) => {
+    expect(noListMessage({ preferences })).toBe(message);
+  });
+});
+
+describe("the records of one name in the main skill menu (C1)", () => {
+  const data = loadLocalPreviewData();
+  const { main } = skillMenus(data);
+  const { options } = mainSkillOptions(main, data, "", new Set());
+
+  it("opens with the records of the name, and a different text searches all skills", () => {
+    const parry = sameNameLabels(" parry ", main, options)!;
+    expect(parry.length).toBeGreaterThan(1);
+    expect(parry.every((label) => label.startsWith("Parry"))).toBe(true);
+    expect(pickerMatches(options, undefined, "Parry", true, parry)).toEqual(parry);
+    const typed = pickerMatches(options, undefined, "ice", false, parry);
+    expect(typed).toContain("Ice Strike");
+    expect(typed.every((label) => label.toLowerCase().includes("ice"))).toBe(true);
+    // An empty field shows the full menu, because no name is left.
+    expect(sameNameLabels("", main, options)).toBeUndefined();
+    expect(pickerMatches(options, undefined, "", false)).toEqual(options);
   });
 
-  it("counts only the hidden skills with the score of the last shown skill", () => {
-    const tie = suggestionList(ranking([...times(10, 4), ...times(8, 2), ...times(7, 1), 0, 0]));
-    expect(tie).toMatchObject({ total: 25, more: 10, sameScore: 3 });
-    expect(moreSuggestionsText(tie)).toBe(
-      "10 more skills match. 3 of them have the same score as the last skill shown.",
-    );
-    const noTie = suggestionList(ranking([...times(15, 4), ...times(8, 2)]));
-    expect(noTie).toMatchObject({ more: 8, sameScore: 0 });
-    expect(moreSuggestionsText(noTie)).toBe(
-      "8 more skills match. None of them has the same score as the last skill shown.",
-    );
-  });
-
-  it("writes the text for one skill, for all skills and for none", () => {
-    expect(moreSuggestionsText({ more: 0, sameScore: 0 })).toBeUndefined();
-    expect(moreSuggestionsText({ more: 1, sameScore: 1 })).toBe(
-      "1 more skill matches. It has the same score as the last skill shown.",
-    );
-    expect(moreSuggestionsText({ more: 1, sameScore: 0 })).toBe(
-      "1 more skill matches. It has a lower score than the last skill shown.",
-    );
-    expect(moreSuggestionsText({ more: 5, sameScore: 1 })).toBe(
-      "5 more skills match. 1 of them has the same score as the last skill shown.",
-    );
-    expect(moreSuggestionsText({ more: 99, sameScore: 99 })).toBe(
-      "99 more skills match. All of them have the same score as the last skill shown.",
-    );
-  });
-
-  it("gives each empty case its own message", () => {
-    const message = (scores: number[], preferences: Ranking["preferences"]) =>
-      suggestionList(ranking(scores, preferences)).message;
-    expect(message([0, 0], [])).toBe("Add a preference to see matching skills.");
-    expect(message([0, 0], [preference("Nope", false)])).toBe(
-      "The preview cannot score your preferences. Add a different preference to see matching skills.",
-    );
-    expect(message([0, 0], [preference("Nope", false), preference("Fire")])).toBe(
-      "No suggested skill matches your preferences. Change a preference or another choice.",
-    );
-    expect(message([4, 0], [preference("Nope", false), preference("Fire")])).toBeUndefined();
-  });
-
-  it("reports a preference that only a hidden skill matches", () => {
-    const { rows, matched } = suggestionList({
-      rows: [...times(15, 4).map((score, index) => row(score, index)), row(1, 15, "Link")],
-      preferences: [preference("Fire"), preference("Link"), preference("Cold")],
-    });
-    expect(rows.some(({ matches }) => matches.some((match) => match.preference === "Link"))).toBe(false);
-    expect([...matched]).toEqual(["Fire", "Link"]);
-  });
-
-  it("reaches the last Fire match in steps of 15, with equal scores in alphabetical order", () => {
-    const data = loadLocalPreviewData();
-    const input = toBuildIntent({ ...initialChoices, preferences: [{ mechanic: "Fire", weight: "high" }] });
-    const result = previewAllSkills(input, data);
-    if (!result.ok) throw new Error("Expected valid input");
-    const matching = result.ranking.rows.filter((item) => item.matches.length > 0);
-    expect(matching).toHaveLength(114);
-    expect(new Set(matching.map((item) => item.score))).toEqual(new Set([4]));
-    const shown: number[] = [];
-    for (let limit = SUGGESTION_STEP; ; limit += SUGGESTION_STEP) {
-      const list = suggestionList(result.ranking, limit);
-      shown.push(list.rows.length);
-      expect(list.total).toBe(114);
-      expect(list.sameScore).toBe(114 - list.rows.length);
-      expect(list.rows).toEqual(matching.slice(0, limit));
-      if (list.more === 0) break;
-    }
-    expect(shown).toEqual([15, 30, 45, 60, 75, 90, 105, 114]);
-    const names = matching.map((item) => item.name);
-    expect(names).toEqual([...names].sort());
-    // The page and the default of the command-line tool start with the same skills.
-    const tool = previewSkills(input, data);
-    if (!tool.ok) throw new Error("Expected valid input");
-    expect(tool.ranking.rows).toEqual(matching.slice(0, 15));
+  it("has no such group for a name with one record, or when no record can be selected", () => {
+    expect(sameNameLabels("Ice Strike", main, options)).toBeUndefined();
+    expect(sameNameLabels("Nope", main, options)).toBeUndefined();
+    expect(sameNameLabels("Parry", main, ["Ice Strike"])).toBeUndefined();
   });
 });
 
@@ -676,7 +650,7 @@ describe("mechanic search with the local snapshot", () => {
     // Two names can still share a tag, for example "Attack" and "Attack Speed".
     for (let start = 0; start < search.length; start += 25) {
       const part = search.slice(start, start + 25);
-      const result = previewAllSkills(
+      const result = previewSkillList(
         toBuildIntent({ ...initialChoices, preferences: part.map(({ name }) => ({ mechanic: name, weight: "low" })) }),
         data,
       );
@@ -684,7 +658,7 @@ describe("mechanic search with the local snapshot", () => {
       expect(result.ranking.preferences.map(({ requestedName, evidence }) => [requestedName, evidence])).toEqual(
         part.map(({ name, evidence }) => [name, evidence]),
       );
-      const { matched } = suggestionList(result.ranking);
+      const matched = new Set(result.ranking.rows.flatMap(({ matches }) => matches.map(({ preference }) => preference)));
       expect(part.filter(({ name }) => !matched.has(name)).map(({ name }) => name)).toEqual([]);
     }
   });
@@ -725,13 +699,13 @@ describe("mechanic search with the local snapshot", () => {
   });
 
   it("counts the skills that the list shows for each effect", () => {
-    for (const { name, effectSkills } of search.filter(({ isModifier }) => isModifier)) {
-      const result = previewAllSkills(
+    for (const { name, skills } of search.filter(({ isModifier }) => isModifier)) {
+      const result = previewSkillList(
         toBuildIntent({ ...initialChoices, preferences: [{ mechanic: name, weight: "low" }] }),
         data,
       );
       if (!result.ok) throw new Error("Expected valid input");
-      expect(suggestionList(result.ranking).total, name).toBe(effectSkills);
+      expect(result.ranking.rows.filter(({ matches }) => matches.length > 0).length, name).toBe(skills);
     }
   }, 60_000);
 

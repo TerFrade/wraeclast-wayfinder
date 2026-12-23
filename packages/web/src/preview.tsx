@@ -1,468 +1,500 @@
-import { useEffect, useRef, useState } from "react";
-import { effectText, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
-import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
-import type { SkillPreviewLabels } from "../../data/src/preview/browser.js";
-import { isTextMatch, preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
+import { Check, ChevronDown, Minus, Plus, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
+import type { PreviewResult } from "./feedback.js";
+import { Field, focusNear } from "./form-parts.js";
+import { MechanicChip, MechanicName, SkillName } from "./info-box.js";
+import { Picker } from "./picker.js";
+import { lostFocus, onSingleClick } from "./press.js";
+import { ChoiceSelect } from "./select-controls.js";
 import {
-  blockingMessages,
-  otherWarnings,
-  ruleProblemText,
-  ruleWarningLabel,
-  type PreviewResult,
-} from "./feedback.js";
-import {
-  evidenceLabel,
-  moreSuggestionsText,
-  reviewedReason,
-  ruleEffects,
-  skillsWithMust,
-  suggestionList,
-  SUGGESTION_STEP,
-  unmatchedText,
-} from "./suggestions.js";
-import { Alert, AlertDescription, AlertTitle, Button, Card, Disclosure } from "./ui.js";
-import { ChevronDown, Check, Minus, TriangleAlert } from "lucide-react";
+  focusAfterRow,
+  groupPage,
+  groupSummary,
+  listTitle,
+  needsText,
+  rowWarnings,
+  SOURCE_FILTERS,
+  SOURCE_NAME,
+  type AscendancySkill,
+  type ListedSkill,
+  type NextFocus,
+  type RowPlace,
+  type SkillGroup,
+  type SkillList,
+} from "./skill-list.js";
+import { SUGGESTION_STEP, type RuleEffect } from "./suggestions.js";
+import { Badge, Button, Card, Disclosure } from "./ui.js";
+import { LIST_SEARCH_ID, type PlannerList } from "./use-planner.js";
 
-const disclosureHeader =
+export const disclosureHeader =
   "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm py-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden";
 
-function SkillBadges({ labels }: { labels: readonly string[] }) {
+const MAX_CHIPS = 4;
+
+/** Says that the last skill is in the build. The region is always on the page, so that a screen reader reads a new text. */
+export function AddedMessage({ list }: { list: PlannerList }) {
+  const { added } = list;
+  // The button of the row already shows "Added". Its text is only for a screen reader, until a conflict hides the row.
+  const visible = added !== undefined && (added.from === "menu" || list.hidden);
   return (
-    labels.length > 0 && (
-      <div className="flex flex-wrap gap-2">
-        {labels.map((label, index) => (
-          <span key={index} className="rounded-sm bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">
-            {label}
+    <div role="status" className={visible ? "flex flex-wrap items-center gap-3 text-sm text-success" : "sr-only"}>
+      {added !== undefined && (
+        <>
+          <span className="flex min-w-0 items-start gap-2">
+            <Check className="size-4 shrink-0 translate-y-0.5" aria-hidden="true" />
+            <span className="min-w-0">{added.label} is in your build.</span>
           </span>
-        ))}
-      </div>
-    )
-  );
-}
-
-type RuleProblem = PreviewResult["ruleProblems"][number];
-
-/** The warnings of the "Must" and "Never use" rules for one skill. */
-function RuleWarnings({ problems }: { problems: readonly RuleProblem[] }) {
-  return problems.map((problem) => (
-    <p key={`${problem.kind}-${problem.mechanic}`} className="mt-1 flex items-start gap-2 text-warning">
-      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0">Warning: {ruleProblemText(problem)}</span>
-    </p>
-  ));
-}
-
-/** One line for each "Must" and "Never use" of the preview. */
-function RuleEffects({ effects }: { effects: ReturnType<typeof ruleEffects> }) {
-  if (effects.length === 0) return null;
-  return (
-    <div className="space-y-1 text-sm">
-      <h3 className="font-semibold">Must and Never use</h3>
-      <ul aria-label="Effect of Must and Never use" className="space-y-1 text-[13px] text-muted-foreground">
-        {effects.map(({ rule, active, text, withoutTag }) => {
-          const count = withoutTag.reduce((sum, item) => sum + item.count, 0);
-          return (
-            <li key={rule} className="flex items-start gap-2">
-              {active ? (
-                <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
-              ) : (
-                <Minus className="size-4 shrink-0" aria-hidden="true" />
-              )}
-              <div className="min-w-0">
-                <strong className="font-semibold text-foreground">{rule}</strong>: {text}
-                {count > 0 && (
-                  <details>
-                    <summary className="cursor-pointer">
-                      {count} of them {count === 1 ? "has" : "have"} no skill tag for it. The skill text shows it.
-                    </summary>
-                    <p>{withoutTag.map((item) => (item.count === 1 ? item.name : `${item.name} (${item.count})`)).join(", ")}</p>
-                  </details>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+          {visible && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                list.remove(added.id);
+                focusNear(LIST_SEARCH_ID);
+              }}
+            >
+              Undo
+            </Button>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
-function Candidate({
-  row,
-  name,
-  labels,
-  hasUniqueVariant,
-  ranking,
-  problems = [],
-}: {
-  row: RankRow;
-  name: string;
-  labels?: SkillPreviewLabels;
-  hasUniqueVariant: boolean;
-  ranking: Pick<Ranking, "preferences" | "snapshot" | "exclusions">;
-  problems?: readonly RuleProblem[];
-}) {
+/** The search for one skill, also for a skill that the list leaves out. It works without a preference. */
+export function FindSkill({ list }: { list: PlannerList }) {
+  const { search, error } = list;
   return (
-    <li className="min-w-0">
-      <Disclosure>
-        <summary className={disclosureHeader}>
-          <ChevronDown
-            className="size-4 shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0"
-            aria-hidden="true"
-          />
-          <span className="inline-flex flex-1 flex-wrap items-center gap-2 align-top">
-            <span className="font-semibold [overflow-wrap:anywhere]">{name}</span>
-            <span className="group-open:hidden">
-              <span className="sr-only">Matched preferences: </span>
-              <span className="inline-flex flex-wrap gap-2">
-                {preferenceMatchLabels(row.matches).map((match) => (
-                  <span
-                    key={match.label}
-                    className="rounded-sm bg-card px-2 py-0.5 text-[13px] font-normal text-foreground-soft"
-                  >
-                    {match.shortLabel}
-                  </span>
-                ))}
-              </span>
-            </span>
-            {(labels?.showUnknownWeapon ?? row.weapon === "unknown") && (
-              <span className="text-sm text-warning">Weapon compatibility unknown</span>
-            )}
-            {problems.map((problem) => (
-              <span
-                key={problem.mechanic}
-                className="inline-flex items-center gap-1 text-[13px] font-normal text-warning"
-              >
-                <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                {ruleWarningLabel(problem)}
+    <Card className="space-y-3">
+      <Field label="Find and add a skill" id={LIST_SEARCH_ID} message={error || undefined}>
+        <Picker
+          id={LIST_SEARCH_ID}
+          value={search.draft}
+          options={search.options}
+          dividerBefore={search.dividerBefore}
+          matchDetails={search.details}
+          unavailable={search.unavailable}
+          placeholder="Search skills"
+          invalid={error !== ""}
+          describedBy={error === "" ? `${LIST_SEARCH_ID}-help` : `${LIST_SEARCH_ID}-message`}
+          onSelect={search.select}
+          onEnter={search.enter}
+          onChange={search.type}
+        />
+        {error === "" && (
+          <p id={`${LIST_SEARCH_ID}-help`} className="text-[13px] text-muted-foreground">
+            Select a skill to add it to your build. A skill that you cannot add shows the reason.
+          </p>
+        )}
+      </Field>
+      <AddedMessage list={list} />
+    </Card>
+  );
+}
+
+const LIST_HEADING_ID = "list-heading";
+
+function focusInList(next: NextFocus) {
+  if (next.kind === "heading") return document.getElementById(LIST_HEADING_ID)?.focus();
+  if (next.kind === "group") return document.getElementById(`group-${next.group}-heading`)?.focus();
+  const row = document.querySelector(`#group-${next.group} > ul`)?.children[next.index];
+  // "Add" is disabled for a skill of a different ascendancy. The name can have the focus.
+  const button = row?.querySelector<HTMLButtonElement>("button[data-variant]:enabled") ?? row?.querySelector("button");
+  button?.focus();
+}
+
+/** The button that the player pressed last, and its place in the list. */
+interface Pressed {
+  button: HTMLButtonElement;
+  place: RowPlace | "list";
+}
+
+function SkillRow({
+  skill: { id, label, source, matches, score, added, reason, unavailable, warnings },
+  list,
+  onRemove,
+}: {
+  skill: Omit<AscendancySkill, "reason"> & {
+    /** A line below the name, for example "Needs Blood Mage". */
+    reason: string | null;
+    /** The player cannot add the skill. */
+    unavailable: boolean;
+  };
+  list: PlannerList;
+  /** For a row that can go away with the skill. */
+  onRemove?: (button: HTMLButtonElement) => void;
+}) {
+  const chips = preferenceMatchLabels(matches);
+  const more = chips.length - MAX_CHIPS;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-muted px-4 py-3">
+      <div className="min-w-0 flex-1 basis-48 space-y-1">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <SkillName id={id} name={label} />
+          <span className="text-[13px] text-muted-foreground">{SOURCE_NAME[source]}</span>
+        </p>
+        {reason !== null && <p className="text-[13px] text-foreground-soft">{reason}</p>}
+        {chips.length > 0 && (
+          <p className="flex flex-wrap gap-2">
+            <span className="sr-only">Matched preferences: </span>
+            {chips.slice(0, MAX_CHIPS).map((chip) => (
+              <span key={chip.label} className="rounded-sm bg-card px-2 py-0.5 text-[13px] text-foreground-soft">
+                {chip.shortLabel}
               </span>
             ))}
-            {row.score !== null && (
-              <span className="ml-auto rounded-md bg-secondary px-2 py-1 text-[13px] font-semibold tabular-nums text-secondary-foreground">
-                Score {row.score}
-              </span>
-            )}
-          </span>
-        </summary>
-        <div className="space-y-2 pb-4 pl-7 text-[13px] text-foreground-soft [overflow-wrap:anywhere]">
-          {hasUniqueVariant && <p>The snapshot records a unique-item source. Its availability is unverified.</p>}
-          <ul className="list-disc space-y-1 pl-4">
-            {row.matches.map((match) => {
-              const reason = reviewedReason(match, row.id, ranking);
-              return (
-                <li key={match.preference}>
-                  <strong className="font-semibold text-foreground">{match.preference}</strong>{" "}
-                  {evidenceLabel(match.evidence)}{" "}
-                  <span className="tabular-nums text-secondary-foreground">(+{match.points})</span>
-                  {reason ? (
-                    <>. {reason}</>
-                  ) : (
-                    isTextMatch(match) && <>. The preview cannot confirm the conditions for this match.</>
-                  )}
-                  {match.lines && (
-                    <ul aria-label={`Game text for ${match.preference}`} className="space-y-1 whitespace-pre-line">
-                      {match.lines.map((line) => (
-                        <li key={effectText(line)}>{effectText(line)}</li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="space-y-1">
-            <p>Skill description</p>
-            {labels?.descriptions && labels.descriptions.length > 0 ? (
-              labels.descriptions.map((description, index) => <p key={index}>{description}</p>)
-            ) : (
-              <p>No description is available in this snapshot.</p>
-            )}
-            <p>
-              Matches can have conditions. The preview does not check them, and the description may not show them all.
-            </p>
-          </div>
-          {row.weaponSource !== null && <p>Weapon evidence {WEAPON_SOURCE_LABEL[row.weaponSource]}</p>}
-          <SkillBadges labels={labels?.needs ?? row.needs} />
-          {labels && labels.sources.length > 0 && (
-            <div className="space-y-1">
-              <p>Sources</p>
-              <SkillBadges labels={labels.sources} />
-            </div>
-          )}
-          <RuleWarnings problems={problems} />
-          {otherWarnings(row.warnings, ranking.exclusions).map((warning, index) => (
-            <p key={index} className="text-warning">
-              {warning}
-            </p>
-          ))}
-        </div>
-      </Disclosure>
+            {more > 0 && <span className="px-1 py-0.5 text-[13px] text-muted-foreground">+{more} more</span>}
+          </p>
+        )}
+        {warnings.map((warning) => (
+          <RowWarning key={warning}>{warning}</RowWarning>
+        ))}
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        {score !== null && (
+          <span className="text-[13px] font-semibold tabular-nums text-secondary-foreground">Score {score}</span>
+        )}
+        <Button
+          type="button"
+          variant={added ? "secondary" : "outline"}
+          disabled={unavailable}
+          aria-label={added ? `Added: ${label}. Remove it.` : `Add ${label}`}
+          onClick={onSingleClick(({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+            if (!added) return list.add({ id, label });
+            onRemove?.(currentTarget);
+            list.remove(id);
+          })}
+        >
+          {added ? <Check className="size-4" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
+          {added ? "Added" : "Add"}
+        </Button>
+      </div>
     </li>
   );
 }
 
-function OffHandStatus({ weapon }: { weapon: Ranking["weapon"] }) {
-  const { equipmentPair, offHand } = weapon;
-  if (offHand?.requestedName == null || equipmentPair?.state === "conflict") return null;
+const RowWarning = ({ children }: { children: ReactNode }) => (
+  <p className="flex items-start gap-2 text-[13px] text-warning">
+    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+    <span className="min-w-0">{children}</span>
+  </p>
+);
+
+/** The skills of the selected ascendancy. They are always there, also without a match and with each filter. */
+export function AscendancySkills({ list }: { list: PlannerList }) {
+  if (list.ascendancy === undefined) return null;
+  const { title, skills } = list.ascendancy;
   return (
-    <p className={`text-sm ${equipmentPair?.state === "warning" ? "text-warning" : "text-muted-foreground"}`}>
-      {"Off-hand "}
-      {equipmentPair?.state === "allowed"
-        ? "applied."
-        : equipmentPair?.state === "warning"
-          ? "warning."
-          : "not applied."}{" "}
-      {equipmentPair?.message ?? offHand.reason}
-    </p>
+    <section aria-labelledby="ascendancy-skills">
+      <Card className="space-y-4">
+        <div className="space-y-2">
+          <h3 id="ascendancy-skills" className="font-display text-[22px] leading-7">
+            {title}
+          </h3>
+          <p className="text-[13px] text-muted-foreground">
+            They are always here, also when they do not match what you like or your filters.
+          </p>
+        </div>
+        <ul aria-labelledby="ascendancy-skills" className="space-y-2">
+          {skills.map((skill) => (
+            <SkillRow key={skill.id} skill={{ ...skill, unavailable: skill.reason !== null }} list={list} />
+          ))}
+        </ul>
+      </Card>
+    </section>
   );
 }
 
-export function Preview({
-  result,
-  requestedMainSkill,
-  mainSkillMessage,
-  variantNames,
-  skillLabels,
+/** A skill of the list, as the row shows it. */
+function listRow({ id, label, row, added, source, needs }: ListedSkill, { result, content }: PlannerList) {
+  return {
+    id,
+    label,
+    source,
+    matches: row.matches,
+    score: content?.mechanics.length === 0 ? null : row.score,
+    added,
+    reason: needs.length > 0 ? needsText(needs) : null,
+    unavailable: needs.length > 0 && !added,
+    warnings: result === undefined ? [] : rowWarnings(result, row),
+  };
+}
+
+function Group({
+  group,
+  list,
+  pressed,
 }: {
-  result: PreviewResult;
-  requestedMainSkill: string;
-  mainSkillMessage?: string;
-  variantNames: ReadonlySet<string>;
-  skillLabels: ReadonlyMap<string, string>;
+  group: SkillGroup;
+  list: PlannerList;
+  pressed: RefObject<Pressed | null>;
 }) {
-  const { blueprint, ranking } = result;
-  const issues = blockingMessages(result, mainSkillMessage);
-  const blocked = issues.length > 0;
-  const { equipmentPair } = ranking.weapon;
-  const equipmentConflict = equipmentPair?.state === "conflict" ? equipmentPair.message : null;
-  const requested = requestedMainSkill.trim();
-  const lockedLabels = ranking.locked === null ? undefined : result.labelsById.get(ranking.locked.id);
-  /** The rule problems of a selected skill that do not block the preview. */
-  const warningsOf = (role: RuleProblem["role"], id: string | null) =>
-    result.ruleProblems.filter((problem) => problem.role === role && problem.skillId === id && !problem.blocking);
-  const ruleConflicts = result.ruleProblems.filter(({ blocking }) => blocking);
-  const additionalSkills = [
-    ...result.mapped.hard.requiredSkills.map((skill, index) => ({
-      skill,
-      label: "Must use",
-      requirement: result.characterSources.required[index],
-      warnings: warningsOf("required", skill.resolvedId),
-    })),
-    ...result.mapped.inspiration.skills.map((skill, index) => ({
-      skill,
-      label: "Interested in",
-      requirement: result.characterSources.interested[index],
-      warnings: warningsOf("interested", skill.resolvedId),
-    })),
-  ];
-  // A limit belongs to one result. A new result starts at the first step.
-  const [extended, setExtended] = useState<{ result: PreviewResult; from: number } | null>(null);
-  const effects = ruleEffects(result);
-  const limit = extended?.result === result ? extended.from + SUGGESTION_STEP : SUGGESTION_STEP;
-  const list = suggestionList(ranking, limit, effects);
-  const moreText = moreSuggestionsText(list);
-  const restText = unmatchedText(list);
-  const listRef = useRef<HTMLOListElement>(null);
-  // "Show more" goes away after the last step. The focus moves to the first added skill.
+  const { id, title, skills, openAtStart } = group;
+  const open = list.open[id] ?? openAtStart;
+  const page = groupPage(group, list.limits[id]);
+  const rows = useRef<HTMLUListElement>(null);
+  const firstNew = useRef<number | null>(null);
+  const shown = page.skills.length;
+  // "Show more" keeps the focus. When it goes away, the focus moves to the first new skill.
   useEffect(() => {
-    if (extended !== null) listRef.current?.children[extended.from]?.querySelector("summary")?.focus();
-  }, [extended]);
+    const index = firstNew.current;
+    firstNew.current = null;
+    if (index !== null && shown === skills.length) rows.current?.children[index]?.querySelector("button")?.focus();
+  }, [shown, skills.length]);
   return (
-    <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] [overflow-wrap:anywhere]">
-      <Card className="self-start space-y-5">
-        <h2 className="font-display text-[22px] leading-7">Your choices</h2>
-        {requested !== "" && (
-          <div className="rounded-md bg-muted px-4 py-3">
-            <h3 className="text-[13px] text-muted-foreground">Required main skill</h3>
-            <p className="mt-1 font-semibold">
-              {ranking.locked === null ? requested : (skillLabels.get(ranking.locked.id) ?? ranking.locked.name)}
-            </p>
-            {ranking.locked && variantNames.has(ranking.locked.name) && (
-              <p className="text-[13px] text-muted-foreground">
-                The snapshot records a unique-item source. Its availability is unverified.
-              </p>
-            )}
-            {(lockedLabels?.showUnknownWeapon ?? ranking.locked?.weapon === "unknown") && (
-              <p className="text-sm text-warning">Weapon compatibility unknown.</p>
-            )}
-            {lockedLabels && lockedLabels.sources.length > 0 && (
-              <div className="mt-2 space-y-1 text-[13px] text-muted-foreground">
-                <p>Sources</p>
-                <SkillBadges labels={lockedLabels.sources} />
-              </div>
-            )}
-            <div className="text-sm">
-              <RuleWarnings problems={warningsOf("main", ranking.locked?.id ?? null)} />
-            </div>
-            {otherWarnings(ranking.locked?.warnings ?? [], ranking.exclusions).map((warning, index) => (
-              <p key={index} className="text-sm text-warning">
-                {warning}
-              </p>
-            ))}
-          </div>
-        )}
-        {blocked && (
-          <Alert variant="destructive">
-            <AlertTitle>
-              {ranking.lockedProblem === null ? "Blocking conflict" : "Main Skill needs attention"}
-            </AlertTitle>
-            <AlertDescription>
-              {equipmentConflict && <p>{equipmentConflict}</p>}
-              {mainSkillMessage && <p>{mainSkillMessage}</p>}
-              {result.characterSources.blocking.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-              {ruleConflicts.map((problem) => (
-                <p key={`${problem.role}-${problem.skillId}-${problem.mechanic}`}>{ruleProblemText(problem)}</p>
-              ))}
-              {!equipmentConflict &&
-                !mainSkillMessage &&
-                result.characterSources.blocking.length === 0 &&
-                ruleConflicts.length === 0 && (
-                  <p>Check the highlighted choices and the conflict details below.</p>
-                )}
-            </AlertDescription>
-          </Alert>
-        )}
-        {additionalSkills.length > 0 && (
-          <div className="space-y-2 text-sm">
-            <h3 className="font-semibold">Additional skills</h3>
-            <p className="text-[13px] text-muted-foreground">
-              The preview checks recorded ascendancy sources. Full skill compatibility is part of build validation.
-            </p>
-            <ul className="space-y-1">
-              {additionalSkills.map(({ skill, label, requirement, warnings }, index) => (
-                <li key={index} className="py-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">
-                      {skill.resolvedId
-                        ? (skillLabels.get(skill.resolvedId) ?? skill.resolvedName ?? skill.requestedName)
-                        : skill.requestedName}
-                    </span>
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-[13px] text-accent-foreground">
-                      {label}
-                    </span>
-                  </div>
-                  {skill.status !== "resolved" && (
-                    <p className="mt-1 text-warning">{skill.reason ?? `Skill ${skill.status}.`}</p>
-                  )}
-                  {requirement && (
-                    <p className={`mt-1 ${requirement.conflict ? "text-warning" : "text-muted-foreground"}`}>
-                      {requirement.message}
-                    </p>
-                  )}
-                  <RuleWarnings problems={warnings} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <OffHandStatus weapon={ranking.weapon} />
-        {!blocked && <RuleEffects effects={effects} />}
-        {!blocked && ranking.preferences.length > 0 && (
-          <div className="space-y-1 text-sm">
-            <h3 className="font-semibold">Preference results</h3>
-            <ul aria-label="Preference results" className="space-y-1 text-[13px] text-muted-foreground">
-              {ranking.preferences.map((preference, index) => (
-                <li key={index} className="flex items-start gap-2">
-                  {preference.used && list.matched.has(preference.requestedName) ? (
-                    <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
-                  ) : (
-                    <Minus className="size-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>
-                    <strong className="font-semibold text-foreground">{preference.requestedName}</strong>
-                    {": "}{" "}
-                    {!preference.used
-                      ? `The preview cannot score this preference. ${blueprint.preferences.items[index]?.reason ?? preference.reason ?? ""}`
-                      : list.matched.has(preference.requestedName)
-                        ? "Matches suggested skills."
-                        : "No suggested skill matches."}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <Disclosure>
-          <summary className={disclosureHeader}>
-            <ChevronDown className="size-4 -rotate-90 text-muted-foreground group-open:rotate-0" aria-hidden="true" />
-            Preview details
-          </summary>
-          <div className="space-y-3 px-5 pb-3 text-[13px] tabular-nums text-muted-foreground">
-            {blocked ? (
-              <ul aria-label="Conflict details" className="list-disc space-y-1 pl-4">
-                {[...new Set(issues)].map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
-            ) : (
-              <div className="space-y-1">
-                {list.total > 0 && (
-                  <p>
-                    Showing {list.rows.length} of {list.total} matching skills.
-                  </p>
-                )}
-                {ranking.weapon.applied && (
-                  <p>
-                    Weapon compatibility: {ranking.weapon.usable} usable, {ranking.weapon.notUsable}
-                    {" not usable, "}
-                    {ranking.weapon.unknown} unknown.
-                  </p>
-                )}
-                {equipmentPair?.source && <p>Off-hand evidence: {equipmentPair.source}.</p>}
-              </div>
-            )}
-            <div className="space-y-1">
-              <p>
-                Character source checks apply to selected skills. Ranked suggestions use equipment rules and weighted
-                preferences.
-              </p>
-              <p>
-                Data patch {ranking.snapshot.patch}
-                {ranking.snapshot.hasUnverifiedPatch && <strong className="ml-2 text-warning">UNVERIFIED PATCH</strong>}
-              </p>
-              <p>Snapshot {ranking.snapshot.snapshotId}</p>
-            </div>
-          </div>
-        </Disclosure>
-      </Card>
-      {!blocked && (
-        <div>
-          <h3 className="font-display text-[22px] leading-7">Skills to consider</h3>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            {list.message ??
-              (list.scored
-                ? "Preferences score these suggestions. Skills with the same score are in alphabetical order. Open a skill to see its matches and points."
-                : `${skillsWithMust(list.total, list.must)}. They are in alphabetical order and have no score. Add a preference to score them.`)}
-            {list.hasTextMatch && ` ${TEXT_MATCH_NOTE}`}
-          </p>
-          {list.message === undefined && (
-            <ol ref={listRef} className="mt-2 space-y-2">
-              {list.rows.map((row) => (
-                <Candidate
-                  key={row.id}
-                  row={row}
-                  name={skillLabels.get(row.id) ?? row.name}
-                  labels={result.labelsById.get(row.id)}
-                  ranking={ranking}
-                  problems={result.rowProblems.get(row.id)}
-                  hasUniqueVariant={variantNames.has(row.name)}
+    <section className="space-y-2">
+      <h4>
+        <button
+          id={`group-${id}-heading`}
+          type="button"
+          aria-expanded={open}
+          aria-controls={`group-${id}`}
+          onClick={() => list.setGroupOpen(id, !open)}
+          className="flex min-h-12 w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-sm py-2 text-left"
+        >
+          <ChevronDown
+            className={`size-4 shrink-0 text-muted-foreground ${open ? "" : "-rotate-90"}`}
+            aria-hidden="true"
+          />
+          <span className="font-semibold text-foreground">{title}</span>
+          <span className="text-[13px] tabular-nums text-muted-foreground">{groupSummary(group)}</span>
+        </button>
+      </h4>
+      <div id={`group-${id}`} hidden={!open} className="space-y-3">
+        {open && (
+          <>
+            <ul ref={rows} aria-label={title} className="space-y-2">
+              {page.skills.map((skill, index) => (
+                <SkillRow
+                  key={skill.id}
+                  skill={listRow(skill, list)}
+                  list={list}
+                  onRemove={(button) => {
+                    pressed.current = { button, place: { group: id, index } };
+                  }}
                 />
               ))}
-            </ol>
-          )}
-          {moreText && (
-            <div className="mt-3 space-y-2">
-              <p className="text-[13px] text-muted-foreground">{moreText}</p>
-              <Button type="button" variant="outline" onClick={() => setExtended({ result, from: list.rows.length })}>
-                Show more
+            </ul>
+            {(page.left !== undefined || list.limits[id] !== undefined) && (
+              <p role="status" className="text-[13px] tabular-nums text-muted-foreground">
+                Showing {shown} of {skills.length} skills.{page.left && ` ${page.left.text}`}
+              </p>
+            )}
+            {page.left && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  firstNew.current = shown;
+                  list.showMore(id);
+                }}
+              >
+                Show {Math.min(page.left.count, SUGGESTION_STEP)} more
               </Button>
-            </div>
-          )}
-          {restText && <p className="mt-3 text-[13px] text-muted-foreground">{restText}</p>}
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Filters({ content, list }: { content: SkillList; list: PlannerList }) {
+  return (
+    <div className="space-y-4">
+      {content.mechanics.length > 0 && (
+        <div role="group" aria-labelledby="mechanic-filter" className="space-y-2">
+          <p id="mechanic-filter" className="text-sm font-medium">
+            Show only skills with
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {content.mechanics.map(({ name, count, selected }) => (
+              <MechanicChip
+                key={name}
+                name={name}
+                selected={selected}
+                onClick={() => list.toggleMechanic(name)}
+                icon={selected && <Check size={14} aria-hidden="true" />}
+                count={count}
+              />
+            ))}
+          </div>
         </div>
       )}
+      <Field label="Where it comes from" id="source-filter">
+        <ChoiceSelect
+          id="source-filter"
+          value={list.source}
+          options={content.sources.map(({ source, label, count }) => ({ value: source, label: `${label} (${count})` }))}
+          onChange={(value) => {
+            const chosen = SOURCE_FILTERS.find(({ source }) => source === value);
+            if (chosen) list.chooseSource(chosen.source);
+          }}
+        />
+      </Field>
     </div>
+  );
+}
+
+/** One line for each "Must" and "Never use". */
+function RuleEffects({ effects }: { effects: readonly RuleEffect[] }) {
+  if (effects.length === 0) return null;
+  return (
+    <ul aria-label="Effect of Must and Never use" className="space-y-1">
+      {effects.map(({ rule, active, text, withoutTag }) => {
+        const count = withoutTag.reduce((sum, item) => sum + item.count, 0);
+        return (
+          <li key={rule} className="flex items-start gap-2">
+            {active ? (
+              <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+            ) : (
+              <Minus className="size-4 shrink-0" aria-hidden="true" />
+            )}
+            <div className="min-w-0">
+              <strong className="font-semibold text-foreground">{rule}</strong>: {text}
+              {count > 0 && (
+                <details>
+                  <summary className="cursor-pointer">
+                    {count} of them {count === 1 ? "has" : "have"} no skill tag for it. The skill text shows it.
+                  </summary>
+                  <p>
+                    {withoutTag.map((item) => (item.count === 1 ? item.name : `${item.name} (${item.count})`)).join(", ")}
+                  </p>
+                </details>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The snapshot and the counts, closed. */
+function PreviewDetails({
+  ranking: { weapon, snapshot },
+  content: { hasList, total },
+}: {
+  ranking: PreviewResult["ranking"];
+  content: SkillList;
+}) {
+  return (
+    <Disclosure>
+      <summary className={disclosureHeader}>
+        <ChevronDown
+          className="size-4 shrink-0 -rotate-90 text-muted-foreground group-open:rotate-0"
+          aria-hidden="true"
+        />
+        Preview details
+      </summary>
+      <div className="space-y-2 pb-4 pl-7 text-[13px] tabular-nums text-muted-foreground">
+        {hasList && <p>The list has {total} skills with the current filters.</p>}
+        {hasList && weapon.applied && (
+          <p>
+            Weapon compatibility: {weapon.usable} usable, {weapon.notUsable} not usable, {weapon.unknown} unknown.
+          </p>
+        )}
+        {weapon.equipmentPair?.source && <p>Off-hand evidence: {weapon.equipmentPair.source}.</p>}
+        <p>
+          The preview checks recorded ascendancy sources. Full skill compatibility is part of build validation, which
+          comes later.
+        </p>
+        <p>
+          Data patch {snapshot.patch}
+          {snapshot.hasUnverifiedPatch && (
+            <Badge tone="warning" className="ml-2">
+              <TriangleAlert className="size-4" aria-hidden="true" />
+              UNVERIFIED PATCH
+            </Badge>
+          )}
+        </p>
+        <p>Snapshot {snapshot.snapshotId}</p>
+      </div>
+    </Disclosure>
+  );
+}
+
+/** The list of skills with its filters, its groups and the lines about the skills that it leaves out. */
+export function Preview({ list }: { list: PlannerList }) {
+  const { content, result, leftOut } = list;
+  // Only for an action that can remove its own button.
+  const pressed = useRef<Pressed | null>(null);
+  useEffect(() => {
+    const last = pressed.current;
+    pressed.current = null;
+    if (last === null || content === undefined || !lostFocus(last.button)) return;
+    const { place } = last;
+    focusInList(place === "list" ? { kind: "heading" } : focusAfterRow(content.groups, list, place));
+  });
+  if (content === undefined || result === undefined || leftOut === undefined) return null;
+  const { title, total, scored } = listTitle(content);
+  const { hasList, otherAscendancies: others } = content;
+  return (
+    <Card className="space-y-6">
+      <div className="space-y-2">
+        <h3 id={LIST_HEADING_ID} tabIndex={-1} className="font-display text-[22px] leading-7">
+          {content.message === undefined ? title : "No skills to show"}
+        </h3>
+        {content.message !== undefined ? (
+          <p className="text-sm text-foreground-soft">{content.message}</p>
+        ) : (
+          <div className="space-y-1 text-[13px] text-muted-foreground">
+            <p className="text-foreground-soft">
+              {total}
+              {scored && " The score adds the points of your preferences. It shows how well a skill matches, not how strong it is."}
+            </p>
+            <p>
+              {scored
+                ? "High gives 4 points, Medium gives 2 and Low gives 1. Skills with the same score are in alphabetical order."
+                : "They are in alphabetical order and have no score. Add a preference to score them."}
+              {content.hasTextMatch && ` ${TEXT_MATCH_NOTE}`}
+            </p>
+            {content.noFullMatch && <p>{content.noFullMatch}</p>}
+          </div>
+        )}
+        {content.unscored.length > 0 && (
+          <ul aria-label="Preferences that give no points" className="space-y-1">
+            {content.unscored.map(({ name, reason }) => (
+              <li key={name}>
+                <RowWarning>
+                  <MechanicName name={name} /> gives no points. {reason}
+                </RowWarning>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {hasList && <Filters content={content} list={list} />}
+      {content.groups.length > 0 && (
+        <div className="space-y-4">
+          {content.groups.map((group) => (
+            <Group key={group.id} group={group} list={list} pressed={pressed} />
+          ))}
+        </div>
+      )}
+      {hasList && (others > 0 || list.showsOtherAscendancies) && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal"
+          onClick={({ currentTarget }) => {
+            pressed.current = { button: currentTarget, place: "list" };
+            list.toggleOtherAscendancies();
+          }}
+        >
+          {list.showsOtherAscendancies
+            ? "Hide skills of other ascendancies"
+            : `Show ${others} ${others === 1 ? "skill" : "skills"} of other ascendancies`}
+        </Button>
+      )}
+      {((hasList && leftOut.equipment !== undefined) || leftOut.rules.length > 0) && (
+        <div className="space-y-2 text-[13px] text-muted-foreground">
+          {hasList && leftOut.equipment && <p>{leftOut.equipment.text}</p>}
+          <RuleEffects effects={leftOut.rules} />
+        </div>
+      )}
+      <PreviewDetails ranking={result.ranking} content={content} />
+    </Card>
   );
 }

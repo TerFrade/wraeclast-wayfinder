@@ -13,6 +13,21 @@ interface SkillRequirement {
   conflict: boolean;
 }
 
+/** The characters that can have a skill that only an ascendancy gives. null when the data does not show that. */
+export function exclusiveSources(skillId: string, data: Pick<PreviewData, "objects" | "rules">): CharacterSource[] | null {
+  const links = data.rules.ascendancyLinks.get(skillId);
+  if (!links?.length) return null;
+  const skill = data.objects.skills.find(({ id }) => id === skillId);
+  // A tree link alone does not establish an exclusive source. Leave alternative or uncertain routes open.
+  if (!skill || skill.craftingLevel !== 0 || skill.isUnique
+    || data.rules.itemGrants.has(skillId) || data.rules.itemSources.has(skillId)) return null;
+  const sources = links.flatMap((name) => {
+    const source = data.objects.ascendancies.find((entry) => entry.name === name);
+    return source?.className ? [{ characterClass: source.className, ascendancy: name }] : [];
+  });
+  return sources.length === links.length ? sources : null;
+}
+
 export function checkSkillAscendancies(mapped: MappedIntent, data: PreviewData, labels: ReadonlyMap<string, string> = skillOptionLabels(data)) {
   const { class: characterClass, ascendancy } = mapped.hard;
   const fitsChoice = (choice: typeof characterClass, name: string) => choice.mode === "engine_select"
@@ -22,19 +37,11 @@ export function checkSkillAscendancies(mapped: MappedIntent, data: PreviewData, 
 
   function requirement(match: Mapped): SkillRequirement | null {
     if (match.status !== "resolved" || match.resolvedId === null) return null;
-    const skill = data.objects.skills.find(({ id }) => id === match.resolvedId);
-    const links = data.rules.ascendancyLinks.get(match.resolvedId);
-    // A tree link alone does not establish an exclusive source. Leave alternative or uncertain routes open.
-    if (!skill || !links?.length || skill.craftingLevel !== 0 || skill.isUnique
-      || data.rules.itemGrants.has(skill.id) || data.rules.itemSources.has(skill.id)) return null;
-    const sources = links.flatMap((name) => {
-      const source = data.objects.ascendancies.find((entry) => entry.name === name);
-      return source?.className ? [{ characterClass: source.className, ascendancy: name }] : [];
-    });
-    if (sources.length !== links.length) return null;
+    const sources = exclusiveSources(match.resolvedId, data);
+    if (sources === null) return null;
     return {
       sources,
-      message: `${labels.get(skill.id) ?? skill.displayName} requires ${sources.map((source) => `${source.characterClass} / ${source.ascendancy}`).join(" or ")}.`,
+      message: `${labels.get(match.resolvedId) ?? match.resolvedName} requires ${sources.map((source) => `${source.characterClass} / ${source.ascendancy}`).join(" or ")}.`,
       conflict: !sources.some(fitsCharacter),
     };
   }

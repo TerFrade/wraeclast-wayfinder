@@ -34,6 +34,16 @@ export const RANKING_VERSION_HISTORY: readonly RankingVersionRecord[] = [
     },
     fingerprint: "dd3cfd4cf1fe3b1aa9bc510e5b27f37016cfedfbfaa56c5351febe15dd0de9e7",
   },
+  {
+    // Skill names are in normal English alphabetical order, not in the order of the character codes (D-087). No score changed.
+    version: "4.1c.3",
+    commits: {
+      "ggg-skilltree": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+      "pob-data-poe2": "879a078b4b592e8429820197e26218cac3194600",
+      "repoe-poe2": "70f3cab9de23ffec9f1f514741074f02380405ab",
+    },
+    fingerprint: "3339bd40843e08ffea14a2436df0a3dbb7aaa85e0f99c44a398518724359d4d8",
+  },
 ];
 
 const commitText = (commits: RankingVersionRecord["commits"]): string => Object.entries(commits).map(([id, commit]) => `${id}@${commit}`).sort().join("|");

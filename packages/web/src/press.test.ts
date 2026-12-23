@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { watchPress } from "./press.js";
+import { describe, expect, it, vi } from "vitest";
+import { lostFocus, onSingleClick, watchPress } from "./press.js";
 
 it("lets a commit wait until the click of a pressed mouse button is over", () => {
   const target = new EventTarget();
@@ -57,4 +57,32 @@ it("ends the wait when the window loses the focus, but not when a field does", (
   commit();
   view.dispatchEvent(new Event("blur"));
   expect(log).toHaveLength(2);
+});
+
+it("sees a lost focus only when the page removed the control", () => {
+  const body = {};
+  const nowhere = { activeElement: body, body };
+  expect(lostFocus({ isConnected: false }, nowhere)).toBe(true);
+  expect(lostFocus({ isConnected: false }, { activeElement: null, body })).toBe(true);
+  // Safari: the button is still there, but a click did not give it the focus.
+  expect(lostFocus({ isConnected: true }, nowhere)).toBe(false);
+  expect(lostFocus(null, nowhere)).toBe(false);
+  // Something else has the focus now.
+  expect(lostFocus({ isConnected: false }, { activeElement: {}, body })).toBe(false);
+});
+
+describe("a button that a click replaces", () => {
+  it.each([
+    { name: "the keyboard", detail: 0, runs: 1 },
+    { name: "a single click", detail: 1, runs: 1 },
+    { name: "the second click of a double click", detail: 2, runs: 0 },
+    { name: "a third fast click", detail: 3, runs: 0 },
+  ])("runs $runs times for $name", ({ detail, runs }) => {
+    const action = vi.fn();
+    const preventDefault = vi.fn();
+    onSingleClick(action)({ detail, preventDefault });
+    expect(action).toHaveBeenCalledTimes(runs);
+    // The default action of a submit button starts the preview.
+    expect(preventDefault).toHaveBeenCalledTimes(1 - runs);
+  });
 });

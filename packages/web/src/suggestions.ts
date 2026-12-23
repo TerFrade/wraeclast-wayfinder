@@ -8,15 +8,16 @@ import {
   requireSkillEffects,
   targetOf,
   type Evidence,
+  type Target,
 } from "../../data/src/blueprint/rules.js";
 import { reviewedDecisionReason } from "../../data/src/blueprint/skill-rules.js";
-import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
+import type { PreviewData } from "../../data/src/preview/browser.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { offeredEffects, tagsInName } from "../../data/src/preview/effect-names.js";
 import { skillOptionLabels } from "../../data/src/preview/skill-labels.js";
 import { offeredSkills } from "../../data/src/preview/skill-visibility.js";
 import { EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
-import { isTextMatch, type SkillOption } from "./additional-skills.js";
+import { additionalSkillDescriptions, ascendancyNote, compareOptions, type SkillOption } from "./additional-skills.js";
 import { initialChoices, toBuildIntent, type BuildChoices, type SkillSelection } from "./form.js";
 
 export { skillOptionLabels };
@@ -45,7 +46,7 @@ export function reconcileSkillChoices(
     [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills],
     data,
   );
-  const suggestedKeys = suggested.map((name) => mechanicKey(name, data));
+  const suggestedKeys = mechanicKeys(suggested, data);
   open.preferences = choices.preferences.filter((preference) => {
     if (preference.source !== "skill") return true;
     const preferenceKey = mechanicKey(preference.mechanic, data);
@@ -150,14 +151,15 @@ export interface SkillMenus {
   additional: SkillOption[];
 }
 
-/** The records of the two skill menus. The main skill menu leaves out the hidden variants. */
+/** The records of the two skill menus, in the order of their names. The main skill menu leaves out the hidden variants. */
 export function skillMenus(data: PreviewData): SkillMenus {
   const { mainSkillIds, refusal } = offeredSkills(data.objects.skills, data);
   const labels = skillOptionLabels(data);
   const byId = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
   const additional = [...labels]
     .map(([id, label]) => ({ skill: byId.get(id)!, label }))
-    .filter(({ skill }) => refusal(skill) === null);
+    .filter(({ skill }) => refusal(skill) === null)
+    .sort(compareOptions);
   return { mainSkillIds, labels, main: additional.filter(({ skill }) => mainSkillIds.has(skill.id)), additional };
 }
 
@@ -171,22 +173,49 @@ export function mainSkillOptions(
   const linked: string[] = [];
   const others: string[] = [];
   const descriptions = new Map<string, string>();
+  const skillTexts = new Map<string, string[]>();
   for (const { skill, label } of entries) {
     if (blocked.has(label.trim().toLowerCase())) continue;
     const grants = data.rules.ascendancyLinks.get(skill.id) ?? [];
     (grants.includes(ascendancy) ? linked : others).push(label);
+    const note = ascendancyNote({ skill, label }, data.rules.ascendancyLinks);
     const notes = [
-      ...(grants.length > 0 && label === skill.displayName ? [`${grants.join(", ")} skill`] : []),
+      ...(note === null ? [] : [note]),
       ...(data.skillSources.get(skill.id)?.use === "triggered" ? [TRIGGERED_NOTE] : []),
     ];
     if (notes.length > 0) descriptions.set(label, notes.join(" · "));
+    skillTexts.set(label, additionalSkillDescriptions(skill));
   }
-  return { options: [...linked, ...others], dividerBefore: linked.length > 0 ? others[0] : undefined, descriptions };
+  return {
+    options: [...linked, ...others],
+    dividerBefore: linked.length > 0 ? others[0] : undefined,
+    descriptions,
+    skillTexts,
+  };
 }
 
-export function mechanicKey(name: string, data: PreviewData): string[] {
-  const match = name.trim() === "" ? undefined : mapMechanics([name], data)[0];
-  return match === undefined ? [] : mappedKey(match, data);
+/** The labels in options of the records with this name, when the menu has more than one. undefined for any other text. */
+export function sameNameLabels(
+  name: string,
+  entries: readonly SkillOption[],
+  options: readonly string[],
+): string[] | undefined {
+  const key = name.trim().toLowerCase();
+  const labels = new Set(
+    entries.filter(({ skill }) => skill.displayName.toLowerCase() === key).map(({ label }) => label),
+  );
+  const offered = options.filter((label) => labels.has(label));
+  return labels.size > 1 && offered.length > 0 ? offered : undefined;
+}
+
+export const mechanicKey = (name: string, data: PreviewData): string[] => mechanicKeys([name], data)[0]!;
+
+/** The key of each name, in the same order. An empty name has an empty key. */
+export function mechanicKeys(names: readonly string[], data: PreviewData): string[][] {
+  const given = names.filter((name) => name.trim() !== "");
+  const matches = given.length === 0 ? [] : mapMechanics(given, data);
+  let next = 0;
+  return names.map((name) => (name.trim() === "" ? [] : mappedKey(matches[next++]!, data)));
 }
 
 /** All names in one mapper run, in the same order. One run for each name is slow. */
@@ -238,8 +267,10 @@ export interface MechanicCheck {
   canBeRule: boolean;
   /** Some skills match the tag by a decision on their text, not by the tag. */
   someByText: boolean;
-  /** The skills in the menus that give or increase this effect. 0 for a tag or a keyword. */
-  effectSkills: number;
+  /** The skills in the menus that match by the rule of the ranking. */
+  skills: number;
+  /** The tags, the keyword or the modifier that the name means. */
+  target: Target;
   /** Why the name has no effect on the score. null when it scores, or when the game data does not have it. */
   problem: string | null;
   /** The keys of the mechanic tags whose names are in the name of this effect. Empty for a tag or a keyword. */
@@ -274,7 +305,8 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
       evidence: matching.length > 0 ? kind : null,
       someByText: kind === "tag" && matching.some((skill) => matchOf(skill, kind, target) !== "tag"),
       known,
-      effectSkills: isModifier ? matching.filter((skill) => refusal(skill) === null).length : 0,
+      skills: matching.filter((skill) => refusal(skill) === null).length,
+      target,
       problem:
         !known || matching.length > 0
           ? null
@@ -341,10 +373,10 @@ export const EFFECT_MEANING =
   "An effect matches the skills that give or change it. It does not mean that a skill becomes stronger with it.";
 
 /** The text that the search shows after a name. */
-export function mechanicMatchText({ evidence, someByText, effectSkills }: MechanicCheck): string {
+export function mechanicMatchText({ evidence, someByText, skills }: MechanicCheck): string {
   if (evidence === null) return "";
   if (evidence === "effect")
-    return `Effect · ${effectSkills} ${effectSkills === 1 ? "skill changes" : "skills change"} it`;
+    return `Effect · ${skills} ${skills === 1 ? "skill changes" : "skills change"} it`;
   if (evidence === "tag") return someByText ? "Skill tag, some by text *" : "Skill tag";
   return `${evidenceLabel(evidence)}. The conditions are not confirmed.`;
 }
@@ -366,8 +398,7 @@ export const sameMechanic = (a: string[], b: string[]): boolean => a.some((key) 
 export function duplicatePreferences(names: string[], data: PreviewData): Map<number, number> {
   const seen: { keys: string[]; index: number }[] = [];
   const duplicates = new Map<number, number>();
-  names.forEach((name, index) => {
-    const key = mechanicKey(name, data);
+  mechanicKeys(names, data).forEach((key, index) => {
     if (key.length === 0) return;
     const previous = seen.find((item) => sameMechanic(item.keys, key));
     if (previous === undefined) seen.push({ keys: key, index });
@@ -386,57 +417,26 @@ export function skillSuggestions(matches: readonly Mapped[], data: PreviewData):
       if (ids.every((id) => byId.get(id)?.tags.includes(tag))) tags.add(tag);
     }
   }
-  const names = data.objects.tags
-    .flatMap((tag) => {
-      if (tag.class !== "mechanic" || tag.display === null || !tags.has(tag.id)) return [];
-      const preference = toBuildIntent({
-        ...initialChoices,
-        preferences: [{ mechanic: tag.display, weight: "medium" }],
-      });
-      const resolved = mapIntent(preference, data.objects, undefined, data.modifiers).preferences.mechanics[0];
-      return resolved?.status === "resolved" &&
-        resolved.resolvedId !== null &&
-        mechanicTagIds(resolved.resolvedId, data.objects).includes(tag.id)
-        ? [tag.display]
-        : [];
+  const shared = data.objects.tags.flatMap(({ id, class: tagClass, display }) =>
+    tagClass === "mechanic" && display !== null && tags.has(id) ? [{ id, display }] : [],
+  );
+  if (shared.length === 0) return [];
+  const mapped = mapMechanics(shared.map(({ display }) => display), data);
+  const names = shared
+    .filter(({ id }, index) => {
+      const { status, resolvedId } = mapped[index]!;
+      return status === "resolved" && resolvedId !== null && mechanicTagIds(resolvedId, data.objects).includes(id);
     })
+    .map(({ display }) => display)
     .sort();
   const duplicates = duplicatePreferences(names, data);
   return names.filter((_, index) => !duplicates.has(index));
 }
 
-/** The page shows this number of suggestions first, and adds this number with each "Show more". */
+/** An open group shows this number of skills first, and adds this number with each "Show more". */
 export const SUGGESTION_STEP = 15;
 
-/** The preview with all ranked skills. suggestionList needs all of them to count the matches. */
-export function previewAllSkills(input: unknown, data: PreviewData) {
-  return previewSkills(input, data, Math.max(1, data.objects.skills.length));
-}
-
-export interface SuggestionList {
-  /** The suggestions to show, in the order of the ranking. */
-  rows: RankRow[];
-  /** All skills that match a preference, shown or not. Without a score, all skills that have the "Must" mechanics. */
-  total: number;
-  /** The skills of total that are not shown. */
-  more: number;
-  /** The part of more that has the score of the last shown row. */
-  sameScore: number;
-  /** The preferences that match a skill, shown or not. */
-  matched: ReadonlySet<string>;
-  /** A shown row has a text match, so the page explains the "*". */
-  hasTextMatch: boolean;
-  /** Why there is no list. undefined when there is one. */
-  message: string | undefined;
-  /** The "Must" mechanics that the ranking applied. */
-  must: string[];
-  /** false when no preference can score, so a "Must" alone makes the list. */
-  scored: boolean;
-  /** The skills that have the "Must" mechanics but match no preference. */
-  unmatched: number;
-}
-
-type ListRanking = Pick<Ranking, "rows" | "preferences"> &
+type ListRanking = Pick<Ranking, "preferences"> &
   Partial<Pick<Ranking, "requirements" | "exclusions" | "weapon">>;
 
 /** The choices that removed skills from the list, in words for the player. A rule that changes nothing is not one of them. */
@@ -449,14 +449,16 @@ function removers(effects: readonly RuleEffect[], weapon: ListRanking["weapon"])
   ];
 }
 
-/** Why there is no list. A text without a rule stays the same as before the rules. */
-function noListMessage(
-  { rows: ranked, preferences, exclusions = [], weapon }: ListRanking,
-  { must, scored, total }: Pick<SuggestionList, "must" | "scored" | "total">,
-  effects: readonly RuleEffect[],
-): string | undefined {
-  if (total > 0) return undefined;
-  if (!scored && must.length === 0) {
+/**
+ * Why the list has no skill. The page uses it only when there is none.
+ * effects (ruleEffects) gives the names of the rules that removed skills.
+ */
+export function noListMessage(
+  { preferences, requirements = [], exclusions = [], weapon }: ListRanking,
+  effects: readonly RuleEffect[] = [],
+): string {
+  const scored = preferences.some(({ used }) => used);
+  if (!scored && !requirements.some(({ applied }) => applied)) {
     if (preferences.length > 0)
       return "The preview cannot score your preferences. Add a different preference to see matching skills.";
     return exclusions.length > 0
@@ -464,82 +466,9 @@ function noListMessage(
       : "Add a preference to see matching skills.";
   }
   const removed = effects.length > 0 ? removers(effects, weapon).join(", ") : "";
-  if (ranked.length === 0 && removed !== "")
-    return `No skill is left. These choices removed the skills: ${removed}. Change one of them.`;
-  return `No suggested skill matches your preferences. Change a preference or another choice.${removed === "" ? "" : ` These choices removed skills: ${removed}.`}`;
-}
-
-/**
- * What the page shows from a full ranking. A skill with score zero is not a suggestion, unless only a "Must" makes the list.
- * effects (ruleEffects) gives the names of the rules for the message of an empty list.
- */
-export function suggestionList(
-  ranking: ListRanking,
-  limit = SUGGESTION_STEP,
-  effects: readonly RuleEffect[] = [],
-): SuggestionList {
-  const { rows: ranked, preferences, requirements = [] } = ranking;
-  const must = requirements.filter(({ applied }) => applied).map(({ requestedName }) => requestedName);
-  const scored = preferences.some((preference) => preference.used);
-  const matching = scored
-    ? ranked.filter((row) => row.score !== null && row.score > 0)
-    : must.length > 0
-      ? ranked.map((row) => ({ ...row, score: null }))
-      : [];
-  const rows = matching.slice(0, limit);
-  const hidden = matching.slice(limit);
-  const last = rows[rows.length - 1];
-  const total = matching.length;
-  return {
-    rows,
-    total,
-    more: hidden.length,
-    sameScore: hidden.filter((row) => row.score === last?.score).length,
-    matched: new Set(matching.flatMap((row) => row.matches.map((match) => match.preference))),
-    hasTextMatch: rows.some((row) => row.matches.some(isTextMatch)),
-    message: noListMessage(ranking, { must, scored, total }, effects),
-    must,
-    scored,
-    unmatched: scored && must.length > 0 ? ranked.length - total : 0,
-  };
-}
-
-const and = new Intl.ListFormat("en-GB");
-
-/** "1 skill has Lightning", "20 more skills have Lightning and Curse". */
-export const skillsWithMust = (count: number, must: readonly string[], more = ""): string =>
-  `${count} ${more}${count === 1 ? "skill has" : "skills have"} ${and.format(must)}`;
-
-/** The text above "Show more". undefined when no more skills match. */
-export function moreSuggestionsText({
-  more,
-  sameScore,
-  scored = true,
-  must = [],
-}: Pick<SuggestionList, "more" | "sameScore"> & Partial<Pick<SuggestionList, "scored" | "must">>): string | undefined {
-  if (more === 0) return undefined;
-  if (!scored) return `${skillsWithMust(more, must, "more ")}.`;
-  if (more === 1)
-    return `1 more skill matches. It has ${sameScore === 1 ? "the same" : "a lower"} score ${sameScore === 1 ? "as" : "than"} the last skill shown.`;
-  const same =
-    sameScore === 0
-      ? "None of them has"
-      : sameScore === more
-        ? "All of them have"
-        : sameScore === 1
-          ? "1 of them has"
-          : `${sameScore} of them have`;
-  return `${more} more skills match. ${same} the same score as the last skill shown.`;
-}
-
-/** The skills that a "Must" keeps and that no preference finds. undefined when there are none. */
-export function unmatchedText({
-  unmatched,
-  must,
-  total,
-}: Pick<SuggestionList, "unmatched" | "must" | "total">): string | undefined {
-  if (unmatched === 0) return undefined;
-  return `${skillsWithMust(unmatched, must, total > 0 ? "more " : "")} but ${unmatched === 1 ? "matches" : "match"} no preference.`;
+  return removed === ""
+    ? "No suggested skill matches your preferences. Change a preference or another choice."
+    : `No skill is left. These choices removed the skills: ${removed}. Change one of them.`;
 }
 
 export interface RuleEffect {

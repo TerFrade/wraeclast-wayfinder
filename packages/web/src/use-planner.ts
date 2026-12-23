@@ -7,14 +7,19 @@ import {
   additionalSkillRecords,
   additionalSkillRows,
   additionalWeaponCheck,
+  ascendancyFirst,
+  ascendancyNote,
   orderAdditionalSkills,
   preferenceMatchLabels,
+  resolveAdditionalOption,
   ruleGroups,
   scoreAdditionalSkills,
 } from "./additional-skills.js";
 import { checkEquipment } from "./equipment.js";
 import {
   alreadyAdditionalMessage,
+  blockingMessages,
+  buildStatus,
   chooseSourceMessage,
   disabledReasonId,
   fieldFeedback,
@@ -23,39 +28,64 @@ import {
   NEVER_USE_POINTER,
   offHandUnavailable,
   ruleProblemText,
-  statusText,
   type DataState,
+  type Submission,
 } from "./feedback.js";
 import { ascendancyOptions, ENGINE_CHOICE, initialChoices, preferencePath, type BuildChoices } from "./form.js";
 import {
+  addFromList,
   addNeverUse,
   addPreference,
   addSkill,
   changeChoice,
   chooseAscendancy,
   chooseClass,
+  chooseSource,
   commitMainSkill,
   hasMechanic,
   initialState,
   leaveMainSkill,
   moveToNeverUse,
   moveToPreferences,
+  refuseListSearch,
+  removeFromList,
   removeNeverUse,
   removePreference,
   removeSkill,
+  setGroupOpen,
   setPreferenceWeight,
   setSkillRole,
+  showForm,
+  showMore,
   skillTextLabel,
   startPreview,
+  submissionOf,
   switchCharacter,
+  toggleMechanicFilter,
+  toggleOtherAscendancies,
+  typeListSearch,
   typeMainSkill,
   typeMechanic,
   typeNeverUse,
   typeSkill,
+  withPatch,
   type Patch,
   type PlannerState,
 } from "./planner-actions.js";
-import { watchPress } from "./press.js";
+import { lostFocus, watchPress } from "./press.js";
+import { mechanicInfo, skillInfo } from "./skill-info.js";
+import {
+  leftOut,
+  listedSkills,
+  mainSkillStatus,
+  makeSkillList,
+  searchMenu,
+  skillNotes,
+  SOURCE_NAME,
+  ascendancySkills,
+  type GroupId,
+  type SourceFilter,
+} from "./skill-list.js";
 import {
   blockedMainSkillNames,
   canBeRules,
@@ -63,11 +93,12 @@ import {
   duplicatePreferences,
   mainSkillOptions,
   mapChoices,
-  mechanicKey,
+  mechanicKeys,
   mechanicMatchText,
   mechanicSearch,
   ruleName,
   sameMechanic,
+  sameNameLabels,
   skillMenus,
   skillSuggestions,
   tagsToAdd,
@@ -75,12 +106,20 @@ import {
   type SkillMenus,
 } from "./suggestions.js";
 
+/** The state of the history entry that "Preview skills" makes. */
+const LIST_ENTRY = { view: "list" };
+const isListEntry = (entry: unknown): boolean => (entry as Partial<typeof LIST_ENTRY> | null)?.view === LIST_ENTRY.view;
+
+/** The heading of the form or of the list. A change of the view moves the focus to it. */
+export const VIEW_HEADING_ID = "view-heading";
+export const LIST_SEARCH_ID = "list-search";
+
 const NO_MENUS: SkillMenus = { mainSkillIds: new Set(), labels: new Map(), main: [], additional: [] };
 
 /** The state of the page, the finished values for each section and the actions of the player. */
 export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const [state, setState] = useState<PlannerState>(() => ({ ...initialState, ...start }));
-  const { choices, submission, mechanicDraft, draftError, neverDraft, neverError } = state;
+  const { choices, mechanicDraft, draftError, neverDraft, neverError } = state;
   const { skillDraft, skillError, mainSkillError, mainSkillDraft } = state;
   const data = snapshot.status === "ready" ? snapshot.data : undefined;
 
@@ -141,13 +180,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     () => new Set(selectedSkills.flatMap((skill) => (skill.resolvedId === null ? [] : [skill.resolvedId]))),
     [selectedSkills],
   );
-  const suggested = useMemo(
-    () =>
-      data === undefined
-        ? []
-        : skillSuggestions(selectedSkills, data).map((name) => ({ name, key: mechanicKey(name, data) })),
-    [selectedSkills, data],
-  );
+  const suggested = useMemo(() => {
+    if (data === undefined) return [];
+    const names = skillSuggestions(selectedSkills, data);
+    const keys = mechanicKeys(names, data);
+    return names.map((name, index) => ({ name, key: keys[index]! }));
+  }, [selectedSkills, data]);
   const mechanics = useMemo(() => (data === undefined ? { menu: [], search: [] } : mechanicSearch(data)), [data]);
   const mechanicDescriptions = useMemo(
     () => new Map(mechanics.search.map((item) => [item.name, mechanicMatchText(item)])),
@@ -180,11 +218,11 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     [preferences, data],
   );
   const selectedKeys = useMemo(
-    () => (data === undefined ? [] : preferences.map((preference) => mechanicKey(preference.mechanic, data))),
+    () => (data === undefined ? [] : mechanicKeys(preferences.map(({ mechanic }) => mechanic), data)),
     [preferences, data],
   );
   const neverKeys = useMemo(
-    () => (data === undefined ? [] : neverUse.map((mechanic) => mechanicKey(mechanic, data))),
+    () => (data === undefined ? [] : mechanicKeys(neverUse, data)),
     [neverUse, data],
   );
   const canBeMust = useMemo(
@@ -214,7 +252,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const tagButtons = (check: (typeof checks)[number] | undefined) =>
     check === undefined ? [] : tagsToAdd(check, mechanics.menu, [...selectedKeys, ...neverKeys]);
   const scoring = useMemo(
-    () => (data ? scoreAdditionalSkills(data, preferences) : { rows: new Map(), unscored: [] }),
+    () => (data ? scoreAdditionalSkills(data, preferences) : { rows: new Map(), unscored: [], ranking: undefined }),
     [data, preferences],
   );
   const equipment = checkEquipment(offHand, mapped, data, filters, menus.labels);
@@ -239,10 +277,10 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     const rules = mapChoices({ ...initialChoices, preferences, neverUse }, data, mainSkillIds);
     return ruleGroups(menus.additional, skillRules(rules, data.objects), filters);
   }, [data, filters, menus, preferences, neverUse]);
-  const orderedAdditional = useMemo(
-    () => orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows, groups),
-    [menus, selectedSkillIds, scoring, groups],
-  );
+  const { options: orderedAdditional, dividerBefore: additionalDivider } = useMemo(() => {
+    const ordered = orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows, groups);
+    return ascendancyFirst(ordered, data?.rules.ascendancyLinks ?? new Map(), ascendancy, groups);
+  }, [menus, selectedSkillIds, scoring, groups, data, ascendancy]);
   const additionalOptions = useMemo(() => orderedAdditional.map(({ label }) => label), [orderedAdditional]);
   const additionalDetails = useMemo(
     () =>
@@ -255,18 +293,74 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
               score: row?.score ?? null,
               matches: preferenceMatchLabels(row?.matches ?? []),
               descriptions: additionalSkillDescriptions(skill),
+              source: (data && ascendancyNote({ skill, label }, data.rules.ascendancyLinks)) ?? undefined,
               reason: weaponChecks.get(label)?.reason,
               rules: groups?.get(skill.id)?.labels ?? [],
             },
           ] as const;
         }),
       ),
-    [orderedAdditional, scoring, weaponChecks, groups],
+    [orderedAdditional, scoring, weaponChecks, groups, data],
   );
   const unavailableAdditional = useMemo(
     () => new Set([...weaponChecks].filter(([, check]) => check.unavailable).map(([label]) => label)),
     [weaponChecks],
   );
+
+  // The list has no copy of an old result. In the list, the result always comes from the choices of now.
+  const inList = state.view === "list" && data !== undefined;
+  const submission = useMemo(
+    () => (inList ? submissionOf(choices, data) : state.submission),
+    [inList, choices, data, state.submission],
+  );
+  const result = inList && submission.status === "ready" ? submission.result : undefined;
+  // The box needs the result in the form also. The page makes it only when a box opens.
+  // The form can hold the same preference two times. That entry is not valid, but the rules for a skill stay the same without it.
+  const resultForBox = useMemo(() => {
+    let made: Submission | undefined;
+    return () => {
+      if (result !== undefined || data === undefined) return result;
+      if (made === undefined) {
+        const names = choices.preferences.map(({ mechanic }) => mechanic);
+        const repeated = duplicatePreferences(names, data);
+        const valid = { ...choices, preferences: choices.preferences.filter((_, index) => !repeated.has(index)) };
+        made = submissionOf(valid, data);
+      }
+      return made.status === "ready" ? made.result : undefined;
+    };
+  }, [result, choices, data]);
+  const listed = useMemo(
+    () => (result && data ? listedSkills(result, data, menus.labels) : []),
+    [result, data, menus],
+  );
+  const list = useMemo(
+    () => result && makeSkillList(result, listed, state.list.filters),
+    [result, listed, state.list.filters],
+  );
+  const menu = useMemo(() => {
+    if (result === undefined || data === undefined || filters === undefined) return undefined;
+    const entries = searchMenu(result, listed, { data, options: menus.additional, filters, scores: scoring.rows });
+    const skills = new Map(menus.additional.map(({ skill }) => [skill.id, skill]));
+    return {
+      ascendancy: ascendancySkills(result, entries, menus.additional, scoring.rows),
+      entries: new Map(entries.map((entry) => [entry.label, entry])),
+      options: entries.map(({ label }) => label),
+      dividerBefore: entries.filter(({ startsPart }) => startsPart).map(({ label }) => label),
+      unavailable: new Set(entries.flatMap(({ label, reason }) => (reason === null ? [] : [label]))),
+      details: new Map(
+        entries.map(({ id, label, score, source, reason, warnings }) => [
+          label,
+          {
+            score,
+            matches: preferenceMatchLabels(scoring.rows.get(id)?.matches ?? []),
+            descriptions: additionalSkillDescriptions(skills.get(id)!),
+            source: SOURCE_NAME[source],
+            reason: reason ?? (warnings.join(" · ") || undefined),
+          },
+        ]),
+      ),
+    };
+  }, [result, listed, data, filters, menus, scoring]);
 
   const characterConflict = Boolean(characterSources?.blocking.length);
   const disabledReason = disabledReasonId({
@@ -276,6 +370,9 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     live,
   });
   const issue = (path: string) => issueFor(submission, path, data?.rules.weaponRequirements);
+  const messages = result === undefined ? [] : blockingMessages(result, issue("target.mainSkill.requestedName"));
+  const blocked = data !== undefined && (disabledReason !== undefined || messages.length > 0);
+  const listHidden = inList && (blocked || result === undefined);
   const ruleProblems = live.ruleProblems ?? [];
   const neverConflicts = ruleProblems.filter(({ kind, blocking }) => kind === "never" && blocking);
   const mainSkillText = menus.labels.get(mainSkillSelection?.recordId ?? "") ?? mainSkill;
@@ -289,24 +386,181 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
    * For an action that uses the state of the last render. Its patch can hold all choices.
    * Do not call it after another action in the same event: it can remove the change of that action.
    */
-  const apply = (patch: Patch) => setState((previous) => ({ ...previous, ...patch }));
+  const apply = (patch: Patch) => setState((previous) => withPatch(previous, patch));
   /** For an action that uses the newest state. */
   const update = (action: (previous: PlannerState) => Patch) =>
-    setState((previous) => ({ ...previous, ...action(previous) }));
+    setState((previous) => withPatch(previous, action(previous)));
   const change = (key: "weapon" | "offHand", value: string) => update((previous) => changeChoice(previous, key, value));
   const plannerData = { data, menus };
+
+  /** Opens the list when the checks pass. If they do not, the form stays and shows the first problem. */
+  const openList = () => {
+    if (data === undefined || disabledReason !== undefined) return;
+    const { patch, focus } = startPreview(state, data, menus);
+    apply(patch);
+    // The field that loses the focus can commit its text now. So the patch comes first.
+    if (focus !== undefined) document.getElementById(focus)?.focus();
+    if (patch.view === "list" && !isListEntry(window.history.state)) window.history.pushState(LIST_ENTRY, "");
+  };
+
+  const leaving = useRef(false);
+  const nextFocus = useRef<string | null>(null);
+  /** Goes back to the form, and then to a field of it. The history does not become longer. */
+  const openForm = (field: string | null = null) => {
+    nextFocus.current = field;
+    if (!isListEntry(window.history.state)) apply(showForm(submission));
+    // history.back() is not immediate. A second click must not leave the page.
+    else if (!leaving.current) {
+      leaving.current = true;
+      window.history.back();
+    }
+  };
+
+  // Without a list of dependencies, the listener always has the state of the last render.
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      leaving.current = false;
+      if (!isListEntry(event.state)) {
+        if (state.view === "list") apply(showForm(submission));
+      } else if (state.view === "form") openList();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  });
+  // The page sets the scroll position on a change of the view, so the browser must not restore an old one.
+  useEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = previous;
+    };
+  }, []);
+  const shownView = useRef(state.view);
+  useEffect(() => {
+    if (shownView.current === state.view) return;
+    shownView.current = state.view;
+    const field = nextFocus.current === null ? null : document.getElementById(nextFocus.current);
+    nextFocus.current = null;
+    if (field === null) {
+      window.scrollTo(0, 0);
+      document.getElementById(VIEW_HEADING_ID)?.focus({ preventScroll: true });
+      return;
+    }
+    field.focus();
+    if (field instanceof HTMLInputElement) field.select();
+  }, [state.view]);
+  // The control that the player used last. A click counts also when the browser does not give the button the focus.
+  const lastUsed = useRef<Element | null>(null);
+  useEffect(() => {
+    const use = ({ target }: Event) => {
+      // The icon in a button can change while the button stays.
+      if (target instanceof Element) lastUsed.current = target.closest("button") ?? target;
+    };
+    document.addEventListener("focusin", use, true);
+    document.addEventListener("click", use, true);
+    return () => {
+      document.removeEventListener("focusin", use, true);
+      document.removeEventListener("click", use, true);
+    };
+  }, []);
+  // A conflict hides the list and the button that has the focus. The focus then goes to the heading above the conflict.
+  useEffect(() => {
+    if (inList && lostFocus(lastUsed.current)) document.getElementById(VIEW_HEADING_ID)?.focus();
+  }, [inList, listHidden]);
+
+  const mainSkillId = mapped?.hard.mainSkill.resolvedId ?? null;
+  const add = (skill: { id: string; label: string }, from: "menu" | "row") =>
+    apply(addFromList(state, skill, from, plannerData, weaponChecks));
+  /** The last added skill, while it is in the build. */
+  const added = state.list.added !== null && selectedSkillIds.has(state.list.added.id) ? state.list.added : undefined;
 
   return {
     submit(event: FormEvent<HTMLFormElement>) {
       event.preventDefault();
-      if (data === undefined || disabledReason !== undefined) return;
-      const { patch, focus } = startPreview(state, data, menus);
-      apply(patch);
-      // The field that loses the focus can commit its text now. So the patch comes first.
-      if (focus !== undefined) document.getElementById(focus)?.focus();
+      openList();
     },
     disabledReason,
-    preferenceCount: preferences.length,
+    view: state.view,
+    editChoices: () => openForm(),
+    status: buildStatus(snapshot.status, submission, blocked),
+    errors: submission.status === "invalid" ? submission.errors : [],
+    /** The committed main skill. A name without a record has no information box. */
+    mainSkill: mainSkill.trim() === "" ? undefined : { id: mainSkillId, name: mainSkillText },
+    /** The data of the information box. */
+    info: {
+      skill(id: string) {
+        const { ranking } = scoring;
+        if (data === undefined || filters === undefined || ranking === undefined) return null;
+        const current = resultForBox();
+        const { weaponSource, notes, warnings } =
+          current === undefined
+            ? { weaponSource: null, notes: [], warnings: [] }
+            : skillNotes(current, id, variantNames);
+        const info = skillInfo(id, {
+          data,
+          filters,
+          labels: menus.labels,
+          scores: scoring.rows,
+          ranking,
+          weaponSource,
+        });
+        return info && { ...info, notes, warnings };
+      },
+      mechanic: (name: string) =>
+        data && filters ? mechanicInfo(name, mainSkillId, { data, filters, labels: menus.labels }) : null,
+    },
+    /** The skill list. undefined while the page shows the form. */
+    list: !inList
+      ? undefined
+      : {
+          hidden: listHidden,
+          /** The conflicts that no other notice of the list view shows. */
+          conflicts:
+            disabledReason === "character-conflict" ||
+            disabledReason === "live-conflict" ||
+            disabledReason === "never-use-conflict"
+              ? []
+              : [...new Set(messages)],
+          result,
+          content: list,
+          mainSkill: result && data ? mainSkillStatus(result, data, menus.labels, variantNames) : null,
+          leftOut: result && leftOut(result),
+          /** The skills of the selected ascendancy. The page always shows them. */
+          ascendancy: menu?.ascendancy,
+          open: state.list.open,
+          limits: state.list.limits,
+          source: state.list.filters.source,
+          showsOtherAscendancies: state.list.filters.otherAscendancies,
+          added,
+          error: state.list.error,
+          search: {
+            draft: state.list.draft,
+            options: menu?.options ?? [],
+            dividerBefore: menu?.dividerBefore,
+            details: menu?.details,
+            unavailable: menu?.unavailable,
+            type: (value: string) => update((previous) => typeListSearch(previous, value)),
+            select(value: string) {
+              const entry = menu?.entries.get(value);
+              if (entry !== undefined && entry.reason === null) add(entry, "menu");
+            },
+            /** Enter without a marked result. The full name of one skill adds it. */
+            enter() {
+              const label = resolveAdditionalOption(state.list.draft, menus.additional)?.label ?? "";
+              const entry = menu?.entries.get(label);
+              if (entry === undefined) apply(refuseListSearch(state, "Choose a skill from the list."));
+              else if (entry.reason !== null) apply(refuseListSearch(state, `${label}: ${entry.reason}.`));
+              else add(entry, "menu");
+            },
+          },
+          add: (skill: { id: string; label: string }) => add(skill, "row"),
+          remove: (id: string) => update((previous) => removeFromList(previous, id, plannerData)),
+          toggleMechanic: (name: string) => update((previous) => toggleMechanicFilter(previous, name)),
+          chooseSource: (source: SourceFilter) => update((previous) => chooseSource(previous, source)),
+          toggleOtherAscendancies: () => update(toggleOtherAscendancies),
+          setGroupOpen: (id: GroupId, open: boolean) => update((previous) => setGroupOpen(previous, id, open)),
+          showMore: (id: GroupId) => update((previous) => showMore(previous, id)),
+        },
     notices: {
       live: disabledReason === "live-conflict" ? live.notice : undefined,
       class: !live.blocked && !characterConflict ? state.classNotice : "",
@@ -336,8 +590,11 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       mainSkill: {
         value: mainSkillDraft ?? mainSkillText,
         options: mainOptions?.options ?? [],
+        /** The records of the name in the field, when there is more than one (C1). The menu opens with them. */
+        firstOptions: sameNameLabels(mainSkillDraft ?? mainSkill, menus.main, mainOptions?.options ?? []),
         dividerBefore: mainOptions?.dividerBefore,
         descriptions: mainOptions?.descriptions,
+        skillTexts: mainOptions?.skillTexts,
         source: mainSkillSource,
         feedback: fieldFeedback("mainSkill", {
           messages:
@@ -467,12 +724,19 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       add: (name: string) => apply(addNeverUse(state, name, data)),
       remove: (mechanic: string) => apply(removeNeverUse(state, mechanic)),
       moveHere: () => data && apply(moveToNeverUse(state, neverDraft, data)),
+      changeMainSkill: () => {
+        const field = document.getElementById("mainSkill");
+        if (field === null) openForm("mainSkill");
+        else field.focus();
+        if (field instanceof HTMLInputElement) field.select();
+      },
       makeInterested: (index: number) => apply(setSkillRole(state, index, "interested", plannerData)),
     },
     additional: {
       draft: skillDraft,
       error: skillError,
       options: additionalOptions,
+      dividerBefore: additionalDivider,
       details: additionalDetails,
       unavailable: unavailableAdditional,
       unscored: scoring.unscored,
@@ -482,22 +746,19 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
         characterSources,
         labels: menus.labels,
         checks: weaponChecks,
-        scores: scoring.rows,
-      }),
+      }).map((row) => ({
+        ...row,
+        warnings: ruleProblems
+          .filter(({ role, skillId, blocking }) => role === row.mode && skillId === row.id && !blocking)
+          .map(ruleProblemText),
+      })),
       type: (value: string) => apply(typeSkill(value)),
       add: (value: string) => apply(addSkill(state, value, plannerData, weaponChecks)),
       setRole: (index: number, value: string) => apply(setSkillRole(state, index, value, plannerData)),
       remove: (index: number) => apply(removeSkill(state, index, plannerData)),
     },
-    preview: {
-      status: statusText(snapshot.status, submission),
-      submission,
-      requestedMainSkill: mainSkill,
-      mainSkillMessage: issue("target.mainSkill.requestedName"),
-      variantNames,
-      skillLabels: menus.labels,
-    },
   };
 }
 
 export type Planner = ReturnType<typeof usePlanner>;
+export type PlannerList = NonNullable<Planner["list"]>;
