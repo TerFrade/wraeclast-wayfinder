@@ -1,3 +1,4 @@
+import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
 import { loadSkillEffects } from "../objects/skill-effects.js";
@@ -24,6 +25,7 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
   const itemGrants = loadItemGrants(set, weaponTypeIds);
   const ascendancyLinks = loadAscendancyLinks(set, objects);
   const { itemSources, spiritGemNames } = loadSkillSourceItems(set, weaponTypeIds);
+  const ailmentFacts = loadAilmentFacts(set, objects.skills);
   const uncutGemSources: [string, string][] = [];
   if (objects.patch === "1.0.0") {
     for (const skill of objects.skills) {
@@ -40,6 +42,8 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
     negated: Array.from(negatedMentions(set, objects), ([id, tags]) => [id, [...tags]]),
     tagDecisions: Array.from(loadTagDecisions(set, objects), ([id, tags]) => [id, [...tags]]),
     skillEffects: Array.from(loadSkillEffects(set, objects, modifiers), ([id, effects]) => [id, Array.from(effects, ([modifierId, lines]) => [modifierId, [...lines]])]),
+    skillAilments: Array.from(skillAilmentsOf(ailmentFacts), ([id, { causes, uses }]) => [id, { causes: [...causes], uses: [...uses] }]),
+    combinationSkills: [...combinationSkills(objects.skills, ailmentFacts)],
     weaponRequirements: [...loadWeaponRequirements(set)],
     weaponLists: Array.from(loadWeaponLists(set), ([id, names]) => [id, [...names]]),
     itemGrants: Array.from(itemGrants, ([id, items]) => [id, [...items]]),

@@ -24,17 +24,17 @@ export type View = "form" | "list";
 
 /** What the player changed in the skill list. It stays while the page is open. */
 export interface ListState {
+  /** The player opened the list. It starts closed, with only its title. */
+  isOpen: boolean;
   filters: ListFilters;
   /** The groups that the player opened or closed. The other groups follow openAtStart. */
   open: Partial<Record<GroupId, boolean>>;
   /** The number of skills to show in a group, after "Show more". */
   limits: Partial<Record<GroupId, number>>;
-  /** The open text of "Find and add a skill". */
-  draft: string;
   /** Why the last skill was not added. */
   error: string;
   /** The last skill that the player added here, for "Undo". */
-  added: { id: string; label: string; from: "menu" | "row" } | null;
+  added: { id: string; label: string } | null;
 }
 
 export interface PlannerState {
@@ -77,7 +77,7 @@ export const initialState: PlannerState = {
   mainSkillDraft: null,
   classNotice: "",
   view: "form",
-  list: { filters: initialListFilters, open: {}, limits: {}, draft: "", error: "", added: null },
+  list: { isOpen: false, filters: initialListFilters, open: {}, limits: {}, error: "", added: null },
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
@@ -493,6 +493,8 @@ export const chooseSource = (state: PlannerState, source: SourceFilter): Patch =
 export const toggleOtherAscendancies = (state: PlannerState): Patch =>
   changeFilters(state, { otherAscendancies: !state.list.filters.otherAscendancies });
 
+export const setListOpen = (state: PlannerState, isOpen: boolean): Patch => changeList(state, { isOpen });
+
 export const setGroupOpen = (state: PlannerState, id: GroupId, open: boolean): Patch =>
   changeList(state, { open: { ...state.list.open, [id]: open } });
 
@@ -501,24 +503,17 @@ export const showMore = (state: PlannerState, id: GroupId): Patch =>
     limits: { ...state.list.limits, [id]: (state.list.limits[id] ?? SUGGESTION_STEP) + SUGGESTION_STEP },
   });
 
-export const typeListSearch = (state: PlannerState, value: string): Patch =>
-  changeList(state, { draft: value, error: "" });
-
-/** Says why the text of the search adds no skill. */
-export const refuseListSearch = (state: PlannerState, error: string): Patch => changeList(state, { error });
-
 /** Adds the record of the list with the role "Must use". The rules are those of the additional-skill menu. */
 export function addFromList(
   state: PlannerState,
   skill: { id: string; label: string },
-  from: "menu" | "row",
   plannerData: PlannerData,
   weaponChecks: Parameters<typeof addSkill>[3],
 ): Patch {
   const { skillError, ...patch } = addSkill(state, skill.label, plannerData, weaponChecks);
   if (skillError) return changeList(state, { error: skillError });
-  const added = { id: skill.id, label: skill.label, from };
-  return { ...patch, skillError: "", ...changeList(state, { draft: "", error: "", added }) };
+  const added = { id: skill.id, label: skill.label };
+  return { ...patch, skillError: "", ...changeList(state, { error: "", added }) };
 }
 
 /** Removes the additional skill with this record. */

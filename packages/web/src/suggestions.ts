@@ -1,10 +1,13 @@
 import { mapIntent, type Mapped } from "../../data/src/intent/map.js";
 import { isMechanicTagName, type Blueprint } from "../../data/src/blueprint/blueprint.js";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { AILMENTS } from "../../data/src/mechanics/ailments.js";
 import {
+  ailmentOf,
   byText,
   canBeRule,
   mechanicTagIds,
+  requireSkillAilments,
   requireSkillEffects,
   targetOf,
   type Evidence,
@@ -42,11 +45,8 @@ export function reconcileSkillChoices(
     inferredCharacter: { characterClass: false, ascendancy: false },
   };
   const mapped = mapChoices(open, data, mainSkillIds);
-  const suggested = skillSuggestions(
-    [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills],
-    data,
-  );
-  const suggestedKeys = mechanicKeys(suggested, data);
+  const selected = [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills];
+  const suggestedKeys = mechanicKeys([...skillSuggestions(selected, data), ...ailmentSuggestions(selected, data)], data);
   open.preferences = choices.preferences.filter((preference) => {
     if (preference.source !== "skill") return true;
     const preferenceKey = mechanicKey(preference.mechanic, data);
@@ -293,7 +293,7 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
     const name = names[index]!;
     const target = targetOf(match, data.objects);
     const isModifier = match.rule === "modifier";
-    const kind: Evidence = isModifier ? "effect" : byText(target) ? "text" : "tag";
+    const kind: Evidence = isModifier ? "effect" : ailmentOf(target) !== null ? "causes" : byText(target) ? "text" : "tag";
     const skills = kind === "text" ? (skillsByKeyword.get(target.keywordId!) ?? []) : listed;
     const matching = skills.filter((skill) => matchOf(skill, kind, target) !== null);
     const known = match.status === "resolved" || isMechanicTagName(name, data.objects);
@@ -377,6 +377,7 @@ export function mechanicMatchText({ evidence, someByText, skills }: MechanicChec
   if (evidence === null) return "";
   if (evidence === "effect")
     return `Effect · ${skills} ${skills === 1 ? "skill changes" : "skills change"} it`;
+  if (evidence === "causes") return `Ailment · ${skills} skills can cause it or use it`;
   if (evidence === "tag") return someByText ? "Skill tag, some by text *" : "Skill tag";
   return `${evidenceLabel(evidence)}. The conditions are not confirmed.`;
 }
@@ -407,11 +408,22 @@ export function duplicatePreferences(names: string[], data: PreviewData): Map<nu
   return duplicates;
 }
 
+/** The records that a selected skill can be: more than one while the player must choose a source. */
+const possibleIds = ({ resolvedId, status, candidates }: Mapped): string[] =>
+  resolvedId !== null ? [resolvedId] : status === "ambiguous" ? candidates : [];
+
+/** The ailments that a selected skill can cause by itself. Each record that the skill can be must cause it. */
+export function ailmentSuggestions(matches: readonly Mapped[], data: PreviewData): string[] {
+  const facts = requireSkillAilments(data.rules.skillAilments);
+  const selected = matches.map(possibleIds).filter((ids) => ids.length > 0);
+  return AILMENTS.filter((ailment) => selected.some((ids) => ids.every((id) => facts.get(id)?.causes.includes(ailment))));
+}
+
 export function skillSuggestions(matches: readonly Mapped[], data: PreviewData): string[] {
   const byId = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
   const tags = new Set<string>();
   for (const match of matches) {
-    const ids = match.resolvedId !== null ? [match.resolvedId] : match.status === "ambiguous" ? match.candidates : [];
+    const ids = possibleIds(match);
     const first = ids[0] === undefined ? undefined : byId.get(ids[0]);
     for (const tag of first?.tags ?? []) {
       if (ids.every((id) => byId.get(id)?.tags.includes(tag))) tags.add(tag);

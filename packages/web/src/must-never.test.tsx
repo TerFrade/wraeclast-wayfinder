@@ -80,8 +80,8 @@ const text = (html: string) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ");
-/** The page with the skill list. */
-const listHtml = (choices: Partial<BuildChoices>) => pageHtml(stateWith(choices, { view: "list" }));
+/** The page with the open skill list. */
+const listHtml = (choices: Partial<BuildChoices>) => pageHtml(stateWith(choices, { view: "list", list: { ...initialState.list, isOpen: true } }));
 /** The information box of each skill that matches a preference. */
 const boxesHtml = (choices: Partial<BuildChoices>) => {
   const { info } = planner(stateWith(choices, { view: "list" }));

@@ -3,7 +3,7 @@ import { makeFilters } from "../../data/src/blueprint/filters.js";
 import { scoreAdditionalSkills } from "./additional-skills.js";
 import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { mechanicInfo, skillInfo } from "./skill-info.js";
+import { combinationInfo, linkReason, mechanicInfo, skillInfo } from "./skill-info.js";
 import { previewSkillList } from "./skill-list.js";
 import { mechanicSearch, skillMenus } from "./suggestions.js";
 
@@ -75,6 +75,40 @@ describe("the box of a skill", () => {
     });
     expect(box("Leylines · Source unknown")).toMatchObject({ sources: ["Source unknown"], gemLevel: null, note: null });
     expect(box("Spark · Triggered by Earthbound").note).toBe("The item or effect uses this skill. You do not press it.");
+  });
+
+  it("has a different note for a persistent skill with a triggered part", () => {
+    const NOTE = "This skill stays active. A part of it starts by itself.";
+    expect(box("Serpent Bearer").note).toBe(NOTE);
+    for (const label of ["Herald of Ash", "War Banner", "Hollow Form", "Contagion"]) expect(box(label).note, label).toBeNull();
+    expect(menus.additional.filter(({ skill }) => boxOf(skill.id).note === NOTE).map(({ label }) => label)).toEqual([
+      "Arcane Parry",
+      "Arctic Tomb",
+      "Chargedflame",
+      "Explosive Transmutation",
+      "Frostflame",
+      "Kalguuran Standard",
+      "Karui Standard",
+      "Lightless Stalker",
+      "Magma Barrier",
+      "Maraketh Standard",
+      "Scapegoat",
+      "Seething Metal",
+      "Serpent Bearer",
+      "Shadow Illusion",
+      "Trail of Caltrops",
+      "Vaal Standard",
+      "Void Illusion",
+      "Wind Dancer",
+    ]);
+  });
+
+  it("gives the ailments that the skill can cause, with the conditions", () => {
+    expect(box("Lightning Arrow").causes).toEqual([{ name: "Shock", conditions: [] }]);
+    expect(box("Herald of Thunder").causes).toEqual([]);
+    const howl = box("Arctic Howl").causes;
+    expect(howl.map(({ name }) => name).sort()).toEqual(["Chill", "Freeze"]);
+    expect(howl.find(({ name }) => name === "Freeze")!.conditions.join(" ")).toContain("Primed for Freeze");
   });
 
   it("marks a mechanic that a reviewed decision takes from the text", () => {
@@ -170,7 +204,102 @@ describe("the box of a mechanic", () => {
     expect(info.mainSkill!.state).toBe("unsure");
   });
 
+  it.each([
+    ["Shock", "Lightning Arrow", "causes", "Lightning Arrow can cause Shock, by itself."],
+    ["Shock", "Herald of Thunder", "uses", "Herald of Thunder uses Shock."],
+    ["Bleeding", "Lightning Arrow", "none", "Lightning Arrow cannot cause Bleeding by itself, and does not use it."],
+  ])("says how the ailment %s applies to the main skill %s", (name, skill, state, text) => {
+    const info = mechanic(name, skill);
+    expect(info.mainSkill).toEqual({ state, text });
+    expect(info.countText).toBe(`${info.skills} skills can cause it or use it.`);
+  });
+
+  it.each([
+    ["Freeze", "Arctic Howl", "Condition: Another skill must first bring the enemy to Primed for Freeze."],
+    ["Ignite", "Gas Arrow", "Condition: A Detonator Skill must make the gas explode."],
+  ])("gives the condition of %s for %s, and does not say that it does this by itself", (name, skill, condition) => {
+    expect(mechanic(name, skill).mainSkill).toEqual({ state: "causes", text: `${skill} can cause ${name}. ${condition}` });
+  });
+
+  it("says by itself only for the facts without a condition", () => {
+    const conditional: string[] = [];
+    for (const { skill, label } of menus.additional)
+      for (const { name, conditions } of boxOf(skill.id).causes) {
+        const { text } = mechanicInfo(name, skill.id, { data, filters, labels: menus.labels }).mainSkill!;
+        expect(text.includes("by itself"), label).toBe(conditions.length === 0);
+        for (const condition of conditions) expect(text).toContain(`Condition: ${condition}`);
+        if (conditions.length > 0) conditional.push(`${skill.displayName}: ${name}`);
+      }
+    expect(conditional.sort()).toEqual([
+      "Arctic Howl: Freeze",
+      "Blood Sacrifice: Bleeding",
+      "Decompose: Ignite",
+      "Decompose: Ignite",
+      "Gas Arrow: Ignite",
+      "Gas Grenade: Ignite",
+      "Poison Trap: Ignite",
+      "Release Toxins: Ignite",
+    ]);
+  });
+
+  it("does not say no when a fact about the ailment is not known", () => {
+    const id = idOf("Earthquake");
+    const facts = data.combinationSkills!.get(id)!;
+    const ailments = { ...facts.facts.ailments, Shock: { ...facts.facts.ailments.Shock, state: "not known" as const } };
+    const combinationSkills = new Map(data.combinationSkills).set(id, { ...facts, facts: { ...facts.facts, ailments } });
+    const infoWith = (snapshot: typeof data) => mechanicInfo("Shock", id, { data: snapshot, filters, labels: menus.labels }).mainSkill;
+    expect(infoWith(data)!.state).toBe("none");
+    expect(infoWith({ ...data, combinationSkills })).toEqual({
+      state: "unsure",
+      text: "The data does not show for certain if Earthquake can cause or use Shock.",
+    });
+  });
+
   it("has no line about the main skill when there is none", () => {
     expect(mechanic("Chaining").mainSkill).toBeNull();
+  });
+});
+
+describe("the part about the main skill", () => {
+  const link = { rule: "L2", reason: "It gives A.", fact: "Main can cause A.", conditions: ["The enemy must have A."] } as const;
+  const works = (...links: unknown[]) => combinationInfo({ result: "works well", links } as never, "Main", "Other", true);
+
+  it("names the owner of each reason, and keeps each condition with its reason", () => {
+    expect(works({ ...link, owner: "other" }, { ...link, owner: "main", fact: null, conditions: [] })).toEqual({
+      title: "With Main",
+      result: "Works well.",
+      reasons: [
+        { text: "Other: It gives A. Main can cause A.", conditions: ["Condition: The enemy must have A."] },
+        { text: "Main: It gives A.", conditions: [] },
+      ],
+      note: null,
+    });
+    expect(linkReason({ owner: "main", reason: link.reason }, "Main")).toBe("Main: It gives A.");
+    expect(linkReason({ owner: "other", reason: link.reason }, "Main")).toBe("It gives A.");
+  });
+
+  it("says when two skills that work well have no weapon in common", () => {
+    const pair = (commonWeapon: boolean) =>
+      combinationInfo({ result: "works well", links: [{ ...link, owner: "other" }] } as never, "Main", "Other", commonWeapon);
+    expect(pair(false)).toEqual({ ...pair(true), note: "These two skills have no weapon in common." });
+  });
+
+  it("does not say that a skill does not work", () => {
+    const none = combinationInfo(
+      { result: "no direct link", unmet: [{ owner: "other", reason: "It needs a Slam.", fact: "Main is not a Slam." }] } as never,
+      "Main",
+      "Other",
+      false,
+    );
+    expect(none).toMatchObject({
+      result: "No direct link.",
+      reasons: [{ text: "Other: It needs a Slam. Main is not a Slam.", conditions: [] }],
+      note: "The skill can still be useful, and another skill can meet this need.",
+    });
+    expect(combinationInfo({ result: "not known" } as never, "Main", "Other", false)).toMatchObject({
+      result: "Not known.",
+      reasons: [],
+      note: "The tool found no link. It does not check each kind of link yet.",
+    });
   });
 });

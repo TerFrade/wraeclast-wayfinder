@@ -1,21 +1,27 @@
-// The rules of the skill list: the groups, the filters, the search menu and the lines below the list.
+// The rules of the skill list: the groups, the filters, the skills of the ascendancy and the lines below the list.
 // The scores, the order and the removed skills come from the engine. Nothing here changes the build.
 
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import { skillRules } from "../../data/src/blueprint/skill-rules.js";
+import {
+  combinationOf,
+  requireCombinationSkills,
+  type Combination,
+  type WeaponLookup,
+} from "../../data/src/mechanics/combinations.js";
 import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
 import { exclusiveSources } from "../../data/src/preview/character.js";
 import { isAscendancyGem } from "../../data/src/rank/needs.js";
 import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
-import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
+import { WEAPON_SOURCE_LABEL, weaponAnswer } from "../../data/src/rank/weapons.js";
 import {
   additionalWeaponCheck,
-  ascendancyFirst,
   isTextMatch,
   orderAdditionalSkills,
-  type RuleGroup,
   type SkillOption,
 } from "./additional-skills.js";
+import { linkReason } from "./skill-info.js";
+import { lostFocus } from "./press.js";
 import { otherWarnings, ruleProblemText, ruleWarningLabel, type PreviewResult } from "./feedback.js";
 import { noListMessage, ruleEffects, SUGGESTION_STEP, type RuleEffect } from "./suggestions.js";
 
@@ -38,7 +44,7 @@ export const SOURCE_FILTERS = [
 export type SourceFilter = (typeof SOURCE_FILTERS)[number]["source"];
 export type SourceKind = Exclude<SourceFilter, "all">;
 
-/** The source of one skill in a row and in the search menu. */
+/** The source of one skill in a row. */
 export const SOURCE_NAME: Record<SourceKind, string> = {
   gem: "Skill gem",
   ascendancy: "Ascendancy",
@@ -79,7 +85,7 @@ function otherAscendancies(skillId: string, { mapped }: Pick<PreviewResult, "map
 const selectedIds = ({ mapped }: Pick<PreviewResult, "mapped">): Set<string> =>
   new Set([...mapped.hard.requiredSkills, ...mapped.inspiration.skills].flatMap(({ resolvedId }) => resolvedId ?? []));
 
-/** The ascendancies in the row and in the search menu: "Needs Blood Mage". */
+/** The ascendancies in the row: "Needs Blood Mage". */
 export const needsText = (needs: readonly string[]): string => `Needs ${or.format(needs)}`;
 
 /** Each skill that the engine ranks, in the order of the engine. result comes from previewSkillList. */
@@ -97,6 +103,96 @@ export function listedSkills(
     added: added.has(row.id),
     needs: otherAscendancies(row.id, result, data),
   }));
+}
+
+type Filters = ReturnType<typeof makeFilters>;
+
+/** The combinations of the main skill. */
+export interface Combinations {
+  mainSkill: { id: string; name: string };
+  /** The record ID of each other skill to its combination with the main skill. */
+  bySkill: ReadonlyMap<string, Combination>;
+}
+
+export function mainSkillCombinations(mainSkillId: string, data: PreviewData, filters: Filters): Combinations | undefined {
+  const facts = requireCombinationSkills(data.combinationSkills);
+  const main = facts.get(mainSkillId);
+  if (main === undefined) return undefined;
+  const skills = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
+  const weapon: WeaponLookup = (id, type) => weaponAnswer(skills.get(id)!, type, filters.weaponData).state;
+  const others = [...facts.values()].filter(({ id }) => id !== mainSkillId);
+  return {
+    mainSkill: { id: mainSkillId, name: main.name },
+    bySkill: new Map(others.map((other) => [other.id, combinationOf(main, other, weapon)])),
+  };
+}
+
+/** The text of the label and of the title of the form list. */
+export const worksWellText = ({ mainSkill }: Combinations): string => `Works well with ${mainSkill.name}`;
+
+/** The label of a skill in the list. undefined when the skill gets none. */
+export const worksWellLabel = (combinations: Combinations | undefined, skillId: string): string | undefined =>
+  combinations?.bySkill.get(skillId)?.result === "works well" ? worksWellText(combinations) : undefined;
+
+/**
+ * Tells if another skill can use a weapon that this skill can use. A weapon type counts when the data does not exclude it,
+ * so an unknown weapon need has each type in common.
+ */
+export function commonWeaponCheck(skillId: string, data: PreviewData, filters: Filters): (otherId: string) => boolean {
+  const records = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
+  const weapons = data.objects.weaponTypes.filter(({ inGame }) => inGame.state !== "not-in-game");
+  const canUse = (id: string) => (type: { id: string }) =>
+    weaponAnswer(records.get(id)!, type.id, filters.weaponData).state !== "not-usable";
+  const own = weapons.filter(canUse(skillId));
+  return (otherId) => own.some(canUse(otherId));
+}
+
+export interface CombinationRow extends Pick<ListedSkill, "id" | "label" | "source" | "added"> {
+  reason: string;
+  /** The same warnings as in the skill list. */
+  warnings: string[];
+}
+
+/** The form list shows this number of skills first. */
+export const FIRST_COMBINATIONS = 3;
+
+/**
+ * The skills of the form list. skills comes from listedSkills, so the choices of the player already removed some.
+ * The order is that of the first link rule, then that of the engine: score, then name.
+ */
+export function combinationRows(
+  result: PreviewResult,
+  skills: readonly ListedSkill[],
+  { mainSkill, bySkill }: Combinations,
+  data: PreviewData,
+  filters: Filters,
+): CombinationRow[] {
+  const { blueprint, mapped } = result;
+  // With a selected weapon, the engine already removed the skills that cannot use it.
+  const fits = filters.requiredWeapon(blueprint.weapon) === null ? commonWeaponCheck(mainSkill.id, data, filters) : () => true;
+  const { mode, resolvedName } = mapped.hard.ascendancy;
+  const canHave = ({ id, source }: ListedSkill): boolean => {
+    if (source === "unknown") return false;
+    const exclusive = exclusiveSources(id, data);
+    if (exclusive !== null) return mode === "must_use" && exclusive.some(({ ascendancy }) => ascendancy === resolvedName);
+    // No source says which ascendancy has the skill.
+    return source !== "ascendancy" || data.rules.ascendancyLinks.has(id);
+  };
+  return skills
+    .flatMap((skill) => {
+      const combination = bySkill.get(skill.id);
+      return combination?.result === "works well" && canHave(skill) ? [{ skill, link: combination.links[0]! }] : [];
+    })
+    .filter(({ skill: { id } }) => fits(id))
+    .sort((a, b) => (a.link.rule < b.link.rule ? -1 : a.link.rule > b.link.rule ? 1 : 0))
+    .map(({ skill: { id, label, source, added, row }, link }) => ({
+      id,
+      label,
+      source,
+      added,
+      reason: linkReason(link, mainSkill.name),
+      warnings: rowWarnings(result, row),
+    }));
 }
 
 export interface ListFilters {
@@ -320,6 +416,41 @@ export function focusAfterRow(
     : { kind: "group", group: id };
 }
 
+type Page = { activeElement: unknown; body: unknown };
+
+/**
+ * True when the button that the player pressed is now disabled, so the keyboard lost its place.
+ * Some browsers keep the focus on a disabled button, and others move it to the page.
+ */
+export const focusIsStuck = (
+  button: Pick<HTMLButtonElement, "isConnected" | "disabled"> | null,
+  { activeElement, body }: Page = document,
+): boolean =>
+  button !== null && button.isConnected && button.disabled && [button, body, null].includes(activeElement as typeof button);
+
+/** The title of the form list. It takes the focus when the row of the pressed button goes away. */
+export const WORKS_WELL_ID = "works-well";
+
+/**
+ * The ID of the element that must get the focus after a press in the form list. undefined when the focus is not lost.
+ * The row of the pressed button can move below the shown rows or leave the list, and the complete list can go away.
+ */
+export const focusAfterPress = (
+  button: Pick<HTMLButtonElement, "isConnected"> | null,
+  hasList: boolean,
+  page?: Page,
+): string | undefined => (!lostFocus(button, page) ? undefined : hasList ? WORKS_WELL_ID : "additional-skill");
+
+/** Scrolls so that the button is again at the given distance from the top of the window. The page above it can grow. */
+export function keepPlace(
+  button: Pick<HTMLButtonElement, "isConnected" | "getBoundingClientRect">,
+  top: number,
+  scroll: (options: ScrollToOptions) => void = (options) => window.scrollBy(options),
+): void {
+  const moved = button.isConnected ? button.getBoundingClientRect().top - top : 0;
+  if (moved !== 0) scroll({ top: moved, behavior: "instant" });
+}
+
 /** The warnings below the name of a ranked skill: an unknown weapon need, and what the "Never use" rules cannot decide. */
 export function rowWarnings({ labelsById, rowProblems }: PreviewResult, { id, weapon }: RankRow): string[] {
   return [
@@ -335,14 +466,20 @@ export interface SkillNotes {
 
 const UNIQUE_VARIANT_NOTE = "The snapshot records a unique-item source. Its availability is unverified.";
 
-/** What the result says about one skill and the snapshot text does not: the weapon evidence and the warnings. */
+/**
+ * What the result says about one skill and the snapshot text does not: the weapon evidence and the warnings.
+ * withoutRules gives the result without "Must" and "Never use". It is for a skill that one of them removed.
+ */
 export function skillNotes(
   result: PreviewResult,
   skillId: string,
   variantNames: ReadonlySet<string>,
+  withoutRules: () => PreviewResult | undefined = () => undefined,
 ): SkillNotes & { weaponSource: RankRow["weaponSource"] } {
   const { ranking, ruleProblems, rowProblems } = result;
-  const row = ranking.locked?.id === skillId ? ranking.locked : ranking.rows.find(({ id }) => id === skillId);
+  const rowIn = ({ locked, rows }: Ranking) => (locked?.id === skillId ? locked : rows.find(({ id }) => id === skillId));
+  const before = rowIn(ranking) === undefined ? withoutRules() : undefined;
+  const row = rowIn(ranking) ?? (before && rowIn(before.ranking));
   const problems = [
     ...ruleProblems.filter((problem) => problem.skillId === skillId && !problem.blocking),
     ...(rowProblems.get(skillId) ?? []),
@@ -406,25 +543,6 @@ function offHandStatus({ weapon: { equipmentPair, offHand } }: Pick<Ranking, "we
   return { ok: state === "allowed", text: `Off-hand ${word}.${reason ? ` ${reason}` : ""}` };
 }
 
-export interface MenuEntry {
-  id: string;
-  label: string;
-  /** null when no preference can score. */
-  score: number | null;
-  source: SourceKind;
-  /** Why the player cannot select the skill. null when the player can. */
-  reason: string | null;
-  /** The skill belongs to the selected ascendancy. */
-  ofAscendancy: boolean;
-  /**
-   * What the player must check. Only for a skill of the ascendancy that the engine removed. It does not stop the player.
-   * For an added skill, it also has the problem that would stop the player.
-   */
-  warnings: string[];
-  /** The first entry of a new part of the menu: after the skills of the ascendancy, and before the entries with a reason. */
-  startsPart: boolean;
-}
-
 /** "Quarterstaves", or "One Hand Maces and Shields" when the engine also checks the off-hand. */
 function equipmentName({ mapped, ranking }: Pick<PreviewResult, "mapped" | "ranking">): string {
   const { weapon, offHand } = mapped.hard;
@@ -432,16 +550,33 @@ function equipmentName({ mapped, ranking }: Pick<PreviewResult, "mapped" | "rank
   return and.format(names.flatMap(({ resolvedName, requestedName }) => resolvedName ?? requestedName ?? []));
 }
 
+export interface AscendancySkill {
+  id: string;
+  label: string;
+  /** null when no preference can score. */
+  score: number | null;
+  source: SourceKind;
+  matches: RankRow["matches"];
+  added: boolean;
+  /** Why the player cannot add the skill. null when the player can, or when the skill is in the build. */
+  reason: string | null;
+  /**
+   * What the player must check. It does not stop the player.
+   * For an added skill, it also has the problem that would stop the player.
+   */
+  warnings: string[];
+}
+
 /**
- * The entries of "Find and add a skill". First the skills of the ascendancy that the player can add, then the other
- * skills that the player can add, then the skills that the player cannot add, with the reason.
- * In each part, the order is that of the additional-skill menu: score, then name.
- * A hidden duplicate has no reason that the player can use, so it is not an entry.
- * The player can always select a skill of the ascendancy, as in the form: a "Must" and a weapon that the form allows
- * give only a warning. "Never use" and a weapon that the form refuses give a reason.
- * scores comes from scoreAdditionalSkills, because the engine gives no score to a skill that it removed.
+ * The skills of the selected ascendancy, for the part that is always on the page. No filter, no match and no "Must"
+ * removes a skill here. The order is score, then name, so a row stays at its place when the player adds it.
+ * The player can always add a skill, as in the form: a "Must" and a weapon that the form allows give only a warning.
+ * "Never use" and a weapon that the form refuses give a reason.
+ * undefined when the build has no ascendancy, or when no skill belongs to it.
+ * skills comes from listedSkills. scores comes from scoreAdditionalSkills, because the engine gives no score to a skill
+ * that it removed.
  */
-export function searchMenu(
+export function ascendancySkills(
   result: PreviewResult,
   skills: readonly ListedSkill[],
   {
@@ -453,137 +588,72 @@ export function searchMenu(
     data: PreviewData;
     /** The additional-skill menu (skillMenus). */
     options: readonly SkillOption[];
-    filters: ReturnType<typeof makeFilters>;
-    scores: ReadonlyMap<string, { score: number | null }>;
+    filters: Filters;
+    scores: ReadonlyMap<string, Pick<RankRow, "score" | "matches">>;
   },
-): MenuEntry[] {
+): { title: string; skills: AscendancySkill[] } | undefined {
   const { blueprint, mapped, ranking } = result;
+  const { mode, resolvedName } = mapped.hard.ascendancy;
+  if (mode !== "must_use" || resolvedName === null) return undefined;
   const listed = new Map(skills.map((skill) => [skill.id, skill]));
-  const added = selectedIds(result);
+  const selected = selectedIds(result);
   const rules = skillRules(mapped, data.objects);
   const equipment = equipmentName(result);
   const weaponId = filters.requiredWeapon(blueprint.weapon);
   const offHandId = blueprint.offHand === null ? null : filters.requiredWeapon(blueprint.offHand);
-  const removedBy = (names: readonly string[]) =>
-    names.length === 0 ? null : `Removed by ${and.format(names.map((name) => `“${name}”`))}`;
-
-  const { mode, resolvedName } = mapped.hard.ascendancy;
-  const ascendancy = mode === "must_use" ? (resolvedName ?? "") : "";
-  const ofAscendancy = (id: string) => (data.rules.ascendancyLinks.get(id) ?? []).includes(ascendancy);
   const pair = blueprint.equipmentPair;
-  // These are the filters of the engine, so the reason agrees with the list.
-  const weaponRemoves = (skill: SkillOption["skill"]) =>
-    !filters.weaponKeeps(filters.answerOf(skill, weaponId, offHandId, pair));
-  const missingMusts = (skill: SkillOption["skill"]) =>
-    rules.filter(({ kind, target }) => kind === "must" && !filters.meets(skill, target)).map(({ mechanic }) => mechanic);
-  const brokenNevers = (skill: SkillOption["skill"]) =>
-    rules.filter(({ kind, target }) => kind === "never" && filters.excluded(skill, target)).map(({ mechanic }) => mechanic);
-  const formCheck = (skill: SkillOption["skill"]) =>
-    additionalWeaponCheck(skill, data, filters, weaponId, offHandId, pair, false);
+  const scored = usedPreferences(ranking).length > 0;
 
-  const reasonOf = ({ skill }: SkillOption): string | null => {
-    if (skill.id === ranking.locked?.id) return "Your main skill";
-    if (added.has(skill.id)) return "Added";
-    const needs = listed.get(skill.id)?.needs ?? otherAscendancies(skill.id, result, data);
-    if (needs.length > 0) return needsText(needs);
-    if (listed.has(skill.id)) return null;
-    // The engine removed the skill.
-    const always = ofAscendancy(skill.id);
-    if (weaponRemoves(skill) && (!always || formCheck(skill).unavailable)) return `Not usable with ${equipment}`;
-    return (
-      removedBy(brokenNevers(skill).map((mechanic) => `Never use ${mechanic}`)) ??
-      (always ? null : removedBy(missingMusts(skill).map((mechanic) => `Must ${mechanic}`)))
-    );
-  };
-  const warningsOf = ({ skill }: SkillOption): string[] => {
-    if (!ofAscendancy(skill.id) || listed.has(skill.id) || skill.id === ranking.locked?.id) return [];
-    const weapon = weaponRemoves(skill) ? formCheck(skill) : undefined;
-    const missing = missingMusts(skill);
-    // The reason of an added skill is "Added", so the problem goes here.
-    const isAdded = added.has(skill.id);
-    const never = isAdded ? brokenNevers(skill) : [];
-    return [
-      ...(weapon?.unavailable && isAdded ? [`Not usable with ${equipment}`] : []),
+  const own = orderAdditionalSkills(
+    options.filter(
+      ({ skill: { id } }) =>
+        id !== ranking.locked?.id && (data.rules.ascendancyLinks.get(id) ?? []).includes(resolvedName),
+    ),
+    new Set(),
+    scores,
+  ).flatMap(({ skill, label }): AscendancySkill[] => {
+    const { id } = skill;
+    const added = selected.has(id);
+    const row = listed.get(id);
+    const entry = (reason: string | null, warnings: string[]) => ({
+      id,
+      label,
+      score: scored ? (scores.get(id)?.score ?? null) : null,
+      source: sourceKind(id, data),
+      matches: scores.get(id)?.matches ?? [],
+      added,
+      reason: added ? null : reason,
+      warnings,
+    });
+    const needs = otherAscendancies(id, result, data);
+    if (row !== undefined) return [entry(needs.length > 0 ? needsText(needs) : null, rowWarnings(result, row.row))];
+
+    // The engine removed the skill. These are the filters of the engine, so the reason agrees with the list.
+    const weapon = filters.weaponKeeps(filters.answerOf(skill, weaponId, offHandId, pair))
+      ? undefined
+      : additionalWeaponCheck(skill, data, filters, weaponId, offHandId, pair, false);
+    const names = (kind: "must" | "never", breaks: (target: (typeof rules)[number]["target"]) => boolean) =>
+      rules.filter((rule) => rule.kind === kind && breaks(rule.target)).map(({ mechanic }) => mechanic);
+    const missing = names("must", (target) => !filters.meets(skill, target));
+    const never = names("never", (target) => filters.excluded(skill, target));
+    const reason =
+      needs.length > 0
+        ? needsText(needs)
+        : weapon?.unavailable
+          ? `Not usable with ${equipment}`
+          : never.length > 0
+            ? `Removed by ${and.format(never.map((mechanic) => `“Never use ${mechanic}”`))}`
+            : null;
+    const warnings = [
+      ...(weapon?.unavailable && added ? [`Not usable with ${equipment}`] : []),
       ...(weapon?.reason === undefined || weapon.unavailable ? [] : [weapon.reason]),
-      ...(never.length === 0 ? [] : [`Has your Never use: ${and.format(never)}`]),
+      ...(never.length > 0 && added ? [`Has your Never use: ${and.format(never)}`] : []),
       ...(missing.length === 0 ? [] : [`Does not have your Must: ${and.format(missing)}`]),
     ];
-  };
-
-  const reasons = new Map(options.map((option) => [option.skill.id, reasonOf(option)]));
-  const warnings = new Map(options.map((option) => [option.skill.id, warningsOf(option)]));
-  const offered = options.filter(
-    ({ skill: { id } }) => listed.has(id) || reasons.get(id) !== null || warnings.get(id)!.length > 0,
-  );
-  const parts = new Map(
-    offered.map(({ skill }): [string, Pick<RuleGroup, "group">] => [
-      skill.id,
-      { group: reasons.get(skill.id) === null ? 1 : 3 },
-    ]),
-  );
-  const scored = usedPreferences(ranking).length > 0;
-  const { options: ordered, dividerBefore } = ascendancyFirst(
-    orderAdditionalSkills(offered, new Set(), scores, parts),
-    data.rules.ascendancyLinks,
-    ascendancy,
-    parts,
-  );
-  const firstWithReason = ordered.find(({ skill }) => reasons.get(skill.id) !== null)?.label;
-  return ordered.map(({ skill, label }) => ({
-    id: skill.id,
-    label,
-    score: scored ? (scores.get(skill.id)?.score ?? null) : null,
-    source: sourceKind(skill.id, data),
-    reason: reasons.get(skill.id) ?? null,
-    ofAscendancy: ofAscendancy(skill.id),
-    warnings: warnings.get(skill.id) ?? [],
-    startsPart: label === dividerBefore || label === firstWithReason,
-  }));
-}
-
-export interface AscendancySkill extends Pick<MenuEntry, "id" | "label" | "score" | "source" | "warnings"> {
-  matches: RankRow["matches"];
-  added: boolean;
-  /** Why the player cannot add the skill. null when the player can, or when the skill is in the build. */
-  reason: string | null;
-}
-
-/**
- * The skills of the selected ascendancy, for the part that is always on the page. No filter, no match and no "Must"
- * removes a skill here. entries comes from searchMenu. The order is score, then name, so a row stays at its place
- * when the player adds it. undefined when the build has no ascendancy, or when no skill belongs to it.
- */
-export function ascendancySkills(
-  result: PreviewResult,
-  entries: readonly MenuEntry[],
-  options: readonly SkillOption[],
-  scores: ReadonlyMap<string, Pick<RankRow, "score" | "matches">>,
-): { title: string; skills: AscendancySkill[] } | undefined {
-  const added = selectedIds(result);
-  const rows = new Map(result.ranking.rows.map((row) => [row.id, row]));
-  const mainSkill = result.ranking.locked?.id;
-  const own = new Map(
-    entries.filter(({ id, ofAscendancy }) => ofAscendancy && id !== mainSkill).map((entry) => [entry.id, entry]),
-  );
-  if (own.size === 0) return undefined;
-  const ordered = orderAdditionalSkills(options.filter(({ skill }) => own.has(skill.id)), new Set(), scores);
-  return {
-    title: `${result.mapped.hard.ascendancy.resolvedName} skills`,
-    skills: ordered.map(({ skill: { id } }) => {
-      const { label, score, source, reason, warnings } = own.get(id)!;
-      const row = rows.get(id);
-      return {
-        id,
-        label,
-        score,
-        source,
-        matches: scores.get(id)?.matches ?? [],
-        added: added.has(id),
-        reason: added.has(id) ? null : reason,
-        warnings: row === undefined ? warnings : rowWarnings(result, row),
-      };
-    }),
-  };
+    // Without a reason and a warning, the skill is a hidden duplicate. The player can use the other record.
+    return reason === null && warnings.length === 0 && !added ? [] : [entry(reason, warnings)];
+  });
+  return own.length === 0 ? undefined : { title: `${resolvedName} skills`, skills: own };
 }
 
 export interface LeftOut {

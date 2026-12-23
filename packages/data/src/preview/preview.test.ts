@@ -8,6 +8,9 @@ import { serializeRanking } from "../rank/rank.js";
 import { checkSkillAscendancies, exclusiveSources } from "./character.js";
 import { previewSkills, readPreviewData, type PreviewOptions, type PreviewData, type PreviewDataFile } from "./browser.js";
 import { preparePreviewData } from "./prepare.js";
+import { requireCombinationSkills } from "../mechanics/combinations.js";
+import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
+import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { serializeBlueprint } from "../blueprint/blueprint.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../rank/fixtures/lightning-bow.json", import.meta.url), "utf8"));
@@ -54,6 +57,12 @@ describe("build preview transport", () => {
     const { skillEffects: _skillEffects, ...noEffects } = wire;
     const effect = { ...base, preferences: [{ mechanic: "Fire Resistance", weight: "high" }] };
     expect(() => previewSkills(effect, readPreviewData({ ...noEffects, schemaVersion: "3.1" }))).toThrow(/no skill effect links/);
+    // The same for the ailment facts. An input without an ailment preference does not need them.
+    const { skillAilments: _skillAilments, ...noAilments } = wire;
+    expect(() => previewSkills({ ...base, preferences: [{ mechanic: "Shock", weight: "high" }] }, readPreviewData({ ...noAilments, schemaVersion: "3.1" }))).toThrow(/no ailment facts/);
+    expect(previewSkills(base, readPreviewData({ ...noAilments, schemaVersion: "3.1" }))).toMatchObject({ ok: true });
+    const { combinationSkills: _combinationSkills, ...noCombinations } = wire;
+    expect(() => requireCombinationSkills(readPreviewData({ ...noCombinations, schemaVersion: "3.1" }).combinationSkills)).toThrow(/no combination facts/);
   });
 
   it.each([
@@ -168,15 +177,27 @@ describe("build preview transport", () => {
   it("rejects invalid data and returns field errors for invalid Build Intent", () => {
     expect(() => readPreviewData(undefined)).toThrow();
     expect(() => readPreviewData({ schemaVersion: "unknown" })).toThrow();
-    expect(() => readPreviewData({ ...wire, schemaVersion: "3.2" })).toThrow();
+    expect(() => readPreviewData({ ...wire, schemaVersion: "3.4" })).toThrow();
     const { skillSources: _skillSources, ...noSources } = wire;
     expect(() => readPreviewData(noSources)).toThrow(/no skill sources/);
     const { skillEffects: _skillEffects, ...noEffects } = wire;
     expect(() => readPreviewData(noEffects)).toThrow(/no skill effect links/);
+    const { skillAilments: _skillAilments, ...noAilments } = wire;
+    expect(() => readPreviewData(noAilments)).toThrow(/no ailment facts/);
+    const { combinationSkills: _combinationSkills, ...noCombinations } = wire;
+    expect(() => readPreviewData(noCombinations)).toThrow(/no combination facts/);
     expect(previewSkills({ ...base, acquisitionMode: "invalid" }, data)).toMatchObject({
       ok: false,
       errors: [expect.objectContaining({ path: "acquisitionMode" })],
     });
+  });
+
+  it("has the same ailment and combination facts as the loader", () => {
+    const facts = loadAilmentFacts(loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true }), data.objects.skills);
+    // The page data is JSON, so it does not keep a field with no value.
+    const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+    expect(json([...requireCombinationSkills(data.combinationSkills)])).toEqual(json([...combinationSkills(data.objects.skills, facts)]));
+    expect(json([...data.rules.skillAilments!])).toEqual(json([...skillAilmentsOf(facts)]));
   });
 
   it("rejects a preview file that mixes data snapshots", () => {

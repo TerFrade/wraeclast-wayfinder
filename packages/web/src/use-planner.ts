@@ -11,7 +11,6 @@ import {
   ascendancyNote,
   orderAdditionalSkills,
   preferenceMatchLabels,
-  resolveAdditionalOption,
   ruleGroups,
   scoreAdditionalSkills,
 } from "./additional-skills.js";
@@ -31,7 +30,7 @@ import {
   type DataState,
   type Submission,
 } from "./feedback.js";
-import { ascendancyOptions, ENGINE_CHOICE, initialChoices, preferencePath, type BuildChoices } from "./form.js";
+import { ascendancyOptions, ENGINE_CHOICE, initialChoices, MUST, preferencePath, type BuildChoices } from "./form.js";
 import {
   addFromList,
   addNeverUse,
@@ -47,12 +46,12 @@ import {
   leaveMainSkill,
   moveToNeverUse,
   moveToPreferences,
-  refuseListSearch,
   removeFromList,
   removeNeverUse,
   removePreference,
   removeSkill,
   setGroupOpen,
+  setListOpen,
   setPreferenceWeight,
   setSkillRole,
   showForm,
@@ -63,7 +62,6 @@ import {
   switchCharacter,
   toggleMechanicFilter,
   toggleOtherAscendancies,
-  typeListSearch,
   typeMainSkill,
   typeMechanic,
   typeNeverUse,
@@ -73,20 +71,25 @@ import {
   type PlannerState,
 } from "./planner-actions.js";
 import { lostFocus, watchPress } from "./press.js";
-import { mechanicInfo, skillInfo } from "./skill-info.js";
+import type { PreviewData } from "../../data/src/preview/browser.js";
+import { combinationInfo, mechanicInfo, skillInfo } from "./skill-info.js";
 import {
+  combinationRows,
+  commonWeaponCheck,
   leftOut,
   listedSkills,
+  mainSkillCombinations,
   mainSkillStatus,
   makeSkillList,
-  searchMenu,
   skillNotes,
-  SOURCE_NAME,
   ascendancySkills,
+  worksWellLabel,
+  worksWellText,
   type GroupId,
   type SourceFilter,
 } from "./skill-list.js";
 import {
+  ailmentSuggestions,
   blockedMainSkillNames,
   canBeRules,
   checkMechanics,
@@ -112,11 +115,16 @@ const isListEntry = (entry: unknown): boolean => (entry as Partial<typeof LIST_E
 
 /** The heading of the form or of the list. A change of the view moves the focus to it. */
 export const VIEW_HEADING_ID = "view-heading";
-export const LIST_SEARCH_ID = "list-search";
 
 const NO_MENUS: SkillMenus = { mainSkillIds: new Set(), labels: new Map(), main: [], additional: [] };
 
 /** The state of the page, the finished values for each section and the actions of the player. */
+/** The form can hold the same preference two times. That entry is not valid, but the rules for a skill stay the same without it. */
+function withoutRepeated(choices: BuildChoices, data: PreviewData): BuildChoices {
+  const repeated = duplicatePreferences(choices.preferences.map(({ mechanic }) => mechanic), data);
+  return { ...choices, preferences: choices.preferences.filter((_, index) => !repeated.has(index)) };
+}
+
 export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const [state, setState] = useState<PlannerState>(() => ({ ...initialState, ...start }));
   const { choices, mechanicDraft, draftError, neverDraft, neverError } = state;
@@ -181,11 +189,21 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     [selectedSkills],
   );
   const suggested = useMemo(() => {
-    if (data === undefined) return [];
-    const names = skillSuggestions(selectedSkills, data);
-    const keys = mechanicKeys(names, data);
-    return names.map((name, index) => ({ name, key: keys[index]! }));
+    if (data === undefined) return { tags: [], ailments: [] };
+    const withKeys = (names: string[]) => {
+      const keys = mechanicKeys(names, data);
+      return names.map((name, index) => ({ name, key: keys[index]! }));
+    };
+    return {
+      tags: withKeys(skillSuggestions(selectedSkills, data)),
+      ailments: withKeys(ailmentSuggestions(selectedSkills, data)),
+    };
   }, [selectedSkills, data]);
+  const mainSkillId = mapped?.hard.mainSkill.resolvedId ?? null;
+  const combinations = useMemo(
+    () => (data && filters && mainSkillId !== null ? mainSkillCombinations(mainSkillId, data, filters) : undefined),
+    [data, filters, mainSkillId],
+  );
   const mechanics = useMemo(() => (data === undefined ? { menu: [], search: [] } : mechanicSearch(data)), [data]);
   const mechanicDescriptions = useMemo(
     () => new Map(mechanics.search.map((item) => [item.name, mechanicMatchText(item)])),
@@ -314,21 +332,34 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     [inList, choices, data, state.submission],
   );
   const result = inList && submission.status === "ready" ? submission.result : undefined;
-  // The box needs the result in the form also. The page makes it only when a box opens.
-  // The form can hold the same preference two times. That entry is not valid, but the rules for a skill stay the same without it.
+  // The boxes and the form list need the result in the form also. The page makes it only when one of them needs it.
   const resultForBox = useMemo(() => {
     let made: Submission | undefined;
     return () => {
       if (result !== undefined || data === undefined) return result;
-      if (made === undefined) {
-        const names = choices.preferences.map(({ mechanic }) => mechanic);
-        const repeated = duplicatePreferences(names, data);
-        const valid = { ...choices, preferences: choices.preferences.filter((_, index) => !repeated.has(index)) };
-        made = submissionOf(valid, data);
-      }
+      made ??= submissionOf(withoutRepeated(choices, data), data);
       return made.status === "ready" ? made.result : undefined;
     };
   }, [result, choices, data]);
+  // For the box of a skill that a "Must" or a "Never use" removed.
+  const resultWithoutRules = useMemo(() => {
+    let made: Submission | undefined;
+    return () => {
+      const preferences = choices.preferences.filter(({ weight }) => weight !== MUST);
+      if (data === undefined || (preferences.length === choices.preferences.length && choices.neverUse.length === 0)) return undefined;
+      // The other preferences stay, because a warning can be about one of them.
+      made ??= submissionOf(withoutRepeated({ ...choices, preferences, neverUse: [] }, data), data);
+      return made.status === "ready" ? made.result : undefined;
+    };
+  }, [choices, data]);
+  const formCombinations = useMemo(() => {
+    const current = inList || combinations === undefined ? undefined : resultForBox();
+    if (current === undefined || combinations === undefined || data === undefined || filters === undefined) return undefined;
+    const skills = combinationRows(current, listedSkills(current, data, menus.labels), combinations, data, filters);
+    return skills.length === 0
+      ? undefined
+      : { mainSkillId: combinations.mainSkill.id, title: worksWellText(combinations), skills };
+  }, [inList, combinations, resultForBox, data, filters, menus]);
   const listed = useMemo(
     () => (result && data ? listedSkills(result, data, menus.labels) : []),
     [result, data, menus],
@@ -337,30 +368,13 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     () => result && makeSkillList(result, listed, state.list.filters),
     [result, listed, state.list.filters],
   );
-  const menu = useMemo(() => {
-    if (result === undefined || data === undefined || filters === undefined) return undefined;
-    const entries = searchMenu(result, listed, { data, options: menus.additional, filters, scores: scoring.rows });
-    const skills = new Map(menus.additional.map(({ skill }) => [skill.id, skill]));
-    return {
-      ascendancy: ascendancySkills(result, entries, menus.additional, scoring.rows),
-      entries: new Map(entries.map((entry) => [entry.label, entry])),
-      options: entries.map(({ label }) => label),
-      dividerBefore: entries.filter(({ startsPart }) => startsPart).map(({ label }) => label),
-      unavailable: new Set(entries.flatMap(({ label, reason }) => (reason === null ? [] : [label]))),
-      details: new Map(
-        entries.map(({ id, label, score, source, reason, warnings }) => [
-          label,
-          {
-            score,
-            matches: preferenceMatchLabels(scoring.rows.get(id)?.matches ?? []),
-            descriptions: additionalSkillDescriptions(skills.get(id)!),
-            source: SOURCE_NAME[source],
-            reason: reason ?? (warnings.join(" · ") || undefined),
-          },
-        ]),
-      ),
-    };
-  }, [result, listed, data, filters, menus, scoring]);
+  const ownSkills = useMemo(
+    () =>
+      result && data && filters
+        ? ascendancySkills(result, listed, { data, options: menus.additional, filters, scores: scoring.rows })
+        : undefined,
+    [result, listed, data, filters, menus, scoring],
+  );
 
   const characterConflict = Boolean(characterSources?.blocking.length);
   const disabledReason = disabledReasonId({
@@ -392,6 +406,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     setState((previous) => withPatch(previous, action(previous)));
   const change = (key: "weapon" | "offHand", value: string) => update((previous) => changeChoice(previous, key, value));
   const plannerData = { data, menus };
+  const mechanicButton = ({ name, key }: { name: string; key: string[] }) => ({
+    name,
+    /** The place of the selected preference, or -1. */
+    index: selectedKeys.findIndex((keys) => sameMechanic(keys, key)),
+    neverUse: neverKeys.some((keys) => sameMechanic(keys, key)),
+  });
 
   /** Opens the list when the checks pass. If they do not, the form stays and shows the first problem. */
   const openList = () => {
@@ -468,9 +488,6 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     if (inList && lostFocus(lastUsed.current)) document.getElementById(VIEW_HEADING_ID)?.focus();
   }, [inList, listHidden]);
 
-  const mainSkillId = mapped?.hard.mainSkill.resolvedId ?? null;
-  const add = (skill: { id: string; label: string }, from: "menu" | "row") =>
-    apply(addFromList(state, skill, from, plannerData, weaponChecks));
   /** The last added skill, while it is in the build. */
   const added = state.list.added !== null && selectedSkillIds.has(state.list.added.id) ? state.list.added : undefined;
 
@@ -495,7 +512,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
         const { weaponSource, notes, warnings } =
           current === undefined
             ? { weaponSource: null, notes: [], warnings: [] }
-            : skillNotes(current, id, variantNames);
+            : skillNotes(current, id, variantNames, resultWithoutRules);
         const info = skillInfo(id, {
           data,
           filters,
@@ -504,7 +521,17 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
           ranking,
           weaponSource,
         });
-        return info && { ...info, notes, warnings };
+        const found = combinations?.bySkill.get(id);
+        const combination =
+          combinations && found
+            ? combinationInfo(
+                found,
+                combinations.mainSkill.name,
+                data.combinationSkills?.get(id)?.name ?? "",
+                commonWeaponCheck(combinations.mainSkill.id, data, filters)(id),
+              )
+            : null;
+        return info && { ...info, notes, warnings, combination };
       },
       mechanic: (name: string) =>
         data && filters ? mechanicInfo(name, mainSkillId, { data, filters, labels: menus.labels }) : null,
@@ -525,39 +552,22 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
           content: list,
           mainSkill: result && data ? mainSkillStatus(result, data, menus.labels, variantNames) : null,
           leftOut: result && leftOut(result),
+          worksWellLabel: (id: string) => worksWellLabel(combinations, id),
           /** The skills of the selected ascendancy. The page always shows them. */
-          ascendancy: menu?.ascendancy,
+          ascendancy: ownSkills,
+          isOpen: state.list.isOpen,
           open: state.list.open,
           limits: state.list.limits,
           source: state.list.filters.source,
           showsOtherAscendancies: state.list.filters.otherAscendancies,
           added,
           error: state.list.error,
-          search: {
-            draft: state.list.draft,
-            options: menu?.options ?? [],
-            dividerBefore: menu?.dividerBefore,
-            details: menu?.details,
-            unavailable: menu?.unavailable,
-            type: (value: string) => update((previous) => typeListSearch(previous, value)),
-            select(value: string) {
-              const entry = menu?.entries.get(value);
-              if (entry !== undefined && entry.reason === null) add(entry, "menu");
-            },
-            /** Enter without a marked result. The full name of one skill adds it. */
-            enter() {
-              const label = resolveAdditionalOption(state.list.draft, menus.additional)?.label ?? "";
-              const entry = menu?.entries.get(label);
-              if (entry === undefined) apply(refuseListSearch(state, "Choose a skill from the list."));
-              else if (entry.reason !== null) apply(refuseListSearch(state, `${label}: ${entry.reason}.`));
-              else add(entry, "menu");
-            },
-          },
-          add: (skill: { id: string; label: string }) => add(skill, "row"),
+          add: (skill: { id: string; label: string }) => apply(addFromList(state, skill, plannerData, weaponChecks)),
           remove: (id: string) => update((previous) => removeFromList(previous, id, plannerData)),
           toggleMechanic: (name: string) => update((previous) => toggleMechanicFilter(previous, name)),
           chooseSource: (source: SourceFilter) => update((previous) => chooseSource(previous, source)),
           toggleOtherAscendancies: () => update(toggleOtherAscendancies),
+          setOpen: (open: boolean) => update((previous) => setListOpen(previous, open)),
           setGroupOpen: (id: GroupId, open: boolean) => update((previous) => setGroupOpen(previous, id, open)),
           showMore: (id: GroupId) => update((previous) => showMore(previous, id)),
         },
@@ -659,12 +669,9 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       options: availableMechanics.menu,
       searchOptions: availableMechanics.search,
       descriptions: mechanicDescriptions,
-      suggestions: suggested.map(({ name, key }) => ({
-        name,
-        /** The place of the selected preference, or -1. */
-        index: selectedKeys.findIndex((keys) => sameMechanic(keys, key)),
-        neverUse: neverKeys.some((keys) => sameMechanic(keys, key)),
-      })),
+      suggestions: suggested.tags.map(mechanicButton),
+      /** The ailments that the selected skills can cause. */
+      causes: suggested.ailments.map(mechanicButton),
       rows: preferences.map(({ mechanic, weight }, index) => ({
         mechanic,
         weight,
@@ -756,6 +763,16 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       add: (value: string) => apply(addSkill(state, value, plannerData, weaponChecks)),
       setRole: (index: number, value: string) => apply(setSkillRole(state, index, value, plannerData)),
       remove: (index: number) => apply(removeSkill(state, index, plannerData)),
+      /** The skills that work well with the main skill. undefined when there is none, and in the list view. */
+      combinations: formCombinations && {
+        ...formCombinations,
+        add(label: string) {
+          // The open text of the search field stays, because this button does not use it.
+          const { skillDraft: _open, ...patch } = addSkill(state, label, plannerData, weaponChecks);
+          apply(patch);
+        },
+        remove: (id: string) => update((previous) => removeFromList(previous, id, plannerData)),
+      },
     },
   };
 }

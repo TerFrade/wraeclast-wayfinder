@@ -77,8 +77,8 @@ export function App({
             <div className="space-y-8">
               <CharacterSection character={planner.character} />
               <SkillsEquipmentSection skills={planner.skills} />
-              <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
               <AdditionalSkillsSection additional={planner.additional} />
+              <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
             </div>
           </form>
         ) : (
