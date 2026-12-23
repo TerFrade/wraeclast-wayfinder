@@ -207,9 +207,9 @@ describe("build preview transport", () => {
     expect(all.ranking.counts.ranked).toBe(expected.length);
     expect(all.hiddenUnavailable).toBeGreaterThan(0);
 
-    const locked = preview({ ...base, target: { mainSkill: required("Flail Strike") } }).ranking.locked;
-    expect(locked?.id).toBe(flail.id);
-    expect(locked?.warnings).toContain("This skill requires equipment marked unavailable for this patch.");
+    const refused = preview({ ...base, target: { mainSkill: required("Flail Strike") } });
+    expect(refused.ranking.locked).toBeNull();
+    expect(refused.mapped.hard.mainSkill).toMatchObject({ refused: true, reason: "Flail Strike is not available in the game. Choose a different skill." });
   });
 
   it("uses only closed weapon evidence and reevaluates after an availability change", () => {

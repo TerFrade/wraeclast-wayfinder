@@ -3,10 +3,25 @@ import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
 import { WEAPON_SOURCE_LABEL } from "../../data/src/rank/weapons.js";
 import type { SkillPreviewLabels } from "../../data/src/preview/browser.js";
 import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
-import { blockingMessages, type PreviewResult } from "./feedback.js";
-import { evidenceLabel, moreSuggestionsText, reviewedReason, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
+import {
+  blockingMessages,
+  otherWarnings,
+  ruleProblemText,
+  ruleWarningLabel,
+  type PreviewResult,
+} from "./feedback.js";
+import {
+  evidenceLabel,
+  moreSuggestionsText,
+  reviewedReason,
+  ruleEffects,
+  skillsWithMust,
+  suggestionList,
+  SUGGESTION_STEP,
+  unmatchedText,
+} from "./suggestions.js";
 import { Alert, AlertDescription, AlertTitle, Button, Card, Disclosure } from "./ui.js";
-import { ChevronDown, Check, Minus } from "lucide-react";
+import { ChevronDown, Check, Minus, TriangleAlert } from "lucide-react";
 
 const disclosureHeader =
   "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm py-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden";
@@ -25,18 +40,67 @@ function SkillBadges({ labels }: { labels: readonly string[] }) {
   );
 }
 
+type RuleProblem = PreviewResult["ruleProblems"][number];
+
+/** The warnings of the "Must" and "Never use" rules for one skill. */
+function RuleWarnings({ problems }: { problems: readonly RuleProblem[] }) {
+  return problems.map((problem) => (
+    <p key={`${problem.kind}-${problem.mechanic}`} className="mt-1 flex items-start gap-2 text-warning">
+      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0">Warning: {ruleProblemText(problem)}</span>
+    </p>
+  ));
+}
+
+/** One line for each "Must" and "Never use" of the preview. */
+function RuleEffects({ effects }: { effects: ReturnType<typeof ruleEffects> }) {
+  if (effects.length === 0) return null;
+  return (
+    <div className="space-y-1 text-sm">
+      <h3 className="font-semibold">Must and Never use</h3>
+      <ul aria-label="Effect of Must and Never use" className="space-y-1 text-[13px] text-muted-foreground">
+        {effects.map(({ rule, active, text, withoutTag }) => {
+          const count = withoutTag.reduce((sum, item) => sum + item.count, 0);
+          return (
+            <li key={rule} className="flex items-start gap-2">
+              {active ? (
+                <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+              ) : (
+                <Minus className="size-4 shrink-0" aria-hidden="true" />
+              )}
+              <div className="min-w-0">
+                <strong className="font-semibold text-foreground">{rule}</strong>: {text}
+                {count > 0 && (
+                  <details>
+                    <summary className="cursor-pointer">
+                      {count} of them {count === 1 ? "has" : "have"} no skill tag for it. The skill text shows it.
+                    </summary>
+                    <p>{withoutTag.map((item) => (item.count === 1 ? item.name : `${item.name} (${item.count})`)).join(", ")}</p>
+                  </details>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function Candidate({
   row,
   name,
   labels,
   hasUniqueVariant,
   ranking,
+  problems = [],
 }: {
   row: RankRow;
   name: string;
   labels?: SkillPreviewLabels;
   hasUniqueVariant: boolean;
-  ranking: Pick<Ranking, "preferences" | "snapshot">;
+  ranking: Pick<Ranking, "preferences" | "snapshot" | "exclusions">;
+  problems?: readonly RuleProblem[];
 }) {
   return (
     <li className="min-w-0">
@@ -64,6 +128,15 @@ function Candidate({
             {(labels?.showUnknownWeapon ?? row.weapon === "unknown") && (
               <span className="text-sm text-warning">Weapon compatibility unknown</span>
             )}
+            {problems.map((problem) => (
+              <span
+                key={problem.mechanic}
+                className="inline-flex items-center gap-1 text-[13px] font-normal text-warning"
+              >
+                <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                {ruleWarningLabel(problem)}
+              </span>
+            ))}
             {row.score !== null && (
               <span className="ml-auto rounded-md bg-secondary px-2 py-1 text-[13px] font-semibold tabular-nums text-secondary-foreground">
                 Score {row.score}
@@ -109,7 +182,8 @@ function Candidate({
               <SkillBadges labels={labels.sources} />
             </div>
           )}
-          {row.warnings.map((warning, index) => (
+          <RuleWarnings problems={problems} />
+          {otherWarnings(row.warnings, ranking.exclusions).map((warning, index) => (
             <p key={index} className="text-warning">
               {warning}
             </p>
@@ -150,28 +224,37 @@ export function Preview({
   skillLabels: ReadonlyMap<string, string>;
 }) {
   const { blueprint, ranking } = result;
-  const issues = blockingMessages(result);
+  const issues = blockingMessages(result, mainSkillMessage);
   const blocked = issues.length > 0;
   const { equipmentPair } = ranking.weapon;
   const equipmentConflict = equipmentPair?.state === "conflict" ? equipmentPair.message : null;
   const requested = requestedMainSkill.trim();
   const lockedLabels = ranking.locked === null ? undefined : result.labelsById.get(ranking.locked.id);
+  /** The rule problems of a selected skill that do not block the preview. */
+  const warningsOf = (role: RuleProblem["role"], id: string | null) =>
+    result.ruleProblems.filter((problem) => problem.role === role && problem.skillId === id && !problem.blocking);
+  const ruleConflicts = result.ruleProblems.filter(({ blocking }) => blocking);
   const additionalSkills = [
     ...result.mapped.hard.requiredSkills.map((skill, index) => ({
       skill,
       label: "Must use",
       requirement: result.characterSources.required[index],
+      warnings: warningsOf("required", skill.resolvedId),
     })),
     ...result.mapped.inspiration.skills.map((skill, index) => ({
       skill,
       label: "Interested in",
       requirement: result.characterSources.interested[index],
+      warnings: warningsOf("interested", skill.resolvedId),
     })),
   ];
   // A limit belongs to one result. A new result starts at the first step.
   const [extended, setExtended] = useState<{ result: PreviewResult; from: number } | null>(null);
-  const list = suggestionList(ranking, extended?.result === result ? extended.from + SUGGESTION_STEP : SUGGESTION_STEP);
+  const effects = ruleEffects(result);
+  const limit = extended?.result === result ? extended.from + SUGGESTION_STEP : SUGGESTION_STEP;
+  const list = suggestionList(ranking, limit, effects);
   const moreText = moreSuggestionsText(list);
+  const restText = unmatchedText(list);
   const listRef = useRef<HTMLOListElement>(null);
   // "Show more" goes away after the last step. The focus moves to the first added skill.
   useEffect(() => {
@@ -201,13 +284,14 @@ export function Preview({
                 <SkillBadges labels={lockedLabels.sources} />
               </div>
             )}
-            {ranking.locked?.warnings
-              .filter((warning) => !warning.startsWith("CONFLICT:"))
-              .map((warning, index) => (
-                <p key={index} className="text-sm text-warning">
-                  {warning}
-                </p>
-              ))}
+            <div className="text-sm">
+              <RuleWarnings problems={warningsOf("main", ranking.locked?.id ?? null)} />
+            </div>
+            {otherWarnings(ranking.locked?.warnings ?? [], ranking.exclusions).map((warning, index) => (
+              <p key={index} className="text-sm text-warning">
+                {warning}
+              </p>
+            ))}
           </div>
         )}
         {blocked && (
@@ -221,9 +305,15 @@ export function Preview({
               {result.characterSources.blocking.map((message) => (
                 <p key={message}>{message}</p>
               ))}
-              {!equipmentConflict && !mainSkillMessage && result.characterSources.blocking.length === 0 && (
-                <p>Check the highlighted choices and the conflict details below.</p>
-              )}
+              {ruleConflicts.map((problem) => (
+                <p key={`${problem.role}-${problem.skillId}-${problem.mechanic}`}>{ruleProblemText(problem)}</p>
+              ))}
+              {!equipmentConflict &&
+                !mainSkillMessage &&
+                result.characterSources.blocking.length === 0 &&
+                ruleConflicts.length === 0 && (
+                  <p>Check the highlighted choices and the conflict details below.</p>
+                )}
             </AlertDescription>
           </Alert>
         )}
@@ -234,7 +324,7 @@ export function Preview({
               The preview checks recorded ascendancy sources. Full skill compatibility is part of build validation.
             </p>
             <ul className="space-y-1">
-              {additionalSkills.map(({ skill, label, requirement }, index) => (
+              {additionalSkills.map(({ skill, label, requirement, warnings }, index) => (
                 <li key={index} className="py-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">
@@ -254,12 +344,14 @@ export function Preview({
                       {requirement.message}
                     </p>
                   )}
+                  <RuleWarnings problems={warnings} />
                 </li>
               ))}
             </ul>
           </div>
         )}
         <OffHandStatus weapon={ranking.weapon} />
+        {!blocked && <RuleEffects effects={effects} />}
         {!blocked && ranking.preferences.length > 0 && (
           <div className="space-y-1 text-sm">
             <h3 className="font-semibold">Preference results</h3>
@@ -333,7 +425,9 @@ export function Preview({
           <h3 className="font-display text-[22px] leading-7">Skills to consider</h3>
           <p className="mt-1 text-[13px] text-muted-foreground">
             {list.message ??
-              "Preferences score these suggestions. Skills with the same score are in alphabetical order. Open a skill to see its matches and points."}
+              (list.scored
+                ? "Preferences score these suggestions. Skills with the same score are in alphabetical order. Open a skill to see its matches and points."
+                : `${skillsWithMust(list.total, list.must)}. They are in alphabetical order and have no score. Add a preference to score them.`)}
             {list.hasTextMatch && ` ${TEXT_MATCH_NOTE}`}
           </p>
           {list.message === undefined && (
@@ -345,6 +439,7 @@ export function Preview({
                   name={skillLabels.get(row.id) ?? row.name}
                   labels={result.labelsById.get(row.id)}
                   ranking={ranking}
+                  problems={result.rowProblems.get(row.id)}
                   hasUniqueVariant={variantNames.has(row.name)}
                 />
               ))}
@@ -358,6 +453,7 @@ export function Preview({
               </Button>
             </div>
           )}
+          {restText && <p className="mt-3 text-[13px] text-muted-foreground">{restText}</p>}
         </div>
       )}
     </div>

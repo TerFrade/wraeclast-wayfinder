@@ -21,7 +21,7 @@ export function ChoiceSelect({
 }: {
   id: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
   onChange: (value: string) => void;
   disabled?: boolean;
   describedBy?: string;
@@ -59,7 +59,8 @@ export function ChoiceSelect({
                   {option.value === dividerBefore && <Select.Separator className="my-1 h-px bg-border" />}
                   <Select.Item
                     value={option.value}
-                    className={`${menuItemClass} flex items-center justify-between gap-2`}
+                    disabled={option.disabled}
+                    className={`${menuItemClass} flex items-center justify-between gap-2 data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground`}
                   >
                     <Select.ItemText>{option.label}</Select.ItemText>
                     <Select.ItemIndicator>

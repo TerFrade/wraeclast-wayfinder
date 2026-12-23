@@ -39,7 +39,7 @@ describe("main skill", () => {
     },
     { name: "two records", value: "Lightning Bolt", mainSkill: "Lightning Bolt", recordId: undefined },
   ])("selects a record only for a name with $name", ({ value, mainSkill, recordId }) => {
-    const chosen = mainSkillChoice(value, menus.main, data.snapshotId);
+    const chosen = mainSkillChoice(value, menus, data.snapshotId);
     expect(chosen.mainSkill).toBe(mainSkill);
     expect(chosen.mainSkillSelection?.recordId).toBe(recordId);
   });

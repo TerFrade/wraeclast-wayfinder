@@ -50,6 +50,9 @@ export function targetOf(m: Mapped, objects: ObjectSet): Target {
   return { keywordId: m.resolvedId, tagIds, reason: null };
 }
 
+/** A name can be a "Must" or a "Never use" only when it has a mechanic tag. The filters cannot check another name for each skill. */
+export const canBeRule = (m: Mapped, objects: ObjectSet): boolean => targetOf(m, objects).tagIds.length > 0;
+
 /** The target of a hard requirement or an exclusion. A scope without "skills" gives no target. */
 export function scopedTarget(r: MappedMechanicRule, objects: ObjectSet): Target {
   if (!r.scope.includes("skills")) return { keywordId: null, tagIds: [], reason: `The scope (${r.scope.join(", ")}) does not include skills.` };

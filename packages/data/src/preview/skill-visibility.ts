@@ -1,4 +1,5 @@
 import type { SkillObject } from "../objects/schemas.js";
+import { isDeveloper } from "../blueprint/rules.js";
 
 /** Conservative display grouping: retain both source records in the snapshot. */
 export function hiddenSkillVariants(skills: readonly SkillObject[], uniqueSources: ReadonlySet<string>): Set<string> {
@@ -21,4 +22,29 @@ export function hiddenSkillVariants(skills: readonly SkillObject[], uniqueSource
 /** The source uses these suffixes for basic weapon attacks. Unknown default entries stay visible. */
 export function isBasicWeaponAttack(skill: SkillObject): boolean {
   return /\/SkillGemPlayerDefault(?:1HAxe|2HAxe|AxeAxe|Claw|ClawClaw|1HMace|2HMace|MaceMace|1HSword|2HSword|SwordShield|SwordSword|Dagger|DaggerDagger)$/.test(skill.id);
+}
+
+/** The records that a unique item grants. */
+export const uniqueSourceIds = (itemSources: ReadonlyMap<string, { uniqueModifier: boolean }>): Set<string> =>
+  new Set([...itemSources].filter(([, source]) => source.uniqueModifier).map(([id]) => id));
+
+export interface OfferedSkills {
+  /** The records that a main skill name can mean: the main skill menu. It leaves out the hidden variants. */
+  mainSkillIds: ReadonlySet<string>;
+  /** Why no menu offers a record. null when the additional-skill menu offers it. */
+  refusal: (skill: SkillObject) => string | null;
+}
+
+/** The records that the two skill menus offer. The menus, the page and the command-line tools use this rule. */
+export function offeredSkills(
+  skills: readonly SkillObject[],
+  { unavailableSkillIds, hiddenSkillVariants: hidden }: { unavailableSkillIds: ReadonlySet<string>; hiddenSkillVariants: ReadonlySet<string> },
+): OfferedSkills {
+  const refusal = (skill: SkillObject): string | null => {
+    if (unavailableSkillIds.has(skill.id)) return `${skill.displayName} is not available in the game. Choose a different skill.`;
+    if (isBasicWeaponAttack(skill)) return `${skill.displayName} is a basic weapon attack. Choose a skill from the list.`;
+    if (isDeveloper(skill)) return `${skill.displayName} is a test skill of the developers. Choose a different skill.`;
+    return null;
+  };
+  return { mainSkillIds: new Set(skills.filter((skill) => !hidden.has(skill.id) && refusal(skill) === null).map((skill) => skill.id)), refusal };
 }

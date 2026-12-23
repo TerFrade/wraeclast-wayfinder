@@ -106,22 +106,17 @@ export function App({
         <div className="grid min-w-0 gap-x-8 gap-y-6 @min-[46rem]:grid-cols-2">
           <CharacterSection character={planner.character} />
           <SkillsEquipmentSection skills={planner.skills} />
-          <PreferencesSection preferences={planner.preferences} />
+          <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
           <AdditionalSkillsSection additional={planner.additional} />
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-[13px] tabular-nums text-muted-foreground">
             {planner.preferenceCount} {planner.preferenceCount === 1 ? "preference" : "preferences"} selected
           </p>
-          {/* A field that loses the focus can add notes above this button. The press keeps the focus, so the button does not move away before the click. Enter in a field also sends a click, with detail 0, and must not move the focus. */}
           <Button
             type="submit"
             disabled={planner.disabledReason !== undefined}
             aria-describedby={planner.disabledReason}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              if (event.detail > 0) event.currentTarget.focus();
-            }}
           >
             Preview skills
           </Button>

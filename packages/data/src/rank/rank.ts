@@ -230,7 +230,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     const warnings = [
       ...(lockedWeapon === "not-usable" ? [`CONFLICT: the skill is not usable with ${equipmentPair === null ? `the weapon type "${weaponId}"` : "the selected equipment"} (source: ${WEAPON_SOURCE_LABEL[answer!.source!]}${answer!.pair === undefined ? "" : `, ${answer!.pair.rule.source}`}). The list keeps your main skill.${equipmentPair === null ? " Change one of the two." : ""}`] : []),
       ...excl.filter((x) => excluded(lockedSkill, x.t)).map((x) => `CONFLICT: the skill ${byText(x.t) ? "text names" : hasTag(lockedSkill, x.t) ? "has the tag of" : "has, from its text,"} excluded "${x.name}". The list keeps your main skill. Change one of the two.`),
-      ...reqs.filter((r) => r.t.tagIds.length > 0 && !isMechanic(lockedSkill, r.t)).map((r) => `CONFLICT: the skill does not have the tag of required "${r.name}". The list keeps your main skill. Change one of the two.`),
+      ...reqs.filter((r) => r.t.tagIds.length > 0 && !isMechanic(lockedSkill, r.t)).map((r) => `WARNING: the skill does not have the tag of required "${r.name}". The list keeps your main skill. Change one of the two.`),
       ...textWarnings(lockedSkill),
     ];
     locked = { id: lockedSkill.id, name: lockedSkill.displayName, kind: lockedSkill.kind, score: null, matches: [], weapon: lockedWeapon, weaponSource: answer?.source ?? null, needs: [...pairNeed(answer), ...skillNeeds(lockedSkill, needsData)], warnings };

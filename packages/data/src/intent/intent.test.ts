@@ -101,7 +101,7 @@ describe("intent schema and mapper: main skill source (phase 4.1C)", () => {
     const parsed = parseBuildIntent({ ...input("4.1c.1", "Herald of Ice", selection), requiredSkills: [{ requestedName: "Herald of Ice", selection }] });
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
     const m = mapIntent(parsed.intent, objects, undefined, null, { mainSkillIds: new Set(["Metadata/Items/Gems/SkillGemHeraldOfIce"]) });
-    expect(m.hard.mainSkill).toMatchObject({ status: "unresolved", resolvedId: null, reason: "The selected skill record is not in the list of main skills. Select a different source." });
+    expect(m.hard.mainSkill).toMatchObject({ status: "unresolved", resolvedId: null, refused: true, reason: "Herald of Ice from this source can only be an additional skill. Choose the Herald of Ice from the main skill list." });
     expect(m.hard.requiredSkills[0]).toMatchObject({ status: "resolved", resolvedId: recordId });
     expect(mapIntent(parsed.intent, objects).hard.mainSkill).toMatchObject({ status: "resolved", resolvedId: recordId });
   });

@@ -314,7 +314,10 @@ describe("main skill", () => {
 
   it("stays locked when it conflicts with an exclusion or a requirement, and says so", () => {
     const r = rank([skill("Arc", ["minion"])], { main: "Arc", exclude: ["Minions"], require: ["Fire"] });
-    expect(r.locked!.warnings.filter((w) => w.startsWith("CONFLICT"))).toHaveLength(2);
+    expect(r.locked!.warnings).toEqual([
+      expect.stringMatching(/^CONFLICT: .*excluded "Minions"/),
+      expect.stringMatching(/^WARNING: .*required "Fire"/),
+    ]);
   });
 
   it("states a main skill that it cannot find", () => {

@@ -731,7 +731,7 @@ describe("mechanic search with the local snapshot", () => {
 
   it("says how each kind of name scores", () => {
     const text = (name: string) => mechanicMatchText(offered.get(name)!);
-    expect(text("Fire")).toBe("matches a skill tag");
+    expect(text("Fire")).toBe("Skill tag, some by text *");
     expect(text("Attack Speed")).toBe(
       "matches the kind of skill. The score counts Attack skills. It does not measure Attack Speed.",
     );

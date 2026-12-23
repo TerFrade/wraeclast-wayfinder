@@ -11,6 +11,7 @@ export function checkEquipment(
   mapped: MappedIntent | undefined,
   data: PreviewData | undefined,
   filters: Filters | undefined,
+  labels: ReadonlyMap<string, string>,
 ) {
   const mainSkill = mapped && filters?.lockedSkill(mapped.hard.mainSkill);
   const requirement = mainSkill && data?.rules.weaponRequirements.get(mainSkill.id);
@@ -27,7 +28,7 @@ export function checkEquipment(
     pair?.state === "conflict"
       ? `Equipment conflict. ${pair.message ?? "These items cannot be used together."}`
       : answer?.state === "not-usable" && pair?.state !== "warning" && mainSkill
-        ? `Equipment conflict. ${mainSkill.displayName} cannot use the selected equipment under the current weapon rules.${requirement ? ` Requires ${requirement}.` : ""}`
+        ? `Equipment conflict. ${labels.get(mainSkill.id) ?? mainSkill.displayName} cannot use the selected equipment under the current weapon rules.${requirement ? ` Requires ${requirement}.` : ""}`
         : undefined;
   const notice =
     pair?.state === "warning"

@@ -1,5 +1,9 @@
 import { INTENT_SCHEMA_VERSION, type BuildIntent, type WeightLevel } from "../../data/src/intent/schema.js";
 
+/** "must" exists only on the page. The build intent keeps such a mechanic in hardRequirements, without a weight. */
+export const MUST = "must";
+export type PreferenceLevel = WeightLevel | typeof MUST;
+
 export type SkillSelection = { recordId: string; snapshotId: string };
 
 export interface BuildChoices {
@@ -13,7 +17,9 @@ export interface BuildChoices {
   additionalSkills: { name: string; mode: "required" | "interested"; selection?: SkillSelection }[];
   weapon: string;
   offHand: string;
-  preferences: { mechanic: string; weight: WeightLevel; source?: "manual" | "skill" }[];
+  preferences: { mechanic: string; weight: PreferenceLevel; source?: "manual" | "skill" }[];
+  /** The mechanics that no suggested or required skill can have. A mechanic is never also in preferences. */
+  neverUse: string[];
 }
 
 /** The menu entry for an open choice. The choices hold an empty text for it. */
@@ -29,6 +35,7 @@ export const initialChoices: BuildChoices = {
   weapon: "",
   offHand: "",
   preferences: [],
+  neverUse: [],
 };
 
 export function ascendancyOptions(
@@ -53,6 +60,20 @@ function requiredChoice(name: string) {
     ? { mode: "engine_select" as const, requestedName: null }
     : { mode: "must_use" as const, requestedName };
 }
+
+/** The place of a preference in the build intent, for a problem that the intent reports. */
+export function preferencePath(preferences: BuildChoices["preferences"], index: number): string {
+  const isMust = preferences[index]?.weight === MUST;
+  const place = preferences.slice(0, index).filter(({ weight }) => (weight === MUST) === isMust).length;
+  return isMust ? `hardRequirements[${place}].requestedMechanic` : `preferences[${place}].mechanic`;
+}
+
+/** The two firm rules look at skills only. */
+const skillRule = (mechanic: string) => ({
+  requestedMechanic: mechanic.trim(),
+  scope: ["skills" as const],
+  semanticMatchRequired: false,
+});
 
 export function toBuildIntent(choices: BuildChoices): BuildIntent {
   const offHand = requiredChoice(choices.offHand);
@@ -84,9 +105,13 @@ export function toBuildIntent(choices: BuildChoices): BuildIntent {
         requestedName: skill.name.trim(),
         ...(skill.selection === undefined ? {} : { selection: skill.selection }),
       })),
-    hardRequirements: [],
-    exclusions: [],
-    preferences: choices.preferences.map(({ mechanic, weight }) => ({ mechanic: mechanic.trim(), weight })),
+    hardRequirements: choices.preferences
+      .filter(({ weight }) => weight === MUST)
+      .map(({ mechanic }) => skillRule(mechanic)),
+    exclusions: choices.neverUse.map(skillRule),
+    preferences: choices.preferences.flatMap(({ mechanic, weight }) =>
+      weight === MUST ? [] : [{ mechanic: mechanic.trim(), weight }],
+    ),
     playstyle: {
       manualCombatActionLimit: null,
       preferSimpleRotation: false,

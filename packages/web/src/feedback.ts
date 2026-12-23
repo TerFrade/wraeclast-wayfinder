@@ -1,9 +1,10 @@
+import type { RuleProblem } from "../../data/src/blueprint/skill-rules.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
 import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 import { previewSkills } from "../../data/src/preview/browser.js";
 import { toBuildIntent, type BuildChoices } from "./form.js";
 import type { IntentError } from "../../data/src/intent/schema.js";
-import { suggestionList } from "./suggestions.js";
+import { ruleEffects, skillsWithMust, suggestionList, SUGGESTION_STEP } from "./suggestions.js";
 
 export type PreviewResult = Extract<ReturnType<typeof previewSkills>, { ok: true }>;
 
@@ -14,14 +15,69 @@ export type Submission =
   | { status: "invalid"; errors: IntentError[] }
   | { status: "ready"; result: PreviewResult };
 
-export function blockingMessages({ ranking, characterSources }: PreviewResult): string[] {
+/** What a "Must" or a "Never use" means for one skill, in words for the player. */
+export function ruleProblemText({ skill, mechanic, kind, evidence, reason }: RuleProblem): string {
+  if (kind === "must") {
+    const found =
+      evidence === "unsure"
+        ? `The data does not show for certain if ${skill} has ${mechanic}.`
+        : evidence === "uses"
+          ? `${skill} uses ${mechanic}, but does not have it as its own mechanic.`
+          : `${skill} does not have ${mechanic}.`;
+    return `${found} “Must” applies to the suggested skills, so your main skill stays.`;
+  }
+  const because = reason === null ? "" : ` ${reason}`;
+  switch (evidence) {
+    case "tag":
+      return `${skill} has the mechanic ${mechanic}, but you said “Never use”.`;
+    case "uses":
+      return `${skill} uses ${mechanic}. “Never use” does not remove a skill that only uses the mechanic.${because}`;
+    case "mention":
+      return `The text of ${skill} mentions ${mechanic}, but the skill has no tag for it. “Never use” does not remove it.`;
+    case "unsure":
+      return `The data does not show for certain if ${skill} has ${mechanic}. “Never use” does not remove it.`;
+    default:
+      return reason === null
+        ? `The text of ${skill} shows ${mechanic}, but you said “Never use”.`
+        : `${skill} can use ${mechanic}, but you said “Never use”.${because}`;
+  }
+}
+
+/** The short text of a warning in the closed row of a suggested skill. */
+export const ruleWarningLabel = ({ mechanic, evidence }: Pick<RuleProblem, "mechanic" | "evidence">): string =>
+  `${evidence === "uses" ? "Uses" : evidence === "mention" ? "Mentions" : "May have"} ${mechanic}`;
+
+/** The engine warnings that are not about a "Must", a "Never use" or a conflict. The page writes its own texts for those. */
+export const otherWarnings = (
+  warnings: readonly string[],
+  exclusions: readonly { requestedName: string }[],
+): string[] =>
+  warnings.filter(
+    (warning) =>
+      !/^(CONFLICT|WARNING):/.test(warning) &&
+      !exclusions.some(({ requestedName }) => warning === `unsure: ${requestedName}`),
+  );
+
+/** What stops the preview, without the conflicts with "Never use". */
+function otherBlockers(result: PreviewResult, mainSkillMessage = mainSkillIssue(result)): string[] {
+  const { mapped, ranking, characterSources } = result;
+  const { refused, reason } = mapped.hard.mainSkill;
+  // ranking.blocking has one text for each blocking entry of the report, in the same order.
+  const entries = mapped.report.filter((entry) => entry.blocking);
   return [
     ...characterSources.blocking,
-    ...ranking.blocking,
-    ...(ranking.lockedProblem === null ? [] : [ranking.lockedProblem]),
-    ...(ranking.locked?.warnings.filter((message) => message.startsWith("CONFLICT:")) ?? []),
+    ...(refused && reason !== null ? [reason] : []),
+    ...ranking.blocking.filter((_, index) => !refused || entries[index]?.path !== "target.mainSkill.requestedName"),
+    ...(ranking.lockedProblem === null || refused ? [] : [ranking.lockedProblem]),
+    ...(ranking.locked?.weapon === "not-usable" && mainSkillMessage !== undefined ? [mainSkillMessage] : []),
   ];
 }
+
+/** Each text that says why the preview is blocked. mainSkillMessage is the text of the main skill field, when the page has it. */
+export const blockingMessages = (result: PreviewResult, mainSkillMessage?: string): string[] => [
+  ...otherBlockers(result, mainSkillMessage),
+  ...result.ruleProblems.filter(({ blocking }) => blocking).map(ruleProblemText),
+];
 
 /** The status line of the preview section. */
 export function statusText(data: DataState["status"], submission: Submission): string {
@@ -31,7 +87,12 @@ export function statusText(data: DataState["status"], submission: Submission): s
   if (submission.status === "invalid") return "Some choices need attention. Check the highlighted fields.";
   if (submission.status !== "ready") return "Choose your inputs, then preview skills.";
   if (blockingMessages(submission.result).length > 0) return "Preview blocked. Review the conflicts.";
-  const { total, message } = suggestionList(submission.result.ranking);
+  const { total, message, scored, must } = suggestionList(
+    submission.result.ranking,
+    SUGGESTION_STEP,
+    ruleEffects(submission.result),
+  );
+  if (message === undefined && !scored) return `${skillsWithMust(total, must)}.`;
   return message ?? (total === 1 ? "1 skill matches your preferences." : `${total} skills match your preferences.`);
 }
 
@@ -60,6 +121,10 @@ export interface LiveBlockers {
   blocked: boolean;
   /** The main skill needs a source. The main skill field shows this question. */
   sourceNeeded: boolean;
+  /** Why the main skill cannot be a main skill. The main skill field shows it. */
+  refused?: string | undefined;
+  /** What the "Must" and "Never use" rules mean for the selected skills. The page shows them near the rules. */
+  ruleProblems?: RuleProblem[] | undefined;
   /** The first other blocker. The page shows it above the form. */
   notice?: string | undefined;
 }
@@ -68,14 +133,24 @@ export interface LiveBlockers {
 export function liveBlockers(choices: BuildChoices, data: PreviewData, editingMainSkill: boolean): LiveBlockers {
   const check = (value: BuildChoices) => {
     const result = previewSkills(toBuildIntent(value), data);
+    if (!result.ok) return { messages: [], problems: [], sourceNeeded: false, refused: undefined };
+    const { status, refused, reason } = result.mapped.hard.mainSkill;
     return {
-      messages: result.ok ? blockingMessages(result) : [],
-      sourceNeeded: result.ok && result.mapped.hard.mainSkill.status === "ambiguous",
+      messages: otherBlockers(result, mainSkillIssue(result, data.rules.weaponRequirements)),
+      problems: result.ruleProblems,
+      sourceNeeded: status === "ambiguous",
+      refused: refused ? (reason ?? undefined) : undefined,
     };
   };
   const open = { ...choices, mainSkill: "" };
-  const { messages, sourceNeeded } = check(editingMainSkill ? open : choices);
-  return { blocked: messages.length > 0, sourceNeeded, notice: (sourceNeeded ? check(open).messages : messages)[0] };
+  const { messages, problems, sourceNeeded, refused } = check(editingMainSkill ? open : choices);
+  return {
+    blocked: messages.length > 0 || problems.some(({ blocking }) => blocking),
+    sourceNeeded,
+    refused,
+    ruleProblems: problems.length > 0 ? problems : undefined,
+    notice: (sourceNeeded || refused !== undefined ? check(open).messages : messages)[0],
+  };
 }
 
 /** The ID of the visible text that says why the preview button is disabled. undefined means that the button is enabled. */
@@ -89,8 +164,12 @@ export function disabledReasonId(state: {
   if (state.characterConflict) return "character-conflict";
   if (state.equipmentConflictField !== undefined) return `${state.equipmentConflictField}-message`;
   if (!state.live.blocked) return undefined;
-  return state.live.notice === undefined ? "mainSkill-message" : "live-conflict";
+  if (state.live.notice !== undefined) return "live-conflict";
+  return state.live.sourceNeeded || state.live.refused !== undefined ? "mainSkill-message" : "never-use-conflict";
 }
+
+/** The main skill field points to the conflict, and does not say it again. */
+export const NEVER_USE_POINTER = "This skill is in conflict with “Never use”. See the reason at the “Never use” field.";
 
 export const chooseSourceMessage = (name: string): string =>
   `“${name}” has more than one source. Choose one from the list.`;
@@ -99,22 +178,22 @@ export const alreadyAdditionalMessage = (name: string): string =>
   `${name.trim()} is already an additional skill. Remove it there first.`;
 
 export function mainSkillIssue(
-  { mapped, ranking }: PreviewResult,
+  { mapped, ranking, labelsById }: PreviewResult,
   weaponRequirements?: ReadonlyMap<string, string>,
 ): string | undefined {
   const choice = mapped.hard.mainSkill;
   if (ranking.lockedProblem !== null) {
+    if (choice.refused && choice.reason !== null) return choice.reason;
     if (choice.status === "ambiguous") return chooseSourceMessage(choice.requestedName ?? "");
     return `We couldn’t find “${choice.requestedName}” in this snapshot. Choose a skill from the suggestions or check the spelling.`;
   }
   const locked = ranking.locked;
-  if (locked?.weapon === "not-usable") {
-    const requirement = locked.weaponSource === "gem-text" ? weaponRequirements?.get(locked.id) : undefined;
-    return requirement === undefined
-      ? `${locked.name} can’t be used with the selected equipment. Choose different equipment or change the Main Skill.`
-      : `${locked.name} can’t be used with the selected equipment. Its weapon requirement is ${requirement}.`;
-  }
-  return locked?.warnings.find((warning) => warning.startsWith("CONFLICT:"));
+  if (locked?.weapon !== "not-usable") return undefined;
+  const name = labelsById.get(locked.id)?.label ?? locked.name;
+  const requirement = locked.weaponSource === "gem-text" ? weaponRequirements?.get(locked.id) : undefined;
+  return requirement === undefined
+    ? `${name} can’t be used with the selected equipment. Choose different equipment or change the Main Skill.`
+    : `${name} can’t be used with the selected equipment. Its weapon requirement is ${requirement}.`;
 }
 
 /** The problem of one field in the last preview. path is the place of the field in the build intent. */
