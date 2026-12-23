@@ -5,6 +5,7 @@ import { mainSkillIssue } from "./feedback.js";
 import { initialChoices, toBuildIntent } from "./form.js";
 import { mapIntent, plainNameSkill, type Mapped } from "../../data/src/intent/map.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
+import { hiddenNameReason } from "../../data/src/preview/effect-names.js";
 import { resolveAdditionalOption } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import {
@@ -13,18 +14,17 @@ import {
   duplicateSkill,
   mechanicMatchText,
   mechanicSearch,
-  mechanicsWithoutEffect,
   moreSuggestionsText,
   previewAllSkills,
   reconcileSkillChoices,
   mainSkillConflicts,
   mainSkillOptions,
   sameSkill,
-  skillNameFinder,
   skillMenus,
   skillSuggestions,
   suggestionList,
   SUGGESTION_STEP,
+  tagsToAdd,
   TRIGGERED_NOTE,
 } from "./suggestions.js";
 
@@ -689,7 +689,7 @@ describe("mechanic search with the local snapshot", () => {
     }
   });
 
-  it("leaves out a scoring name only for a skill name or for a target that it offers already", () => {
+  it("leaves out a scoring name only for a reason or for a target that it offers already", () => {
     const names = [
       ...new Set([
         ...data.objects.keywords
@@ -699,27 +699,41 @@ describe("mechanic search with the local snapshot", () => {
       ]),
     ];
     const keys = new Set(search.flatMap(({ key }) => key));
-    const namesSkill = skillNameFinder(data);
+    const hidden = new Set(
+      data.modifiers.modifiers
+        .filter((modifier) => hiddenNameReason(modifier, data.objects) !== null)
+        .map((modifier) => `modifier:${modifier.id}`),
+    );
     const missing = checkMechanics(names, data).filter(({ name, evidence }) => evidence !== null && !offered.has(name));
     expect(missing.length).toBeGreaterThan(0);
-    expect(
-      missing.filter(
-        ({ name, key, isModifier }) => !(isModifier && namesSkill(name)) && !key.some((item) => keys.has(item)),
-      ),
-    ).toEqual([]);
+    expect(missing.filter(({ key }) => !key.some((item) => hidden.has(item) || keys.has(item)))).toEqual([]);
   });
 
-  it("does not offer a modifier name that contains a skill or support name", () => {
-    const [spark] = checkMechanics(["Spark Projectile Speed"], data);
-    expect(spark).toMatchObject({ evidence: "skill-kind", isModifier: true });
-    expect(offered.has("Spark Projectile Speed")).toBe(false);
-    expect(offered.has("Projectile Speed")).toBe(true);
-    const namesSkill = skillNameFinder(data);
-    expect(search.filter(({ name, isModifier }) => isModifier && namesSkill(name))).toEqual([]);
-    // Only full words count.
-    expect(namesSkill("Sparkling Damage")).toBe(false);
-    expect(namesSkill("Damage of spark")).toBe(true);
+  it("offers 71 effects, and no name that skills do not change or that says nothing", () => {
+    const effects = search.filter(({ isModifier }) => isModifier);
+    expect(effects).toHaveLength(71);
+    for (const name of [
+      "Chance to drop an additional Divine Orb",
+      "Travel Fee",
+      "Gold found in this Area",
+      "Cleave Attack Speed",
+      "time",
+      "target",
+      "damage",
+    ])
+      expect(offered.has(name), name).toBe(false);
   });
+
+  it("counts the skills that the list shows for each effect", () => {
+    for (const { name, effectSkills } of search.filter(({ isModifier }) => isModifier)) {
+      const result = previewAllSkills(
+        toBuildIntent({ ...initialChoices, preferences: [{ mechanic: name, weight: "low" }] }),
+        data,
+      );
+      if (!result.ok) throw new Error("Expected valid input");
+      expect(suggestionList(result.ranking).total, name).toBe(effectSkills);
+    }
+  }, 60_000);
 
   it("offers one name for each target, so that the page accepts each pair", () => {
     expect(duplicatePreferences(["Projectile", "Projectiles"], data).size).toBe(1);
@@ -732,23 +746,40 @@ describe("mechanic search with the local snapshot", () => {
   it("says how each kind of name scores", () => {
     const text = (name: string) => mechanicMatchText(offered.get(name)!);
     expect(text("Fire")).toBe("Skill tag, some by text *");
-    expect(text("Attack Speed")).toBe(
-      "matches the kind of skill. The score counts Attack skills. It does not measure Attack Speed.",
-    );
-    expect(text("Dual Strike Attack Speed")).toBe(
-      "matches the kind of skill. The score counts skills that have all these tags: Attack, Strike. It does not measure Dual Strike Attack Speed.",
-    );
+    expect(text("Attack")).toMatch(/^Skill tag/);
+    expect(text("Attack Speed")).toBe("Effect · 7 skills change it");
+    expect(text("Fire Resistance")).toBe("Effect · 2 skills change it");
+    expect(text("Accuracy Rating")).toBe("Effect · 1 skill changes it");
     expect(text("Bleeding")).toBe("text match (no tag exists), weaker evidence. The conditions are not confirmed.");
     expect(search.every((item) => mechanicMatchText(item) !== "")).toBe(true);
   });
 
-  it("finds the known names that cannot score, and no unknown name", () => {
-    expect([
-      ...mechanicsWithoutEffect(
-        ["Cast speed", "cast", "Vaal", "Attack Speed", "Fire", "Unrecognised mechanic fixture"],
-        data,
-      ),
-    ]).toEqual(["Cast speed", "cast", "Vaal"]);
-    expect(mechanicsWithoutEffect([], data).size).toBe(0);
+  it("says why a known name has no effect, and nothing for a name that scores or that is unknown", () => {
+    const names = ["cast", "Vaal", "Attack Speed", "Fire", "Unrecognised mechanic fixture"];
+    const none = "This has no effect on the score.";
+    expect(checkMechanics(names, data).map(({ problem }) => problem)).toEqual([none, none, null, null, null]);
+    const effects = ["grenade damage", "Minion Movement Speed", "Cast speed"];
+    expect(checkMechanics(effects, data).map(({ problem }) => problem)).toEqual([
+      "The tool found no skill that changes Grenade Damage. It has no effect on the score.",
+      "The skills that the tool found only make Minion Movement Speed worse. It has no effect on the score.",
+      null,
+    ]);
+    expect(checkMechanics([], data)).toEqual([]);
+  });
+
+  it("finds the menu tags in the name of an effect, without the tags that the player selected", () => {
+    const add = (name: string, ...taken: string[]) =>
+      tagsToAdd(
+        checkMechanics([name], data)[0]!,
+        menu,
+        checkMechanics(taken, data).map(({ key }) => key),
+      );
+    expect(add("Grenade Damage")).toEqual(["Grenade"]);
+    expect(add("Attack Speed")).toEqual(["Attack"]);
+    expect(add("Attack Speed", "Attack")).toEqual([]);
+    expect(add("Melee Physical Damage")).toEqual(["Melee", "Physical"]);
+    expect(add("Melee Physical Damage", "Fire", "Melee")).toEqual(["Physical"]);
+    // A tag, a tag that cannot score and an unknown name give no button.
+    for (const name of ["Fire", "Cast speed", "Unknown grenade fixture"]) expect(add(name), name).toEqual([]);
   });
 });

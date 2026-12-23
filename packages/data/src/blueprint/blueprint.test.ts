@@ -13,6 +13,7 @@ import { SYNONYMS } from "../intent/synonyms.js";
 import { buildIntentSchema, parseBuildIntent, type BuildIntent } from "../intent/schema.js";
 import { buildObjects } from "../objects/build.js";
 import { loadModifiers } from "../objects/modifiers.js";
+import { loadSkillEffects } from "../objects/skill-effects.js";
 import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet } from "../objects/schemas.js";
 import { negatedMentions } from "../rank/mentions.js";
@@ -37,6 +38,7 @@ beforeAll(() => {
   data = {
     negated: negatedMentions(set, objects),
     tagDecisions: loadTagDecisions(set, objects),
+    skillEffects: loadSkillEffects(set, objects, modifiers),
     weaponRequirements: loadWeaponRequirements(set),
     weaponLists: loadWeaponLists(set),
     itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))),
@@ -171,6 +173,26 @@ describe("states", () => {
     expect([...bp.exclusions.items, ...bp.hardRequirements.items].map((x) => x.state)).toEqual(["not used yet", "not used yet", "not used yet"]);
     expect(bp.exclusions.items[0]!.reason).toContain('only the scope "skills"');
     expect(bp.exclusions.items[0]!.scope.state).toBe("not used yet");
+  });
+
+  it("says that no skill in the list gets points for an effect when only the main skill does", () => {
+    const preferences = [{ mechanic: "Accuracy Rating", weight: "high" }];
+    expect(states(make({ preferences }).bp)).toEqual(["used"]);
+    const { bp } = make({ preferences, target: { mainSkill: { mode: "must_use", requestedName: "War Banner" } } });
+    expect(bp.mainSkill.state).toBe("used");
+    expect(bp.preferences.items[0]).toMatchObject({ state: "not used yet", match: null });
+    for (const text of [bp.preferences.items[0]!.reason, bp.preferences.items[0]!.matchReason])
+      expect(text).toContain("Your other choices leave no skill in the list that gets points for this effect.");
+  });
+
+  it("says the same when a skill in the list only makes the effect worse", () => {
+    const { bp } = make({ preferences: [{ mechanic: "Attack Speed", weight: "high" }], hardRequirements: [rule("Wyvern")] });
+    expect(bp.preferences.items[0]).toMatchObject({ state: "not used yet", match: null });
+    expect(bp.preferences.items[0]!.reason).toContain("Your other choices leave no skill in the list that gets points for this effect.");
+    const rend = rankSkills(bp, objects, { ...data, top: 10_000 }).rows.find(({ name }) => name === "Rend")!;
+    expect(rend).toMatchObject({ score: 0, matches: [] });
+    const lines = [...data.skillEffects!.get(rend.id)!.values()].flat().filter(({ texts }) => texts.some(({ text }) => text.includes("less Attack Speed")));
+    expect(lines.map(({ helps }) => helps)).toEqual([false]);
   });
 
   it("keeps the candidates of an unknown or ambiguous name", () => {
@@ -375,7 +397,7 @@ describe("output", () => {
       execFileSync(process.execPath, ["--import", "tsx", join(here, "blueprint-cli.ts"), "--file", join(fixtures, "lightning-bow.json"), "--allow-unverified", ...args], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const json = run("--json");
     expect(run("--json")).toBe(json);
-    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.1");
+    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.2");
     expect(run()).toContain('Weapon: "Bow" (must use) -> Bows [ID Bow] [used]');
     expect(() => run("--tpo")).toThrow(/Unknown option: --tpo/);
   }, 120_000);

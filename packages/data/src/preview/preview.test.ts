@@ -46,6 +46,10 @@ describe("build preview transport", () => {
     const result = previewSkills({ ...base, target: { mainSkill: required("Alchemist's Boon") } }, old);
     if (!result.ok || result.ranking.locked === null) throw new Error("Expected the required skill");
     expect(result.labelsById.get(result.ranking.locked.id)?.sources).toEqual(["Skill gem", "Granted by amulet"]);
+    // An old file has no effect links. The engine then stops, and does not say that no skill matches.
+    const { skillEffects: _skillEffects, ...noEffects } = wire;
+    const effect = { ...base, preferences: [{ mechanic: "Fire Resistance", weight: "high" }] };
+    expect(() => previewSkills(effect, readPreviewData({ ...noEffects, schemaVersion: "3.1" }))).toThrow(/no skill effect links/);
   });
 
   it.each([
@@ -105,6 +109,8 @@ describe("build preview transport", () => {
     expect(() => readPreviewData({ ...wire, schemaVersion: "3.2" })).toThrow();
     const { skillSources: _skillSources, ...noSources } = wire;
     expect(() => readPreviewData(noSources)).toThrow(/no skill sources/);
+    const { skillEffects: _skillEffects, ...noEffects } = wire;
+    expect(() => readPreviewData(noEffects)).toThrow(/no skill effect links/);
     expect(previewSkills({ ...base, acquisitionMode: "invalid" }, data)).toMatchObject({
       ok: false,
       errors: [expect.objectContaining({ path: "acquisitionMode" })],
@@ -135,7 +141,7 @@ describe("build preview transport", () => {
     const input = {
       ...base,
       weapon: required("Dagger"),
-      preferences: ["Attack speed", "Area damage", "Projectilezs"].map((mechanic) => ({ mechanic, weight: "high" })),
+      preferences: ["Attack speed", "Area of Effect", "Projectilezs"].map((mechanic) => ({ mechanic, weight: "high" })),
     };
     expect(preview(input).ranking.weapon.equipmentPair).toBeNull();
     const sceptre = preview({ ...input, offHand: required("Sceptre") }).ranking;
@@ -236,7 +242,7 @@ describe("build preview transport", () => {
       weapon: required("Dagger"),
       offHand: required("Buckler"),
       target: { mainSkill: required("Fulmination") },
-      preferences: [{ mechanic: "Attack speed", weight: "high" }, { mechanic: "Area damage", weight: "medium" }],
+      preferences: [{ mechanic: "Attack speed", weight: "high" }, { mechanic: "Area of Effect", weight: "medium" }],
     };
     const temp = mkdtempSync(join(tmpdir(), "wayfinder-preview-"));
     const file = join(temp, "intent.json");

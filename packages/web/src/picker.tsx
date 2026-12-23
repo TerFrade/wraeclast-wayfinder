@@ -119,6 +119,7 @@ export function Picker({
   descriptions,
   unavailable,
   matchDetails,
+  emptyText = "No matching choices.",
 }: {
   id: string;
   value: string;
@@ -136,6 +137,8 @@ export function Picker({
   onBlur?: () => void;
   descriptions?: ReadonlyMap<string, string>;
   unavailable?: ReadonlySet<string>;
+  /** The open list shows this text when no choice matches. */
+  emptyText?: string;
   matchDetails?: ReadonlyMap<
     string,
     {
@@ -237,7 +240,7 @@ export function Picker({
           <Combobox.Positioner sideOffset={4} align="start" className="z-50">
             <Combobox.Popup className={menuPopupClass}>
               <Combobox.Empty>
-                <span className="block px-3 py-2 text-sm text-muted-foreground">No matching choices.</span>
+                <span className="block px-3 py-2 text-sm text-muted-foreground">{emptyText}</span>
               </Combobox.Empty>
               <Combobox.List>
                 {(option: string) => (

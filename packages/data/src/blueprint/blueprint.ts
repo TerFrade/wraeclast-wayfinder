@@ -9,10 +9,10 @@ import type { EvidenceLevel } from "../intent/synonyms.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { makeFilters, type GameData } from "./filters.js";
-import { LEVEL_POINTS, sameTarget, scopedTarget, preferenceTarget, SKILL_KIND_LABEL, type Evidence, type Target } from "./rules.js";
+import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "4.1c.1";
+export const BLUEPRINT_SCHEMA_VERSION = "4.1c.2";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -269,18 +269,22 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
   /** The skill text is evidence for this keyword in at least one skill. */
   const named = (keywordId: string): boolean => listed.some((s) => tool.textEvidence(s, { keywordId, tagIds: [], reason: null }));
   const drafts = mapped.preferences.mechanics.map((p, i) => {
-    const t = preferenceTarget(p, objects);
-    let match: Evidence | null = t.tagIds.length > 0 ? (p.rule === "modifier" ? "skill-kind" : "tag") : null;
+    const t = targetOf(p, objects);
+    let match: Evidence | null = t.tagIds.length > 0 ? "tag" : null;
     // reason is the text of the ranking. why is the text of the blueprint.
     let reason = t.reason;
-    let why = p.rule === "modifier" ? t.reason ?? "" : "This mechanic has no tag.";
-    const excludesModifier = p.rule === "modifier" && excluded.some(({ r }) => r.scope.includes("skills") && r.resolvedId === p.resolvedId);
-    if (excludesModifier || exclusions.some((x) => sameTarget(t, x.target))) {
+    let why = "This mechanic has no tag.";
+    if (exclusions.some((x) => sameTarget(t, x.target))) {
       match = null;
-      reason = excludesModifier ? `The Build Intent also excludes "${p.requestedName}".` : `The Build Intent also excludes the keyword "${t.keywordId}".`;
+      reason = t.modifierId !== undefined ? `The Build Intent also excludes "${p.requestedName}".` : `The Build Intent also excludes the keyword "${t.keywordId}".`;
       why = "You also exclude this mechanic.";
+    } else if (t.modifierId !== undefined) {
+      reason = tool.effectProblem(listed, t, p.resolvedName!);
+      if (reason === null && !ranked.some((s) => tool.matchOf(s, "effect", t) !== null)) reason = "Your other choices leave no skill in the list that gets points for this effect.";
+      if (reason === null) match = "effect";
+      else why = reason;
     } else if (match === null && t.keywordId !== null) {
-      // No mechanic tag exists for the keyword. The skill text is the only evidence. A modifier has no keywordId.
+      // No mechanic tag exists for the keyword. The skill text is the only evidence.
       if (named(t.keywordId)) {
         match = "text";
         reason = null;
@@ -290,21 +294,12 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
         why = `This mechanic has no tag. ${negative ? "Each skill text that names it says no to it." : "No skill text names it."}`;
       }
     }
-    if (match === "skill-kind" && !ranked.some((s) => tool.matchOf(s, match, t) !== null)) {
-      reason = listed.some((s) => tool.matchOf(s, match, t) !== null)
-        ? "Your other choices leave no skill that this modifier preference matches."
-        : `No listed skill has all the tags for this modifier: ${t.tagIds.join(", ")}.`;
-      why = reason;
-      match = null;
-    }
     return { p, path: `preferences[${i}].mechanic`, t, match, reason, why, points: LEVEL_POINTS[p.weight] };
   });
   // Two names can resolve to the same keyword or modifier. Use the highest level once.
   for (const w of drafts) {
     if (w.match === null) continue;
-    const best = drafts.filter((o) => o.match !== null && (
-      o === w || sameTarget(o.t, w.t) || (w.p.rule === "modifier" && o.p.rule === "modifier" && w.p.resolvedId === o.p.resolvedId)
-    )).sort((a, b) => b.points - a.points)[0]!;
+    const best = drafts.filter((o) => o.match !== null && (o === w || sameTarget(o.t, w.t))).sort((a, b) => b.points - a.points)[0]!;
     if (best !== w) {
       w.match = null;
       w.reason = `"${best.p.requestedName}" names the same mechanic as "${w.p.requestedName}". The mechanic counts one time.`;
@@ -497,7 +492,7 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   bp.preferences.items.forEach((e, i) => {
     const p = `preferences[${i}]`;
     const ids = `${e.keywordId === null ? "" : `, keyword ${e.keywordId}`}${e.tagIds.length > 0 ? `, tags ${e.tagIds.join(", ")}` : ""}`;
-    const match = e.match === "text" ? ", scores by skill text" : e.match === "skill-kind" ? `, ${SKILL_KIND_LABEL}` : "";
+    const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : "";
     add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${match}`);
   });
 

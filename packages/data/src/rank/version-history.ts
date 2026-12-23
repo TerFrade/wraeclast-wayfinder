@@ -24,6 +24,16 @@ export const RANKING_VERSION_HISTORY: readonly RankingVersionRecord[] = [
     },
     fingerprint: "f7ec28b864010dcbb067b307d505f3c6632d75fa61654a78db09fd2e1d07a4b6",
   },
+  {
+    // A modifier matches by the stats of a skill, not by the tags in its name (D-090). The fixed intents have one more entry, "effects".
+    version: "4.1c.2",
+    commits: {
+      "ggg-skilltree": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+      "pob-data-poe2": "879a078b4b592e8429820197e26218cac3194600",
+      "repoe-poe2": "70f3cab9de23ffec9f1f514741074f02380405ab",
+    },
+    fingerprint: "dd3cfd4cf1fe3b1aa9bc510e5b27f37016cfedfbfaa56c5351febe15dd0de9e7",
+  },
 ];
 
 const commitText = (commits: RankingVersionRecord["commits"]): string => Object.entries(commits).map(([id, commit]) => `${id}@${commit}`).sort().join("|");

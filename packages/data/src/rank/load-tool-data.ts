@@ -1,6 +1,7 @@
 // The game data that the three command-line tools (intent, blueprint and rank) use.
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
+import { loadSkillEffects } from "../objects/skill-effects.js";
 import { unavailableSkillIds } from "../preview/availability.js";
 import { hiddenSkillVariants, offeredSkills, uniqueSourceIds } from "../preview/skill-visibility.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
@@ -13,6 +14,7 @@ import { loadPoe2dbRequirements } from "./weapons.js";
 export function loadToolData(options: { allowUnverified: boolean }) {
   const set = loadSnapshotSet(readSnapshotSetFile(), options);
   const objects = buildObjects(set);
+  const modifiers = buildModifiers(set);
   const weaponTypeIds = new Set(objects.weaponTypes.map((w) => w.id));
   const itemGrants = loadItemGrants(set, weaponTypeIds);
   const ascendancyLinks = loadAscendancyLinks(set, objects);
@@ -20,6 +22,7 @@ export function loadToolData(options: { allowUnverified: boolean }) {
   const rules = {
     negated: negatedMentions(set, objects),
     tagDecisions: loadTagDecisions(set, objects),
+    skillEffects: loadSkillEffects(set, objects, modifiers),
     weaponRequirements: loadWeaponRequirements(set),
     weaponLists: loadWeaponLists(set),
     itemGrants,
@@ -34,5 +37,5 @@ export function loadToolData(options: { allowUnverified: boolean }) {
     unavailableSkillIds: unavailableSkillIds(objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(objects.skills, uniqueSourceIds(itemSources)),
   });
-  return { objects, modifiers: buildModifiers(set), rules, offered };
+  return { objects, modifiers, rules, offered };
 }
