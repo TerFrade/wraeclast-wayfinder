@@ -4,6 +4,8 @@ import { makeFilters } from "../blueprint/filters.js";
 import { ruleProblems, skillRules, type RuleProblem, type SkillRole } from "../blueprint/skill-rules.js";
 import { mapIntent, snapshotIdOf, type Mapped } from "../intent/map.js";
 import { parseBuildIntent } from "../intent/schema.js";
+import { AILMENTS } from "../mechanics/ailments.js";
+import { combinationSkillSchema } from "../mechanics/combination-schema.js";
 import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";
 import { hidesUnstatedWeaponNeed } from "../rank/needs.js";
@@ -13,7 +15,7 @@ import { hiddenSkillVariants, isBasicWeaponAttack, offeredSkills, uniqueSourceId
 import { checkSkillAscendancies } from "./character.js";
 import { skillOptionLabels } from "./skill-labels.js";
 
-export const PREVIEW_DATA_VERSION = "3.4";
+export const PREVIEW_DATA_VERSION = "3.5";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -29,6 +31,10 @@ const previewDataSchema = z.strictObject({
     texts: z.array(z.strictObject({ levels: z.array(z.number().int()), text: z.string() })),
     helps: z.boolean(),
   })))).optional(),
+  /** Skill record ID to its ailments (mechanics/ailments.ts, SkillAilments). Only version 3.1 can be without it. */
+  skillAilments: entries(z.strictObject({ causes: z.array(z.enum(AILMENTS)), uses: z.array(z.enum(AILMENTS)) })).optional(),
+  /** Skill record ID to its facts and needs for the combinations (mechanics/combinations.ts). Only version 3.1 can be without it. */
+  combinationSkills: entries(combinationSkillSchema).optional(),
   weaponRequirements: entries(z.string()),
   weaponLists: entries(strings),
   itemGrants: entries(strings),
@@ -51,7 +57,9 @@ const previewDataSchema = z.strictObject({
     use: z.enum(["cast", "triggered", "unknown"]),
   })).optional(),
 }).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.")
-  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.");
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillAilments !== undefined, "The preview data has no ailment facts.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.combinationSkills !== undefined, "The preview data has no combination facts.");
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
 
@@ -66,6 +74,7 @@ export function readPreviewData(value: unknown) {
     negated: new Map(data.negated.map(([id, tags]) => [id, new Set(tags)])),
     tagDecisions: new Map(data.tagDecisions.map(([id, tags]) => [id, new Map(tags)])),
     skillEffects: data.skillEffects && new Map(data.skillEffects.map(([id, effects]) => [id, new Map(effects)])),
+    skillAilments: data.skillAilments && new Map(data.skillAilments),
     weaponRequirements: new Map(data.weaponRequirements),
     weaponLists: new Map(data.weaponLists),
     itemGrants: new Map(data.itemGrants.map(([id, items]) => [id, new Set(items)])),
@@ -81,6 +90,7 @@ export function readPreviewData(value: unknown) {
     snapshotId,
     uncutGemSources: new Map(data.uncutGemSources),
     skillSources: new Map(data.skillSources),
+    combinationSkills: data.combinationSkills && new Map(data.combinationSkills),
     rules,
     unavailableSkillIds: unavailableSkillIds(data.objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, uniqueSourceIds(itemSources)),

@@ -44,6 +44,16 @@ export const RANKING_VERSION_HISTORY: readonly RankingVersionRecord[] = [
     },
     fingerprint: "3339bd40843e08ffea14a2436df0a3dbb7aaa85e0f99c44a398518724359d4d8",
   },
+  {
+    // A preference for one of the six ailments matches the skills that can cause it and the skills that use it, not each skill text with the word (D-099, D-100).
+    version: "4.1c.4",
+    commits: {
+      "ggg-skilltree": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+      "pob-data-poe2": "879a078b4b592e8429820197e26218cac3194600",
+      "repoe-poe2": "70f3cab9de23ffec9f1f514741074f02380405ab",
+    },
+    fingerprint: "28d4dcddb71abb96ce308985d470663b639737035810d837bc1e3bf3617f3bab",
+  },
 ];
 
 const commitText = (commits: RankingVersionRecord["commits"]): string => Object.entries(commits).map(([id, commit]) => `${id}@${commit}`).sort().join("|");

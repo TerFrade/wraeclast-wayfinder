@@ -1,10 +1,12 @@
 // The rules that connect a player word to skills (phase 2E, D-055). The blueprint and the ranking both use them.
 // A modifier matches a skill only through a stat of that skill (D-090, objects/skill-effects.ts).
 // A mechanic tag counts. For a keyword with a tag, a text mention without the tag follows its tag decision (rank/tag-decisions.ts).
-// A keyword with no mechanic tag uses the skill text. A negative mention does not count.
+// A preference for one of the six ailments matches the skills that can cause it and the skills that use it (D-099, mechanics/). The text alone gives no points.
+// Each other keyword with no mechanic tag uses the skill text. A negative mention does not count.
 
 import type { Mapped, MappedMechanicRule } from "../intent/map.js";
 import type { WeightLevel } from "../intent/schema.js";
+import { AILMENTS, type Ailment, type SkillAilments } from "../mechanics/ailments.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { EffectLine, SkillEffects } from "../objects/skill-effects.js";
 import type { NegatedMentions } from "../rank/mentions.js";
@@ -12,8 +14,9 @@ import type { TagDecisions } from "../rank/tag-decisions.js";
 import type { Decision } from "../tags/decisions.js";
 
 export const LEVEL_POINTS: Readonly<Record<WeightLevel, number>> = { low: 1, medium: 2, high: 4 };
-/** "added" and "uses" come from a tag decision on the skill text. "text" is for a keyword with no tag. "effect" is for a modifier. */
-export type Evidence = "tag" | "effect" | "text" | "added" | "uses";
+/** "added" and "uses" come from a tag decision on the skill text. "text" is for a keyword with no tag. "effect" is for a modifier.
+ * "causes" is for one of the six ailments. As the match of a preference, it includes the skills that use the ailment. Such a skill has "uses". */
+export type Evidence = "tag" | "effect" | "text" | "added" | "uses" | "causes";
 /** Developer entries have a name that starts with this text. The list leaves them out. */
 export const DEVELOPER_PREFIX = "Playtest";
 export const isDeveloper = (s: SkillObject): boolean => s.displayName.startsWith(DEVELOPER_PREFIX);
@@ -74,7 +77,16 @@ export function requireSkillEffects(effects: SkillEffects | undefined): SkillEff
   return effects;
 }
 
-export function makeMatcher(data: { negated: NegatedMentions; tagDecisions?: TagDecisions | undefined; skillEffects?: SkillEffects | undefined }) {
+/** The ailment of the target, when it is one of the six with no mechanic tag. */
+export const ailmentOf = (t: Target): Ailment | null => (t.tagIds.length === 0 ? (AILMENTS.find((ailment) => ailment === t.keywordId) ?? null) : null);
+
+/** The ailment facts of the game data. Without them no skill can match, so this stops, as for the effect links. */
+export function requireSkillAilments(ailments: SkillAilments | undefined): SkillAilments {
+  if (ailments === undefined) throw new Error("The game data has no ailment facts. The tool cannot check an ailment preference without them.");
+  return ailments;
+}
+
+export function makeMatcher(data: { negated: NegatedMentions; tagDecisions?: TagDecisions | undefined; skillEffects?: SkillEffects | undefined; skillAilments?: SkillAilments | undefined }) {
   const hasTag = (s: SkillObject, t: Target): boolean => t.tagIds.some((id) => s.tags.includes(id));
   /** The strongest tag decision for a skill without the tag. null when there is none. */
   const decision = (s: SkillObject, t: Target): Decision | null => {
@@ -104,6 +116,12 @@ export function makeMatcher(data: { negated: NegatedMentions; tagDecisions?: Tag
   const matchOf = (s: SkillObject, match: Evidence | null, t: Target): Evidence | null => {
     if (match === null) return null;
     if (match === "effect") return effectLines(s, t).some(({ helps }) => helps) ? match : null;
+    if (match === "causes") {
+      const ailment = ailmentOf(t);
+      const found = requireSkillAilments(data.skillAilments).get(s.id);
+      if (ailment === null || found === undefined) return null;
+      return found.causes.includes(ailment) ? "causes" : found.uses.includes(ailment) ? "uses" : null;
+    }
     if (match === "text") return textEvidence(s, t) ? "text" : null;
     if (hasTag(s, t)) return "tag";
     const d = decision(s, t);

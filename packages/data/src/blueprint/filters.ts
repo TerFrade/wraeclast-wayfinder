@@ -2,6 +2,7 @@
 // Order in the ranking: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter.
 
 import { weaponClassTable } from "../intent/weapon-check.js";
+import type { SkillAilments } from "../mechanics/ailments.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { SkillEffects } from "../objects/skill-effects.js";
 import type { NegatedMentions } from "../rank/mentions.js";
@@ -16,6 +17,8 @@ export interface GameData {
   tagDecisions?: TagDecisions;
   /** A modifier preference needs these links (rules.ts, requireSkillEffects). */
   skillEffects?: SkillEffects | undefined;
+  /** A preference for one of the six ailments needs these (rules.ts, requireSkillAilments). */
+  skillAilments?: SkillAilments | undefined;
   weaponRequirements?: WeaponRequirements;
   weaponLists?: WeaponLists;
   itemGrants?: ItemGrants;

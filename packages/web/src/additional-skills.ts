@@ -6,7 +6,7 @@ import { previewSkills, withoutLinkMarks, type PreviewData } from "../../data/sr
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { isTriggeredSkill } from "../../data/src/rank/needs.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
-import { effectText, type RankMatch } from "../../data/src/rank/rank.js";
+import { effectText, EVIDENCE_LABEL, type RankMatch } from "../../data/src/rank/rank.js";
 import { requirementOf } from "../../data/src/rank/weapons.js";
 import { LEVEL_POINTS } from "../../data/src/blueprint/rules.js";
 import { initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.js";
@@ -165,13 +165,15 @@ export function describePreferenceMatch(match: RankMatch): string {
       ? "skill tag"
       : match.evidence === "effect"
         ? (match.lines ?? []).map(effectText).join("; ")
-        : "text-based match; conditions not confirmed";
+        : match.evidence === "causes"
+          ? EVIDENCE_LABEL.causes
+          : "text-based match; conditions not confirmed";
   return `${match.preference} +${match.points} (${evidence})`;
 }
 
-/** The match comes from the skill text. The page marks it with "*". */
+/** The match comes from the skill text. The page marks it with "*". That a skill can cause an ailment is a fact of the game data. */
 export const isTextMatch = ({ evidence }: Pick<RankMatch, "evidence">): boolean =>
-  evidence !== "tag" && evidence !== "effect";
+  evidence !== "tag" && evidence !== "effect" && evidence !== "causes";
 export const TEXT_MATCH_NOTE = "* means a text match with unconfirmed conditions.";
 
 /** Present the existing points without changing the ranking calculation. */

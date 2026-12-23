@@ -185,7 +185,7 @@ describe("additional skill menu with the local snapshot", () => {
       "Bleeding* · Low",
     ]);
     expect(
-      (["tag", "effect", "text", "added", "uses"] as const).filter((evidence) => isTextMatch({ evidence })),
+      (["tag", "effect", "causes", "text", "added", "uses"] as const).filter((evidence) => isTextMatch({ evidence })),
     ).toEqual(["text", "added", "uses"]);
   });
 

@@ -7,10 +7,12 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { makeBlueprint, type Blueprint } from "../blueprint/blueprint.js";
 import { makeFilters, type GameData } from "../blueprint/filters.js";
+import { makeMatcher } from "../blueprint/rules.js";
 import { mapIntent } from "../intent/map.js";
 import { weaponClassTable } from "../intent/weapon-check.js";
 import { parseBuildIntent, type BuildIntent } from "../intent/schema.js";
 import { loadObjects } from "../objects/build.js";
+import type { Ailment } from "../mechanics/ailments.js";
 import { loadModifiers } from "../objects/modifiers.js";
 import type { ModifierSet } from "../objects/modifier-schemas.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
@@ -55,6 +57,8 @@ interface Parts {
   negated?: Record<string, string[]>;
   /** Skill ID to modifier name to its lines. */
   effects?: Record<string, Record<string, EffectLine[]>>;
+  /** Skill ID to the ailments that it can cause and that it uses. */
+  ailments?: Record<string, { causes?: Ailment[]; uses?: Ailment[] }>;
 }
 
 function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
@@ -79,7 +83,8 @@ function rank(skills: SkillObject[], parts: Parts, top?: number): Ranking {
   const objects = { ...real, skills };
   const negated = new Map(Object.entries(parts.negated ?? {}).map(([k, v]) => [k, new Set(v)]));
   const skillEffects = new Map(Object.entries(parts.effects ?? {}).map(([id, lines]) => [id, new Map(Object.entries(lines).map(([name, value]) => [`modifier:${name}`, value]))]));
-  const data = { negated, skillEffects, weaponLists: new Map(Object.entries(parts.lists ?? {})) };
+  const skillAilments = new Map(Object.entries(parts.ailments ?? {}).map(([id, { causes = [], uses = [] }]) => [id, { causes, uses }]));
+  const data = { negated, skillEffects, skillAilments, weaponLists: new Map(Object.entries(parts.lists ?? {})) };
   return rankSkills(blueprintOf(parsed.intent, objects, data), objects, { ...data, ...(top === undefined ? {} : { top }) });
 }
 
@@ -149,14 +154,14 @@ describe("score", () => {
 
 describe("preferences that the list cannot use", () => {
   it("states a modifier, a keyword with no mechanic tag and an unresolved name", () => {
-    // No made-up skill names Bleeding in its text.
-    const r = rank([skill("A", ["fire"])], { wishes: [["Attack speed", "high"], ["Bleeding", "high"], ["Zzzz", "low"]] });
-    expect(r.preferences.map((w) => w.used)).toEqual([false, false, false]);
+    const r = rank([skill("A", ["fire"])], { wishes: [["Attack speed", "high"], ["Fork", "high"], ["Bleeding", "high"], ["Zzzz", "low"]] });
+    expect(r.preferences.map((w) => w.used)).toEqual([false, false, false, false]);
     expect(r.preferences[0]!.reason).toBe("The tool found no skill that changes Attack Speed.");
     expect(r.preferences[1]!.reason).toContain("No mechanic tag");
-    expect(r.preferences[2]!.reason).toContain("unresolved");
+    expect(r.preferences[2]!.reason).toBe("The tool found no skill that can cause or use Bleeding.");
+    expect(r.preferences[3]!.reason).toContain("unresolved");
     const text = formatRanking(r);
-    expect(text.match(/not applied\./g)).toHaveLength(3);
+    expect(text.match(/not applied\./g)).toHaveLength(4);
     expect(text).toContain("THE LIST CANNOT APPLY A PREFERENCE");
     expect(text).not.toMatch(/\bused\b/);
   });
@@ -164,18 +169,50 @@ describe("preferences that the list cannot use", () => {
 
 describe("a preference whose keyword has no mechanic tag", () => {
   it("scores by skill text and labels each match as weaker evidence", () => {
-    const r = rank([skill("Cut", [], ["Bleeding"]), skill("Dry", []), skill("Shot", ["projectile"])], { wishes: [["Bleeding", "high"], ["Projectile", "medium"]] });
+    const r = rank([skill("Cut", [], ["Fork"]), skill("Dry", []), skill("Shot", ["projectile"])], { wishes: [["Fork", "high"], ["Projectile", "medium"]] });
     expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Cut", 4], ["Shot", 2], ["Dry", 0]]);
     expect(r.preferences[0]).toMatchObject({ used: true, evidence: "text", tagIds: [] });
-    expect(r.rows[0]!.matches).toEqual([{ preference: "Bleeding", points: 4, evidence: "text" }]);
+    expect(r.rows[0]!.matches).toEqual([{ preference: "Fork", points: 4, evidence: "text" }]);
     expect(r.rows[0]!.warnings).toEqual([]);
-    expect(formatRanking(r)).toContain("Bleeding +4 [text match (no tag exists), weaker evidence]");
+    expect(formatRanking(r)).toContain("Fork +4 [text match (no tag exists), weaker evidence]");
   });
 
   it("is not used when the same keyword is excluded", () => {
-    const r = rank([skill("Cut", [], ["Bleeding"])], { wishes: [["Bleedings", "high"]], exclude: ["Bleeding"] });
+    const r = rank([skill("Cut", [], ["Bleeding"])], { wishes: [["Bleedings", "high"]], exclude: ["Bleeding"], ailments: { Cut: { causes: ["Bleeding"] } } });
     expect(r.preferences[0]).toMatchObject({ used: false, evidence: null });
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("a preference for one of the six ailments", () => {
+  const skills = [skill("Cause", []), skill("User", [], ["Shock"]), skill("Both", []), skill("Mention", [], ["Shock"]), skill("Bolt", ["lightning"])];
+  const ailments = { Cause: { causes: ["Shock", "Chill"] }, User: { uses: ["Shock"] }, Both: { causes: ["Shock"], uses: ["Shock"] }, Bolt: { causes: ["Ignite"] } } satisfies Parts["ailments"];
+
+  it("gives the same points to a skill that can cause it, uses it or does both, and none for a mention", () => {
+    for (const [weight, points] of [["low", 1], ["medium", 2], ["high", 4]] as const) {
+      const r = rank(skills, { wishes: [["Shock", weight]], ailments });
+      expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Both", points], ["Cause", points], ["User", points], ["Bolt", 0], ["Mention", 0]]);
+      expect(r.rows.map((x) => x.matches.map((m) => m.evidence))).toEqual([["causes"], ["causes"], ["uses"], [], []]);
+      expect(r.rows.flatMap((x) => x.warnings)).toEqual([]);
+    }
+  });
+
+  it("says in the text output which one applies", () => {
+    const r = rank(skills, { wishes: [["Shock", "high"]], ailments });
+    expect(r.preferences[0]).toMatchObject({ used: true, evidence: "causes", tagIds: [], reason: null });
+    const text = formatRanking(r);
+    expect(text).toContain("Shock (high, 4): applied, skills that can cause it or use it");
+    expect(text).toContain("Cause (active) score 4: Shock +4 [can cause it]");
+    expect(text).toContain("User (active) score 4: Shock +4 [uses it (from skill text)]");
+  });
+
+  it("counts two names of the same ailment one time, and two ailments separately", () => {
+    expect(rank([skill("Cut", [])], { wishes: [["Bleeding", "low"], ["Bleedings", "high"]], ailments: { Cut: { causes: ["Bleeding"] } } }).rows[0]!.score).toBe(4);
+    expect(rank(skills, { wishes: [["Shock", "high"], ["Chill", "low"]], ailments }).rows[0]).toMatchObject({ name: "Cause", score: 5 });
+  });
+
+  it("stops when the game data has no ailment facts", () => {
+    expect(() => makeMatcher({ negated: new Map() }).matchOf(skills[0]!, "causes", { keywordId: "Shock", tagIds: [], reason: null })).toThrow(/no ailment facts/);
   });
 });
 
@@ -190,13 +227,13 @@ describe("negative mentions", () => {
   });
 
   it("gives no score for a negated mention and keeps a skill with a positive mention", () => {
-    const skills = [skill("Never", [], ["Bleeding"]), skill("Makes", [], ["Bleeding"])];
-    const r = rank(skills, { wishes: [["Bleeding", "high"]], negated: { Never: ["Bleeding"] } });
+    const skills = [skill("Never", [], ["Fork"]), skill("Makes", [], ["Fork"])];
+    const r = rank(skills, { wishes: [["Fork", "high"]], negated: { Never: ["Fork"] } });
     expect(r.rows.map((x) => [x.name, x.score])).toEqual([["Makes", 4], ["Never", 0]]);
-    expect(rank([skills[0]!], { wishes: [["Bleeding", "high"]], negated: { Never: ["Bleeding"] } }).preferences[0]!.used).toBe(false);
+    expect(rank([skills[0]!], { wishes: [["Fork", "high"]], negated: { Never: ["Fork"] } }).preferences[0]!.used).toBe(false);
   });
 
-  it("reads the real data: Bloodhound's Mark does not match Bleeding, a skill that consumes it does", () => {
+  it("reads the real data: a text that says that a skill cannot cause Bleeding is negated, a text that it consumes it is not", () => {
     const negated = negatedMentions(loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true }), real);
     const has = (name: string): boolean => negated.get(real.skills.find((s) => s.displayName === name)!.id)?.has("Bleeding") ?? false;
     expect(["Bloodhound's Mark", "Blood Hunt", "Bloodmoon Crystals"].map(has)).toEqual([true, false, false]);
@@ -299,7 +336,8 @@ describe("exclusions", () => {
   it("never shows an excluded skill with the real data", () => {
     const parsed = parseBuildIntent(JSON.parse(readFileSync(join(fixtures, "bleeding.json"), "utf8")));
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
-    const r = rankSkills(blueprintOf(parsed.intent, real), real, { negated: new Map(), top: 10_000 });
+    const none: GameData = { negated: new Map(), skillAilments: new Map() };
+    const r = rankSkills(blueprintOf(parsed.intent, real, none), real, { ...none, top: 10_000 });
     const minions = new Set(real.skills.filter((s) => s.tags.includes("minion")).map((s) => s.id));
     expect(minions.size).toBeGreaterThan(0);
     expect(r.rows.filter((x) => minions.has(x.id))).toEqual([]);

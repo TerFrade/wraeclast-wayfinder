@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import type { Combination } from "../../data/src/mechanics/combinations.js";
 import { compareNames } from "../../data/src/name-order.js";
 import { previewSkills } from "../../data/src/preview/browser.js";
 import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
@@ -9,18 +10,26 @@ import { initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.j
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import {
   ascendancySkills,
+  combinationRows,
+  commonWeaponCheck,
   currentFilters,
+  focusAfterPress,
   focusAfterRow,
+  focusIsStuck,
   groupPage,
   groupSummary,
   initialListFilters,
+  keepPlace,
   leftOut,
   listedSkills,
+  mainSkillCombinations,
   makeSkillList,
   previewSkillList,
-  searchMenu,
+  rowWarnings,
   skillGroups,
   sourceKind,
+  worksWellLabel,
+  worksWellText,
   type ListedSkill,
   type ListFilters,
 } from "./skill-list.js";
@@ -65,14 +74,7 @@ function build(choices: Partial<BuildChoices>) {
     skills,
     scores,
     list: (chosen: Partial<ListFilters> = {}) => makeSkillList(result, skills, { ...initialListFilters, ...chosen }),
-    menu: () => searchMenu(result, skills, { data, options: menus.additional, filters, scores }),
-    ascendancy: () =>
-      ascendancySkills(
-        result,
-        searchMenu(result, skills, { data, options: menus.additional, filters, scores }),
-        menus.additional,
-        scores,
-      ),
+    ascendancy: () => ascendancySkills(result, skills, { data, options: menus.additional, filters, scores }),
   };
 }
 
@@ -328,10 +330,8 @@ describe("texts of the list", () => {
   });
 
   it("asks for a preference and has no group when there is none", () => {
-    const { list, menu } = build({ mainSkill: "Arc" });
+    const { list } = build({ mainSkill: "Arc" });
     expect(list()).toMatchObject({ groups: [], total: 0, message: "Add a preference to see matching skills.", noFullMatch: undefined });
-    expect(menu().filter(({ reason }) => reason === null)).toHaveLength(622);
-    expect(menu().every(({ score }) => score === null)).toBe(true);
   });
 
   it("names a preference that cannot score, with the reason", () => {
@@ -422,113 +422,6 @@ describe("the focus after a row goes away", () => {
   });
 });
 
-describe("the search menu", () => {
-  const example = build({
-    ...arc,
-    preferences: three,
-    neverUse: ["Minion"],
-    additionalSkills: [add("Spark"), add("Blood Boil", "interested"), add("Lightning Arrow", "interested")],
-  });
-  const reasonsOf = (menu: ReturnType<typeof example.menu>) => new Map(menu.map(({ label, reason }) => [label, reason]));
-
-  it("gives each reason, and the first one when more than one applies", () => {
-    const reasons = reasonsOf(example.menu());
-    expect(reasons.get("Arc")).toBe("Your main skill");
-    expect(reasons.get("Spark")).toBe("Added");
-    // Added comes before the ascendancy and before the weapon.
-    expect(reasons.get("Blood Boil")).toBe("Added");
-    expect(reasons.get("Lightning Arrow")).toBe("Added");
-    expect(example.skills.some(({ label }) => label === "Lightning Arrow")).toBe(false);
-    expect([...reasons.values()].filter((reason) => reason?.startsWith("Needs ")).length).toBeGreaterThan(50);
-    expect(reasons.get("Ice-Tipped Arrows")).toBe("Not usable with Quarterstaves");
-    expect(reasons.get("Raise Zombie")).toBe("Removed by “Never use Minion”");
-    expect(reasons.get("Ice Strike")).toBeNull();
-  });
-
-  it("names the Must mechanics that a skill does not have, after a Never use", () => {
-    const { menu } = build({ preferences: [must("Lightning"), must("Curse")], neverUse: ["Minion"] });
-    const reasons = reasonsOf(menu());
-    expect(reasons.get("Spark")).toBe("Removed by “Must Curse”");
-    expect(reasons.get("Fireball")).toBe("Removed by “Must Lightning” and “Must Curse”");
-    expect(reasons.get("Raise Zombie")).toBe("Removed by “Never use Minion”");
-  });
-
-  it("names both items when the engine checks the off-hand", () => {
-    const { menu, result } = build({ weapon: "One Hand Mace", offHand: "Shield", preferences: three });
-    expect(result.ranking.weapon.equipmentPair?.state).toBe("allowed");
-    expect(reasonsOf(menu()).get("Lightning Arrow")).toMatch(/^Not usable with One Hand Maces? and Shields?$/);
-  });
-
-  it("can select exactly the skills that the list can add, for each kind of choice", () => {
-    const inputs: Partial<BuildChoices>[] = [
-      {},
-      { ...arc, preferences: seven },
-      { mainSkill: "Herald of Ice", weapon: "Bow", preferences: three, neverUse: ["Fire", "Minion"] },
-      { weapon: "Unarmed", preferences: [must("Attack"), pick("Cold")] },
-      { characterClass: "Witch", ascendancy: "Infernalist", weapon: "Wand", preferences: [must("Fire")], neverUse: ["Totem"] },
-      { weapon: "One Hand Mace", offHand: "Shield", preferences: three },
-      { weapon: "One Hand Sword", offHand: "One Hand Mace", preferences: three },
-    ];
-    for (const input of inputs) {
-      const { menu, skills, result } = build(input);
-      const entries = menu();
-      // A skill of the ascendancy that the engine removed has a warning, and the player can still add it.
-      const warned = new Set(entries.filter(({ warnings }) => warnings.length > 0).map(({ id }) => id));
-      expect(entries.every(({ id, ofAscendancy }) => !warned.has(id) || ofAscendancy)).toBe(true);
-      expect(skills.some(({ id }) => warned.has(id))).toBe(false);
-      const free = entries.filter(({ id, reason }) => reason === null && !warned.has(id)).map(({ id }) => id);
-      expect(new Set(free)).toEqual(new Set(skills.filter(({ needs, added }) => needs.length === 0 && !added).map(({ id }) => id)));
-      expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
-      // Only a hidden duplicate is not in the menu.
-      const inMenu = new Set(entries.map(({ id }) => id));
-      const missing = menus.additional.filter(({ skill }) => !inMenu.has(skill.id));
-      expect(missing.every(({ skill }) => data.hiddenSkillVariants.has(skill.id))).toBe(true);
-      // The engine without the "Must" and "Never use" entries shows which skills the weapon removes, and which the rules remove.
-      const open = build({ ...input, neverUse: [], preferences: input.preferences?.filter(({ weight }) => weight !== MUST) ?? [] });
-      const idsWith = (start: string) => entries.filter(({ reason }) => reason?.startsWith(start)).map(({ id }) => id).sort();
-      const left = new Set(skills.map(({ id }) => id));
-      const kept = new Set(open.skills.map(({ id }) => id));
-      const byRules = open.skills.filter(
-        ({ id, needs, added }) => !left.has(id) && needs.length === 0 && !added && !warned.has(id),
-      );
-      expect(idsWith("Removed by ")).toEqual(byRules.map(({ id }) => id).sort());
-      const other = new Set(entries.filter(({ reason }) => /^(Your main skill|Added|Needs )/.test(reason ?? "")).map(({ id }) => id));
-      expect(idsWith("Not usable with ")).toEqual([...inMenu].filter((id) => !kept.has(id) && !other.has(id) && !warned.has(id)).sort());
-      expect(idsWith("Removed by ").length > 0).toBe(result.ranking.requirements.length + result.ranking.exclusions.length > 0);
-    }
-  });
-
-  it("has the skills of the ascendancy first, then the other skills, then the disabled results, each by score", () => {
-    const entries = example.menu();
-    const links = data.rules.ascendancyLinks;
-    const isLinked = ({ id }: { id: string }) => (links.get(id) ?? []).includes("Martial Artist");
-    const starts = entries.flatMap(({ startsPart }, index) => (startsPart ? [index] : []));
-    expect(starts).toHaveLength(2);
-    const [others, off] = starts as [number, number];
-    const parts = [entries.slice(0, others), entries.slice(others, off), entries.slice(off)] as const;
-    expect(parts[0].length).toBeGreaterThan(0);
-    expect(parts[0].every((entry) => isLinked(entry) && entry.reason === null)).toBe(true);
-    expect(parts[1].every((entry) => !isLinked(entry) && entry.reason === null)).toBe(true);
-    expect(parts[2].every(({ reason }) => reason !== null)).toBe(true);
-    for (const part of parts) {
-      const scores = part.map(({ score }) => score!);
-      expect(scores).toEqual([...scores].sort((a, b) => b - a));
-    }
-    expect(parts[1][0]!.score).toBe(10);
-    // The score is that of the engine, and a removed skill has one too.
-    const byId = new Map(entries.map((entry) => [entry.id, entry.score]));
-    for (const { id, row } of example.skills) expect(byId.get(id)).toBe(row.score);
-    expect(entries.find(({ label }) => label === "Arc")!.score).toBe(10);
-  });
-
-  it("has no part for the ascendancy when the build has none", () => {
-    const entries = build({ ...arc, characterClass: "", ascendancy: "", preferences: three }).menu();
-    const starts = entries.filter(({ startsPart }) => startsPart);
-    expect(starts).toHaveLength(1);
-    expect(starts[0]!.reason).not.toBeNull();
-  });
-});
-
 describe("the skills of the selected ascendancy", () => {
   const rowsOf = (choices: Partial<BuildChoices>) =>
     build(choices)
@@ -595,10 +488,21 @@ describe("the skills of the selected ascendancy", () => {
     ]);
   });
 
-  it("agree with the search menu, and leave out the main skill", () => {
-    const { menu } = build(owner);
-    const focus = menu().find(({ label }) => label === "Hollow Focus")!;
-    expect(focus).toMatchObject({ reason: null, warnings: notChecked, ofAscendancy: true });
+  it("name each Must that a skill does not have", () => {
+    const musts = build({ ...monk, preferences: [must("Curse"), must("Totem")] }).ascendancy()!.skills;
+    for (const { warnings } of musts) expect(warnings).toEqual(["Does not have your Must: Curse and Totem"]);
+  });
+
+  it("have the score and the order of the engine", () => {
+    const { ascendancy, scores } = build({ ...monk, preferences: three });
+    const { skills } = ascendancy()!;
+    expect(skills.map(({ score }) => score)).toEqual(skills.map(({ id }) => scores.get(id)!.score));
+    expect(skills.map(({ score }) => score!)).toEqual(skills.map(({ score }) => score!).sort((a, b) => b - a));
+    // Without a preference that can score, there is no score to show.
+    expect(build(monk).ascendancy()!.skills.every(({ score }) => score === null)).toBe(true);
+  });
+
+  it("leave out the main skill", () => {
     const demon = { characterClass: "Witch", ascendancy: "Infernalist", mainSkill: "Demon Form", preferences: three };
     expect(rowsOf(demon).map(([label]) => label)).not.toContain("Demon Form");
   });
@@ -622,6 +526,12 @@ describe("the lines below the list", () => {
     ]);
   });
 
+  it("names both items when the engine checks the off-hand", () => {
+    const { result } = build({ weapon: "One Hand Mace", offHand: "Shield", preferences: three });
+    expect(result.ranking.weapon.equipmentPair?.state).toBe("allowed");
+    expect(leftOut(result).equipment!.text).toMatch(/you cannot use them with One Hand Maces? and Shields?\.$/);
+  });
+
   it("does not say that skills are removed when no weapon is selected or when none is removed", () => {
     expect(leftOut(build({ preferences: three }).result)).toEqual({ equipment: undefined, rules: [] });
     const { result } = build({ ...arc, preferences: three });
@@ -633,5 +543,174 @@ describe("the lines below the list", () => {
     expect(leftOut(weapon(1)).equipment!.text).toBe(
       "1 skill is not in the list, because you cannot use it with Quarterstaves.",
     );
+  });
+});
+
+describe("the skills that work well with the main skill", () => {
+  const combinationsOf = (label: string) => mainSkillCombinations(optionOf(label).skill.id, data, filters)!;
+  const rowsOf = (choices: Partial<BuildChoices> & { mainSkill: string }) => {
+    const { result, skills } = build(choices);
+    return combinationRows(result, skills, combinationsOf(choices.mainSkill), data, filters);
+  };
+  const labels = (choices: Partial<BuildChoices> & { mainSkill: string }) => rowsOf(choices).map(({ label }) => label);
+  const linked = (label: string) => {
+    const { bySkill } = combinationsOf(label);
+    return menus.additional.filter(({ skill }) => bySkill.get(skill.id)?.result === "works well").map((option) => option.label);
+  };
+  const arrow = { mainSkill: "Lightning Arrow" };
+  const deadeye = { ...arrow, characterClass: "Ranger", ascendancy: "Deadeye", weapon: "Bow" };
+
+  it("have the reason of the first link, in the order of the rules and then of the names", () => {
+    const rows = rowsOf(arrow);
+    expect(rows[0]).toMatchObject({
+      label: "Lightning Rod",
+      source: "gem",
+      added: false,
+      reason: "Lightning Arrow makes the bursts of its rods start faster.",
+    });
+    const { bySkill } = combinationsOf("Lightning Arrow");
+    const first = rows.map(({ id }) => {
+      const combination = bySkill.get(id)!;
+      if (combination.result !== "works well") throw new Error(id);
+      return combination.links[0]!.rule;
+    });
+    expect(first).toEqual([...first].sort());
+    expect(new Set(first)).toEqual(new Set(["L1", "L2", "L3", "L4"]));
+    const second = rows.filter((_, index) => first[index] === "L2").map(({ label }) => label);
+    expect(second.length).toBeGreaterThan(5);
+    expect(second).toEqual([...second].sort(compareNames));
+  });
+
+  it("follow the scores of the preferences inside one rule", () => {
+    const { result, skills } = build({ ...arrow, preferences: [pick("Persistent", "high")] });
+    const rows = combinationRows(result, skills, combinationsOf("Lightning Arrow"), data, filters);
+    const scoreOf = new Map(skills.map(({ id, row }) => [id, row.score]));
+    expect(rows[0]!.label).toBe("Lightning Rod");
+    // Without the preference, the name puts Galvanic Field before Herald of Thunder.
+    const placeOf = (name: string) => rows.findIndex(({ label }) => label === name);
+    const [herald, field] = [placeOf("Herald of Thunder"), placeOf("Galvanic Field")];
+    expect([herald, field].map((place) => scoreOf.get(rows[place]!.id))).toEqual([4, 0]);
+    expect(herald).toBeLessThan(field);
+  });
+
+  it("leave out each skill that needs a weapon that the main skill cannot use, with and without a selected weapon", () => {
+    // Swords, Spears, Quarterstaves and Crossbows. No Mace skill has a link with Lightning Arrow.
+    const other = ["Shock and Awe", "Elemental Sundering", "Primal Strikes", "Tempest Bell", "Siphoning Strike", "Shockburst Shards"];
+    expect(linked("Lightning Arrow")).toEqual(expect.arrayContaining(other));
+    for (const choices of [arrow, { ...arrow, weapon: "Bow" }, deadeye]) {
+      const shown = labels(choices);
+      expect(shown.filter((label) => other.includes(label))).toEqual([]);
+      expect(shown).toContain("Barrage");
+    }
+    // A made-up link for each skill: then the weapon decides alone.
+    const every = [{ rule: "L2", owner: "other", reason: "It is a test.", fact: null, conditions: [] }];
+    const { mainSkill, bySkill } = combinationsOf("Lightning Arrow");
+    const all = new Map([...bySkill.keys()].map((id) => [id, { result: "works well", links: every } as unknown as Combination]));
+    const { result, skills } = build(arrow);
+    const shown = combinationRows(result, skills, { mainSkill, bySkill: all }, data, filters).map(({ label }) => label);
+    expect(shown).toEqual(expect.arrayContaining(["Barrage", "Rain of Arrows", "Contagion"]));
+    for (const mace of ["Earthquake", "Boneshatter", "Forge Hammer"]) {
+      expect(skills.map(({ label }) => label)).toContain(mace);
+      expect(shown).not.toContain(mace);
+    }
+  });
+
+  it("can have no weapon in common with the main skill, and an unknown weapon need is no such case", () => {
+    const common = commonWeaponCheck(optionOf("Lightning Arrow").skill.id, data, filters);
+    const withArrow = (label: string) => common(optionOf(label).skill.id);
+    expect(["Tempest Bell", "Shock and Awe", "Arctic Howl", "Earthquake"].map(withArrow)).toEqual([false, false, false, false]);
+    expect(["Lightning Rod", "Barrage", "Herald of Thunder", "Contagion", "Galvanic Field"].map(withArrow)).toEqual([true, true, true, true, true]);
+    // The answer is the same from the other skill.
+    expect(commonWeaponCheck(optionOf("Tempest Bell").skill.id, data, filters)(optionOf("Lightning Arrow").skill.id)).toBe(false);
+  });
+
+  it("have the warnings of the skill list", () => {
+    const choices = { ...arrow, weapon: "Bow" };
+    const { result, skills } = build(choices);
+    const rows = rowsOf(choices);
+    const listed = new Map(skills.map((skill) => [skill.id, skill]));
+    for (const { id, warnings } of rows) expect(warnings).toEqual(rowWarnings(result, listed.get(id)!.row));
+    const warningsOf = (label: string) => rows.find((row) => row.label === label)!.warnings;
+    expect(warningsOf("Galvanic Field")).toEqual(["Weapon compatibility unknown"]);
+    expect(warningsOf("Lightning Rod")).toEqual([]);
+  });
+
+  it("leave out a skill of another ascendancy and a skill with an unknown source", () => {
+    expect(linked("Lightning Arrow")).toEqual(expect.arrayContaining(["Unbound Avatar", "Primal Bounty", "Cast on Shock", "Hydra Familiar"]));
+    for (const choices of [arrow, deadeye])
+      expect(rowsOf(choices).filter(({ source }) => source === "unknown" || source === "ascendancy")).toEqual([]);
+    const invoker = { mainSkill: "Spark", characterClass: "Monk", ascendancy: "Invoker" };
+    expect(labels(invoker)).toContain("Unbound Avatar");
+    expect(labels({ ...invoker, ascendancy: "Martial Artist" })).not.toContain("Unbound Avatar");
+    // The data links this record to no ascendancy by name.
+    expect(linked("Spark")).toContain("Unleash · Ascendancy skill");
+    expect(labels(invoker)).not.toContain("Unleash · Ascendancy skill");
+  });
+
+  it("leave out what Never use and Must remove", () => {
+    const all = labels({ mainSkill: "Ice Nova" });
+    const removed = ["Glacial Cascade", "Tempest Bell", "Wave of Frost"];
+    expect(all).toEqual(expect.arrayContaining(removed));
+    const without = labels({ mainSkill: "Ice Nova", neverUse: ["Melee"] });
+    expect(without.length).toBeGreaterThan(0);
+    expect(all).toEqual(expect.arrayContaining(without));
+    expect(without.filter((label) => removed.includes(label))).toEqual([]);
+    const spells = labels({ mainSkill: "Ice Nova", preferences: [must("Spell")] });
+    expect(spells.length).toBeGreaterThan(0);
+    expect(spells).not.toContain("Glacial Cascade");
+  });
+
+  it("keep their place when the player adds one, and mark it", () => {
+    const before = rowsOf(arrow);
+    const now = rowsOf({ ...arrow, additionalSkills: [add("Herald of Thunder")] });
+    expect(now.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    expect(now.filter(({ added }) => added).map(({ label }) => label)).toEqual(["Herald of Thunder"]);
+  });
+
+  it("have a label only when they work well", () => {
+    const combinations = combinationsOf("Lightning Arrow");
+    expect(worksWellText(combinations)).toBe("Works well with Lightning Arrow");
+    const labelOf = (label: string) => worksWellLabel(combinations, optionOf(label).skill.id);
+    expect(labelOf("War Banner")).toBe("Works well with Lightning Arrow");
+    for (const label of ["Seismic Cry", "Contagion", "Lightning Arrow"]) expect(labelOf(label), label).toBeUndefined();
+    expect(worksWellLabel(undefined, optionOf("War Banner").skill.id)).toBeUndefined();
+    expect(mainSkillCombinations("nope", data, filters)).toBeUndefined();
+  });
+});
+
+describe("the place of a pressed button", () => {
+  const body = {};
+  it("is lost when the button is disabled and no other element has the focus", () => {
+    const button = { isConnected: true, disabled: true };
+    for (const activeElement of [button, body, null]) expect(focusIsStuck(button, { activeElement, body })).toBe(true);
+    expect(focusIsStuck(button, { activeElement: {}, body })).toBe(false);
+    expect(focusIsStuck({ ...button, disabled: false }, { activeElement: body, body })).toBe(false);
+    expect(focusIsStuck({ ...button, isConnected: false }, { activeElement: body, body })).toBe(false);
+    expect(focusIsStuck(null, { activeElement: body, body })).toBe(false);
+  });
+
+  it("goes to the title of the form list when the row of the button goes away, or to the search field with the list", () => {
+    const page = { activeElement: body, body };
+    const gone = { isConnected: false };
+    expect(focusAfterPress(gone, true, page)).toBe("works-well");
+    expect(focusAfterPress(gone, false, page)).toBe("additional-skill");
+    // The row is still there, or the focus is already in a different place.
+    expect(focusAfterPress({ isConnected: true }, true, page)).toBeUndefined();
+    expect(focusAfterPress(gone, true, { ...page, activeElement: {} })).toBeUndefined();
+    expect(focusAfterPress(null, true, page)).toBeUndefined();
+  });
+
+  it("stays the same in the window when the page above it changes", () => {
+    const scrolls: ScrollToOptions[] = [];
+    const place = (now: number, isConnected = true) =>
+      keepPlace({ isConnected, getBoundingClientRect: () => ({ top: now }) as DOMRect }, 300, (options) => scrolls.push(options));
+    place(340);
+    place(300);
+    place(340, false);
+    place(250);
+    expect(scrolls).toEqual([
+      { top: 40, behavior: "instant" },
+      { top: -50, behavior: "instant" },
+    ]);
   });
 });

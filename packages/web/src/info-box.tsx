@@ -2,7 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { View } from "./planner-actions.js";
-import { NO_DEFINITION, NO_DESCRIPTION } from "./skill-info.js";
+import { causeText, NO_DEFINITION, NO_DESCRIPTION } from "./skill-info.js";
 import { Badge, Chip } from "./ui.js";
 import type { Planner } from "./use-planner.js";
 
@@ -115,9 +115,12 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const CAUSED = new Intl.ListFormat("en-GB");
+
 const titleClass = "font-display text-base font-bold text-foreground [overflow-wrap:anywhere]";
 
 export function SkillInfoContent({ info }: { info: NonNullable<ReturnType<Planner["info"]["skill"]>> }) {
+  const alone = info.causes.filter(({ conditions }) => conditions.length === 0);
   return (
     <>
       <h3 className={titleClass}>{info.label}</h3>
@@ -126,6 +129,24 @@ export function SkillInfoContent({ info }: { info: NonNullable<ReturnType<Planne
         {info.gemLevel !== null && ` · Gem level ${info.gemLevel}`}
       </p>
       {info.note !== null && <p className="text-foreground">{info.note}</p>}
+      {info.combination !== null && (
+        <Part title={info.combination.title}>
+          <p className="font-semibold text-foreground">{info.combination.result}</p>
+          {info.combination.reasons.length > 0 && (
+            <ul className="space-y-1">
+              {info.combination.reasons.map(({ text, conditions }) => (
+                <li key={text}>
+                  {text}
+                  {conditions.map((condition) => (
+                    <p key={condition}>{condition}</p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
+          {info.combination.note !== null && <p>{info.combination.note}</p>}
+        </Part>
+      )}
       <Part title="Description">
         {info.descriptions.length === 0 ? (
           <p>{NO_DESCRIPTION}</p>
@@ -143,9 +164,21 @@ export function SkillInfoContent({ info }: { info: NonNullable<ReturnType<Planne
           {info.needs.length > 0 && <p>{info.needs.join(", ")}</p>}
         </Part>
       )}
-      {info.mechanics.length > 0 && (
+      {info.mechanics.length + info.causes.length > 0 && (
         <Part title="Mechanics">
-          <p>{info.mechanics.map(({ name, fromText }) => (fromText ? `${name} (from its text)` : name)).join(", ")}</p>
+          <p>
+            {[
+              ...info.mechanics.map(({ name, fromText }) => (fromText ? `${name} (from its text)` : name)),
+              ...info.causes.map(({ name }) => `${name} (can cause)`),
+            ].join(", ")}
+          </p>
+          {alone.length > 0 && <p>{causeText(info.label, CAUSED.format(alone.map(({ name }) => name)), [])}</p>}
+          {info.causes
+            .filter(({ conditions }) => conditions.length > 0)
+            .map(({ name, conditions }) => (
+              <p key={name}>{causeText(info.label, name, conditions)}</p>
+            ))}
+          {info.causes.length > 0 && <p>Supports, passives and items can change this.</p>}
         </Part>
       )}
       {info.matches.length > 0 && (

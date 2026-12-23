@@ -1,4 +1,5 @@
 import { Ban, Check, CircleAlert, Plus, TriangleAlert, X } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { WEIGHT_LEVELS } from "../../data/src/intent/schema.js";
 import { TEXT_MATCH_NOTE } from "./additional-skills.js";
 import { MUST } from "./form.js";
@@ -16,6 +17,7 @@ import { onSingleClick } from "./press.js";
 import { MechanicChip, MechanicName } from "./info-box.js";
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
+import { keepPlace } from "./skill-list.js";
 import { EFFECT_MEANING } from "./suggestions.js";
 import { Button, Chip, ListRow, Notice } from "./ui.js";
 import type { Planner } from "./use-planner.js";
@@ -173,6 +175,61 @@ function NeverUse({ neverUse, showConflicts }: { neverUse: Planner["neverUse"]; 
   );
 }
 
+/** The mechanics of the selected skills. A press adds one to the preferences or removes it. */
+function MechanicButtons({
+  id,
+  title,
+  items,
+  preferences,
+}: {
+  id: string;
+  title: string;
+  items: Planner["preferences"]["suggestions"];
+  preferences: Planner["preferences"];
+}) {
+  // A press changes the skill list above these buttons. The buttons must stay below the pointer.
+  const group = useRef<HTMLDivElement>(null);
+  const pressedAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const top = pressedAt.current;
+    pressedAt.current = null;
+    if (top !== null && group.current !== null) keepPlace(group.current, top);
+  });
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <p id={id} className="mb-2 text-sm">
+        {title}
+      </p>
+      <div ref={group} role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
+        {items.map(({ name, index, neverUse: never }) => {
+          const selected = index >= 0;
+          if (never)
+            return (
+              <Chip key={name} selected={false} disabled className="cursor-not-allowed opacity-60">
+                <Ban size={14} aria-hidden="true" />
+                {name} · Never use
+              </Chip>
+            );
+          return (
+            <MechanicChip
+              key={name}
+              name={name}
+              selected={selected}
+              onClick={() => {
+                pressedAt.current = group.current?.getBoundingClientRect().top ?? null;
+                if (selected) preferences.remove(index);
+                else preferences.add(name, "skill");
+              }}
+              icon={selected ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function PreferencesSection({
   preferences,
   neverUse,
@@ -240,32 +297,18 @@ export function PreferencesSection({
       <p className="text-[13px] text-muted-foreground">
         Set a mechanic to Must to suggest only skills that have it. A Must gives no points. {RULE_SCOPE}
       </p>
-      {preferences.suggestions.length > 0 && (
-        <div>
-          <p className="mb-2 text-sm">Suggested from your selected skills</p>
-          <div className="flex flex-wrap gap-2">
-            {preferences.suggestions.map(({ name, index, neverUse: never }) => {
-              const selected = index >= 0;
-              if (never)
-                return (
-                  <Chip key={name} selected={false} disabled className="cursor-not-allowed opacity-60">
-                    <Ban size={14} aria-hidden="true" />
-                    {name} · Never use
-                  </Chip>
-                );
-              return (
-                <MechanicChip
-                  key={name}
-                  name={name}
-                  selected={selected}
-                  onClick={() => (selected ? preferences.remove(index) : preferences.add(name, "skill"))}
-                  icon={selected ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <MechanicButtons
+        id="suggested-mechanics"
+        title="Suggested from your selected skills"
+        items={preferences.suggestions}
+        preferences={preferences}
+      />
+      <MechanicButtons
+        id="caused-mechanics"
+        title="Your skills can cause"
+        items={preferences.causes}
+        preferences={preferences}
+      />
       {preferences.rows.length > 0 && (
         <div role="group" aria-label="Selected preferences">
           <ChoiceHeaders name="Mechanic" control="Weight" />

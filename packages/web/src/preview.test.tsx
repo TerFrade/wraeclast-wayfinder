@@ -7,7 +7,19 @@ import { App } from "./app.js";
 import { initialChoices, MUST, type BuildChoices } from "./form.js";
 import { MechanicInfoContent, SkillInfoContent } from "./info-box.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
-import { addFromList, initialState, withPatch, type ListState, type Patch, type PlannerState } from "./planner-actions.js";
+import {
+  addFromList,
+  addPreference,
+  addSkill,
+  initialState,
+  removeFromList,
+  removePreference,
+  setPreferenceWeight,
+  withPatch,
+  type ListState,
+  type Patch,
+  type PlannerState,
+} from "./planner-actions.js";
 import { skillMenus } from "./suggestions.js";
 import { usePlanner } from "./use-planner.js";
 
@@ -37,7 +49,8 @@ const stateWith = (choices: Partial<BuildChoices>, list: Partial<ListState> = {}
   ...initialState,
   view: "list",
   choices: { ...initialChoices, ...choices },
-  list: { ...initialState.list, ...list },
+  // The list starts closed. Most checks need its content.
+  list: { ...initialState.list, isOpen: true, ...list },
 });
 const html = (state: Patch) => renderToStaticMarkup(<App start={{ snapshot: { status: "ready", data }, ...state }} />);
 const text = (markup: string) =>
@@ -106,9 +119,15 @@ describe("the steps, the panel and the bar", () => {
     expect(blocked).toContain('id="never-use-conflict"');
   });
 
+  it("has the additional skills above the preferences, so a new mechanic button is below the pressed button (D-101)", () => {
+    const legends = [...form.matchAll(/<legend[^>]*>(.*?)<\/legend>/gs)].map((match) => text(match[1]!).trim());
+    const place = (name: string) => legends.findIndex((legend) => legend.startsWith(name));
+    expect(place("Additional skills")).toBeGreaterThan(0);
+    expect(place("Preferences")).toBe(place("Additional skills") + 1);
+  });
+
   it("replaces the form with the list, and shows the build beside both", () => {
     expect(form).toContain('<form id="build-choices"');
-    expect(form).not.toContain("Find and add a skill");
     expect(list).not.toContain("<form");
     expect(text(panelOf(form))).toContain("Preview skills");
     expect(text(panelOf(list))).toContain("Edit choices");
@@ -176,6 +195,47 @@ describe("the skill list", () => {
     expect(words).toContain("220 skills are not in the list, because you cannot use them with Quarterstaves.");
   });
 
+  it("starts closed, with its title, between the skills of the ascendancy and what the player likes", () => {
+    const page = contentOf(html({ view: "list", choices: { ...initialChoices, ...arc } }));
+    expect(page).toMatch(/<button id="list-heading"[^>]*aria-expanded="false" aria-controls="list-content"/);
+    expect(page).toContain('<div id="list-content" hidden=""');
+    const words = text(page);
+    expect(words).toContain("87 skills match what you like");
+    for (const absent of ["Show only skills with", "Matches all 3", "Preview details", "326 skills in the list"])
+      expect(words).not.toContain(absent);
+    expect(rowsOf(page)).toEqual([]);
+    const places = ["Your main skill", "Martial Artist skills", "skills match what you like", "Change what you like"].map(
+      (part) => words.indexOf(part),
+    );
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places[0]).toBeGreaterThan(-1);
+    // "Change what you like" starts closed too.
+    expect(page).toMatch(/<details class="[^"]*"><summary[^>]*>(?:(?!<\/summary>).)*Change what you like/s);
+  });
+
+  it("shows a preference that gives no points also when it is closed", () => {
+    const words = text(listPage({ preferences: [pick("Fire"), pick("Cast")] }, { isOpen: false }));
+    expect(words).toContain("Cast gives no points. ");
+    expect(words).not.toContain("Has Fire");
+  });
+
+  it("says that a filter is on when it is closed", () => {
+    const line = "Filters are on. Open the list to change them.";
+    const page = (filters: Partial<ListState["filters"]>, isOpen = false) =>
+      text(listPage(arc, { isOpen, filters: { ...initialState.list.filters, ...filters } }));
+    expect(page({ source: "item" })).toContain(line);
+    expect(page({ mechanics: ["Chaining"] })).toContain(line);
+    expect(page({ source: "item" }, true)).not.toContain(line);
+    expect(page({})).not.toContain(line);
+  });
+
+  it("has no search field for a skill, and shows why a skill was not added", () => {
+    const page = contentOf(listPage(arc, { error: "Choose a different skill." }));
+    expect(page).not.toContain("Find and add a skill");
+    expect(page).not.toContain("Search skills");
+    expect(page).toMatch(/role="alert"(?:(?!<\/ul>).)*Choose a different skill\./s);
+  });
+
   it("shows more skills, and says how many are left", () => {
     const start = listPage(arc, { open: { full: false, strong: false, partial: true } });
     expect(rowsOf(start)).toHaveLength(15);
@@ -186,20 +246,19 @@ describe("the skill list", () => {
     expect(text(all)).not.toMatch(/Show \d+ more/);
   });
 
-  it("shows an added skill at its place, in the panel, and with Undo after the search menu", () => {
+  it("shows an added skill at its place, in the panel, and to a screen reader", () => {
     const [first] = rowsOf(listPage(arc));
     const option = optionOf(first!.name);
     const added = { id: option.skill.id, label: option.label };
     const choices = { ...arc, additionalSkills: [add(first!.name)] };
-    const page = listPage(choices, { added: { ...added, from: "menu" } });
+    const page = listPage(choices, { added });
     const [row] = rowsOf(page);
     expect(row).toMatchObject({ name: first!.name, button: expect.stringContaining(`Added: ${first!.name}`) });
     expect(text(panelOf(page))).toContain(`${first!.name} Must use`);
-    expect(text(page)).toContain(`${first!.name} is in your build. Undo`);
-    // After "Add" in the row, the row itself says "Added". The text is there for a screen reader.
-    const byRow = listPage(choices, { added: { ...added, from: "row" } });
-    expect(byRow).toMatch(/<div role="status" class="sr-only"><span/);
-    expect(text(byRow)).not.toContain("Undo");
+    expect(text(page)).toContain(`${first!.name} is in your build.`);
+    // The row itself says "Added". The text is there for a screen reader.
+    expect(page).toMatch(/<div role="status" class="sr-only"><span/);
+    expect(text(page)).not.toContain("Undo");
   });
 
   it("shows the skills of other ascendancies with their name and a disabled button", () => {
@@ -213,15 +272,14 @@ describe("the skill list", () => {
     expect(text(page)).toContain("Hide skills of other ascendancies");
   });
 
-  it("has no list without a preference, and the search is there", () => {
-    const words = text(listPage({}));
+  it("has no list without a preference, and the reason is there without a button to open", () => {
+    const words = text(listPage({}, { isOpen: false }));
+    expect(listPage({}, { isOpen: false })).toContain('<span id="list-heading" tabindex="-1">No skills to show</span>');
     expect(words).toContain("Add a preference to see matching skills.");
-    expect(words).toContain("Find and add a skill");
     expect(words).toContain("You did not select a main skill yet.");
     for (const absent of ["Showing", "not in the list, because", "Show only skills with", "Matches all"])
       expect(words).not.toContain(absent);
     expect(rowsOf(listPage({}))).toEqual([]);
-    expect(planner(stateWith({})).list!.search.options.length).toBeGreaterThan(600);
   });
 
   it("shows no part of a list with an ascendancy and a weapon but no preference", () => {
@@ -294,19 +352,6 @@ describe("the skill list", () => {
 });
 
 describe("the menus", () => {
-  it("disables each search result with a reason, after the skills that the player can add", () => {
-    const { search } = planner(stateWith({ ...arc, additionalSkills: [add("Ice Strike")] })).list!;
-    const reasonOf = (label: string) => [search.unavailable!.has(label), search.details!.get(label)!.reason];
-    expect(reasonOf("Arc")).toEqual([true, "Your main skill"]);
-    expect(reasonOf("Ice Strike")).toEqual([true, "Added"]);
-    expect(reasonOf("Blood Boil")).toEqual([true, "Needs Ritualist"]);
-    expect(reasonOf("Lightning Arrow")).toEqual([true, "Not usable with Quarterstaves"]);
-    expect(search.dividerBefore).toHaveLength(2);
-    const first = search.options.indexOf(search.dividerBefore!.at(-1)!);
-    expect(search.options.slice(0, first).some((label) => search.unavailable!.has(label))).toBe(false);
-    expect(search.options.slice(first).every((label) => search.unavailable!.has(label))).toBe(true);
-  });
-
   it("opens the main skill menu with the records of a name that has more than one source (C1)", () => {
     const first = (mainSkill: string) => planner({ ...stateWith({ mainSkill }), view: "form" }).skills.mainSkill.firstOptions;
     expect(first("Parry")!.length).toBeGreaterThan(1);
@@ -379,7 +424,7 @@ describe("a conflict in the list", () => {
     const page = listPage(choices);
     const words = text(contentOf(page));
     for (const reason of texts) expect(words).toContain(reason);
-    for (const absent of ["Find and add a skill", "Where it comes from", "Preview details"])
+    for (const absent of ["skills match what you like", "Where it comes from", "Preview details"])
       expect(words).not.toContain(absent);
     expect(rowsOf(page)).toEqual([]);
     expect(words).toContain("Change what you like");
@@ -401,7 +446,7 @@ describe("a conflict in the list", () => {
     const option = optionOf("Hollow Form");
     const page = listPage(
       { mainSkill: "Demon Form", additionalSkills: [add("Hollow Form")] },
-      { added: { id: option.skill.id, label: option.label, from: "row" } },
+      { added: { id: option.skill.id, label: option.label } },
     );
     expect(text(contentOf(page))).toContain("Hollow Form is in your build. Undo");
   });
@@ -588,7 +633,7 @@ describe("the skills of the ascendancy", () => {
     const skill = planner(before).list!.ascendancy!.skills.find(({ label }) => label === name)!;
     const filters = makeFilters(data.objects, data.rules);
     const check = additionalWeaponCheck(optionOf(name).skill, data, filters, weaponId, null, null, false);
-    const patch = addFromList(before, skill, "row", { data, menus }, new Map([[name, check]]));
+    const patch = addFromList(before, skill, { data, menus }, new Map([[name, check]]));
     return { reason: skill.reason, after: planner(withPatch(before, patch)).list! };
   }
 
@@ -631,5 +676,258 @@ describe("a Must in the list", () => {
     expect(words).toMatch(/Has Lightning \d+ skills /);
     expect(words).not.toMatch(/Score \d/);
     expect(words).toContain("Must Lightning : removed");
+  });
+});
+
+describe("the skills that work well with the main skill", () => {
+  const arrow: Partial<BuildChoices> = { mainSkill: "Lightning Arrow" };
+  const formState = (choices: Partial<BuildChoices>): PlannerState => ({ ...stateWith(choices), view: "form" });
+  const formPage = (choices: Partial<BuildChoices>) => html(formState(choices));
+  const part = (markup: string) => markup.match(/<section aria-labelledby="works-well".*?<\/section>/s)?.[0];
+  const LABEL = "Works well with Lightning Arrow";
+
+  it("have a list in the form with three skills first, and none without a main skill", () => {
+    for (const choices of [{}, { additionalSkills: [add("Lightning Arrow")] }, { mainSkill: "Not a skill" }]) {
+      expect(part(formPage(choices))).toBeUndefined();
+      expect(planner(formState(choices)).additional.combinations).toBeUndefined();
+    }
+    const list = part(formPage(arrow))!;
+    expect(text(list)).toContain(`${LABEL} Ideas from the game data. They do not show how strong a combination is.`);
+    const rows = allRows(list);
+    expect(rows.map(({ name }) => name)).toEqual(["Lightning Rod", "Azmerian Swarms", "Cast on Elemental Ailment"]);
+    expect(rows[0]!.text).toContain("Skill gem Lightning Arrow makes the bursts of its rods start faster. Add");
+    const { skills } = planner(formState(arrow)).additional.combinations!;
+    expect(skills.length).toBeGreaterThan(18);
+    expect(text(list)).toContain(`Showing 3 of ${skills.length} skills. Show 15 more`);
+    // The list view has its own label for these skills.
+    expect(part(listPage(arrow))).toBeUndefined();
+  });
+
+  it("name the skill in each button, and keep the row and its place after a press", () => {
+    const rowsIn = (state: PlannerState) => allRows(part(html(state))!);
+    const start = formState(arrow);
+    const plannerData = { data, menus };
+    const button = (row: { button: string }) => row.button.match(/aria-label="([^"]*)"/)![1];
+    expect(rowsIn(start).map(button)).toEqual(["Add Lightning Rod", "Add Azmerian Swarms", "Add Cast on Elemental Ailment"]);
+    const added = withPatch(start, addSkill(start, "Azmerian Swarms", plannerData, new Map()));
+    expect(added.choices.additionalSkills).toEqual([add("Azmerian Swarms")]);
+    expect(rowsIn(added).map(button)).toEqual([
+      "Add Lightning Rod",
+      "Added: Azmerian Swarms. Remove it.",
+      "Add Cast on Elemental Ailment",
+    ]);
+    for (const { button: markup } of rowsIn(added)) expect(markup).not.toMatch(/disabled=""|tabindex="-1"/);
+    // The selected skills come below the list, so a new one does not move the button.
+    const page = html(added);
+    expect(page.indexOf('aria-labelledby="works-well"')).toBeLessThan(page.indexOf("Role for Azmerian Swarms"));
+    const removed = withPatch(added, removeFromList(added, optionOf("Azmerian Swarms").skill.id, plannerData));
+    expect(removed.choices).toEqual(start.choices);
+    expect(rowsIn(removed)).toEqual(rowsIn(start));
+  });
+
+  it.each([
+    [
+      "moves below the shown rows",
+      { ...arrow, additionalSkills: [add("Galvanic Field")], preferences: [{ ...pick("Duration"), source: "skill" as const }] },
+      "Galvanic Field",
+      true,
+    ],
+    [
+      "leaves the list",
+      { ...arrow, characterClass: "Monk", ascendancy: "Invoker", inferredCharacter: { characterClass: true, ascendancy: true }, additionalSkills: [add("Unbound Avatar")] },
+      "Unbound Avatar",
+      false,
+    ],
+  ])("keep a title that can take the focus when the pressed row %s", (_, choices, label, stays) => {
+    const before = formState(choices);
+    const removed = withPatch(before, removeFromList(before, optionOf(label).skill.id, { data, menus }));
+    const rowsNow = (state: PlannerState) => planner(state).additional.combinations!.skills.map((skill) => skill.label);
+    expect(rowsNow(before)).toContain(label);
+    expect(rowsNow(removed).includes(label)).toBe(stays);
+    const page = html(removed);
+    const list = part(page)!;
+    expect(allRows(list).map(({ name }) => name)).not.toContain(label);
+    expect(list).toMatch(/<h3 id="works-well" tabindex="-1"/);
+    // The other place that focusAfterPress gives, for a page without the list.
+    expect(page).toMatch(/<input[^>]*id="additional-skill"/);
+    if (stays) expect(allRows(part(html(before))!).map(({ name }) => name)).toContain(label);
+  });
+
+  it("show the warnings of the skill list", () => {
+    // Galvanic Field is in the first rows, because it has the Duration tag.
+    const choices = { ...arrow, weapon: "Bow", preferences: [pick("Duration")] };
+    const row = allRows(part(formPage(choices))!).find(({ name }) => name === "Galvanic Field")!;
+    expect(row.text).toContain("Weapon compatibility unknown");
+  });
+
+  it("have a line in the box when the two skills have no weapon in common", () => {
+    const LINE = "These two skills have no weapon in common.";
+    expect(boxOf(arrow, "Tempest Bell")).toContain(`${LINE} Description`);
+    expect(boxOf({ ...arrow, weapon: "Bow" }, "Tempest Bell")).toContain(LINE);
+    for (const label of ["Lightning Rod", "Galvanic Field", "Seismic Cry", "Earthquake"]) expect(boxOf(arrow, label), label).not.toContain(LINE);
+  });
+
+  it("have a label before the preferences in the skill list, also with four preferences", () => {
+    const preferences = ["AoE", "Attack", "Lightning", "Buff", "Persistent", "Herald"].map((name) => pick(name));
+    const page = listPage({ ...arrow, preferences }, { open: { strong: true, partial: true, none: true }, limits: { strong: 700, partial: 700, none: 700 } });
+    const rows = rowsOf(page);
+    const row = (name: string) => rows.find((item) => item.name === name)!;
+    expect(row("Herald of Thunder").chips).toHaveLength(4);
+    expect(row("Herald of Thunder").text).toMatch(new RegExp(`${LABEL} Matched preferences: .* \\+2 more`));
+    expect(row("War Banner").text).toContain(LABEL);
+    for (const name of ["Seismic Cry", "Contagion"]) expect(row(name).text).not.toContain(LABEL);
+    expect(text(listPage({ preferences }))).not.toContain("Works well with");
+  });
+
+  it("do not change a score, the order or the number of skills in the list", () => {
+    const choices = { ...arrow, preferences: [pick("Shock"), pick("Projectile", "medium")] };
+    const open = { open: { full: true, strong: true, partial: true, none: true }, limits: { full: 700, strong: 700, partial: 700, none: 700 } };
+    const without = { ...data, combinationSkills: new Map() };
+    const page = listPage(choices, open);
+    const plain = renderToStaticMarkup(
+      <App start={{ snapshot: { status: "ready", data: without }, ...stateWith(choices, open) }} />,
+    );
+    const words = (markup: string) => text(markup).replaceAll(`${LABEL} `, "");
+    expect(text(page).split(LABEL).length).toBeGreaterThan(20);
+    expect(text(plain)).not.toContain(LABEL);
+    expect(rowsOf(page).length).toBeGreaterThan(300);
+    expect(words(page)).toBe(words(plain));
+  });
+
+  it.each([
+    [
+      "Herald of Thunder",
+      `With Lightning Arrow Works well. Herald of Thunder: It releases lightning bolts after you kill a Shocked enemy. Lightning Arrow can cause Shock. Condition: An attack hit that is not from a Herald must kill a Shocked enemy.`,
+    ],
+    [
+      "Seismic Cry",
+      "With Lightning Arrow No direct link. Seismic Cry: It Empowers your next Slams with one more Aftershock. Lightning Arrow is not a Slam. The skill can still be useful, and another skill can meet this need.",
+    ],
+    ["Contagion", "With Lightning Arrow Not known. The tool found no link. It does not check each kind of link yet."],
+  ])("give the result in the box of %s, before the description", (label, words) => {
+    const box = boxOf(arrow, label);
+    expect(box).toContain(`${words} Description`);
+    expect(boxOf({}, label)).not.toContain("With Lightning Arrow");
+  });
+
+  it("have no such part in the box of the main skill", () => {
+    const box = boxOf(arrow, "Lightning Arrow");
+    expect(box).not.toContain("With Lightning Arrow");
+    expect(box).toContain("Shock (can cause) Lightning Arrow can cause Shock, by itself. Supports, passives and items can change this.");
+  });
+});
+
+describe("the ailments that the selected skills can cause", () => {
+  const arrow: Partial<BuildChoices> = { mainSkill: "Lightning Arrow" };
+  const formState = (choices: Partial<BuildChoices>): PlannerState => ({ ...stateWith(choices), view: "form" });
+  const buttons = (markup: string) =>
+    [...(markup.match(/<div role="group" aria-labelledby="caused-mechanics"[^>]*>(.*?)<\/div>/s)?.[1] ?? "").matchAll(/<span class="group\/chip.*?<\/button><\/span>/gs)].map(
+      ([chip]) => chip,
+    );
+
+  it("have a button that selects the mechanic, sets its weight and removes it", () => {
+    const start = formState(arrow);
+    const [chip, ...others] = buttons(html(start));
+    expect(others).toEqual([]);
+    expect(text(chip!).trim()).toBe("Shock");
+    // The same button as the other mechanics: a click selects, and only the word opens the box (D-098).
+    expect(chip).toMatch(/<button[^>]*aria-pressed="false"/);
+    expect(chip).toMatch(/<button[^>]*class="[^"]*pointer-events-none/);
+    expect(chip!.match(/pointer-events-auto[^>]*>([^<]*)</)![1]).toBe("Shock");
+    expect(chip).not.toMatch(/aria-(haspopup|expanded|controls)/);
+
+    const selected = withPatch(start, addPreference(start, "Shock", "skill", [], data));
+    expect(selected.choices.preferences).toMatchObject([{ mechanic: "Shock", source: "skill" }]);
+    expect(buttons(html(selected))[0]).toMatch(/<button[^>]*aria-pressed="true"/);
+    const low = withPatch(selected, setPreferenceWeight(selected, 0, "low"));
+    expect(planner(low).preferences.rows).toMatchObject([{ mechanic: "Shock", weight: "low" }]);
+    const removed = withPatch(low, removePreference(low, planner(low).preferences.causes[0]!.index));
+    expect(removed.choices.preferences).toEqual([]);
+  });
+
+  it("have a group with a name, as the other suggested mechanics", () => {
+    const page = html(formState(arrow));
+    for (const [id, title] of [["suggested-mechanics", "Suggested from your selected skills"], ["caused-mechanics", "Your skills can cause"]]) {
+      expect(page).toMatch(new RegExp(`<p id="${id}"[^>]*>${title}</p>`));
+      expect(page).toContain(`<div role="group" aria-labelledby="${id}"`);
+    }
+  });
+
+  it("show the condition in the box and in the match, and by itself only without one", () => {
+    const howl = boxOf({ preferences: [pick("Freeze")] }, "Arctic Howl");
+    const FREEZE = "Condition: Another skill must first bring the enemy to Primed for Freeze.";
+    expect(howl).toContain(`Arctic Howl can cause Chill, by itself. Arctic Howl can cause Freeze. ${FREEZE} Supports, passives and items can change this.`);
+    expect(howl).toContain(`Freeze +4: can cause it. ${FREEZE}`);
+    const gas = boxOf({ preferences: [pick("Ignite"), pick("Poison")] }, "Gas Arrow");
+    const IGNITE = "Condition: A Detonator Skill must make the gas explode.";
+    expect(gas).toContain(`Gas Arrow can cause Ignite. ${IGNITE}`);
+    expect(gas).toContain(`Ignite +4: can cause it. ${IGNITE}`);
+    expect(gas).toContain("Gas Arrow can cause Poison, by itself.");
+    expect(gas).toMatch(/Poison \+4: can cause it\. (?!Condition)/);
+  });
+
+  it("have no button when no selected skill can cause one", () => {
+    for (const choices of [{}, { mainSkill: "Earthquake" }, { mainSkill: "Herald of Thunder" }]) {
+      expect(planner(formState(choices)).preferences.causes).toEqual([]);
+      expect(text(html(formState(choices)))).not.toContain("Your skills can cause");
+    }
+    const { causes } = planner(formState({ mainSkill: "Earthquake", additionalSkills: [add("Spark")] })).preferences;
+    expect(causes).toEqual([{ name: "Shock", index: -1, neverUse: false }]);
+  });
+
+  it("give a match without a star for a skill that causes one, and with a star for a skill that uses one", () => {
+    const page = listPage({ mainSkill: "Arc", preferences: [pick("Shock")] }, { limits: { full: 700 } });
+    const chips = (name: string) => rowsOf(page).find((row) => row.name === name)!.chips;
+    expect(chips("Lightning Arrow")).toEqual(["Shock · High"]);
+    expect(chips("Herald of Thunder")).toEqual(["Shock* · High"]);
+    const preferences = [pick("Shock")];
+    expect(boxOf({ preferences }, "Lightning Arrow")).toContain("Shock +4: can cause it.");
+    expect(boxOf({ preferences }, "Herald of Thunder")).toContain(
+      "It releases lightning bolts after you kill a Shocked enemy. Condition: An attack hit that is not from a Herald must kill a Shocked enemy.",
+    );
+  });
+});
+
+describe("the notes of a skill that the choices remove", () => {
+  const NOTE = "The snapshot records a unique-item source. Its availability is unverified.";
+  const ash = menus.additional.find(({ label, skill }) => skill.displayName === "Herald of Ash" && label !== "Herald of Ash")!.label;
+
+  it.each([
+    ["Never use", { neverUse: ["Fire"] }],
+    ["Must", { preferences: [pick("AoE"), pick("Cold", MUST)] }],
+  ])("are the same in the box as before the %s", (_, rule) => {
+    const choices = { ...arc, preferences: [pick("AoE")] };
+    const inList = (value: Partial<BuildChoices>) =>
+      planner(stateWith(value)).list!.content!.groups.some(({ skills }) => skills.some(({ label }) => label === ash));
+    expect([inList(choices), inList({ ...choices, ...rule })]).toEqual([true, false]);
+    expect(boxOf(choices, ash)).toContain(NOTE);
+    expect(boxOf({ ...choices, ...rule }, ash)).toContain(NOTE);
+  });
+});
+
+describe("a warning about a preference", () => {
+  it("stays in the box of a skill that Never use removes, also with a repeated preference", () => {
+    const WARNING = "unsure: Projectile";
+    const warningsOf = (choices: Partial<BuildChoices>) =>
+      planner({ ...stateWith(choices), view: "form" }).info.skill(optionOf("Skeletal Arsonist").skill.id)!.warnings;
+    const choices = { preferences: [pick("Projectile")] };
+    expect(warningsOf(choices)).toEqual([WARNING]);
+    expect(warningsOf({ ...choices, neverUse: ["Fire"] })).toEqual([WARNING]);
+    expect(warningsOf({ preferences: [pick("Projectile"), pick("Projectile")], neverUse: ["Fire"] })).toEqual([WARNING]);
+    expect(warningsOf({ neverUse: ["Fire"] })).toEqual([]);
+  });
+});
+
+describe("the row of an added skill of another ascendancy", () => {
+  it("stays with a disabled button after the player removes the skill, so the focus needs its name", () => {
+    // Blood Boil needs the Ritualist.
+    const filters = { mechanics: [], source: "all" as const, otherAscendancies: true };
+    const state = stateWith({ ...arc, additionalSkills: [add("Blood Boil", "interested")] }, { filters, open: { none: true }, limits: { none: 700 } });
+    const rowIn = (now: PlannerState) => rowsOf(html(now)).find(({ name }) => name === "Blood Boil")!;
+    expect(rowIn(state).button).toContain('aria-label="Added: Blood Boil. Remove it."');
+    expect(rowIn(state).button).not.toContain('disabled=""');
+    const removed = withPatch(state, removeFromList(state, optionOf("Blood Boil").skill.id, { data, menus }));
+    expect(rowIn(removed).button).toContain('aria-label="Add Blood Boil"');
+    expect(rowIn(removed).button).toContain('disabled=""');
   });
 });

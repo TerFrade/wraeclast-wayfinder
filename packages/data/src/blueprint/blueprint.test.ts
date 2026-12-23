@@ -20,6 +20,7 @@ import { negatedMentions } from "../rank/mentions.js";
 import { rankSkills } from "../rank/rank.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { loadSkillAilments } from "../mechanics/load.js";
 import type { GameData } from "./filters.js";
 import { assertComplete, ENTRY_STATES, formatBlueprint, inputPaths, listEntries, makeBlueprint, serializeBlueprint, type Blueprint } from "./blueprint.js";
 
@@ -39,6 +40,7 @@ beforeAll(() => {
     negated: negatedMentions(set, objects),
     tagDecisions: loadTagDecisions(set, objects),
     skillEffects: loadSkillEffects(set, objects, modifiers),
+    skillAilments: loadSkillAilments(set, objects.skills),
     weaponRequirements: loadWeaponRequirements(set),
     weaponLists: loadWeaponLists(set),
     itemGrants: loadItemGrants(set, new Set(objects.weaponTypes.map((w) => w.id))),
@@ -231,7 +233,7 @@ describe("states", () => {
       preferences: [{ mechanic: "Chain", weight: "low" }, { mechanic: "Chaining", weight: "high" }, { mechanic: "Bleedings", weight: "high" }, { mechanic: "Poison", weight: "medium" }],
     });
     expect(states(bp)).toEqual(["not used yet", "used", "not used yet", "used"]);
-    expect(bp.preferences.items.map((x) => x.match)).toEqual([null, "tag", null, "text"]);
+    expect(bp.preferences.items.map((x) => x.match)).toEqual([null, "tag", null, "causes"]);
     expect(bp.preferences.items.map((x) => x.points)).toEqual([1, 4, 4, 2]);
   });
 
@@ -397,7 +399,7 @@ describe("output", () => {
       execFileSync(process.execPath, ["--import", "tsx", join(here, "blueprint-cli.ts"), "--file", join(fixtures, "lightning-bow.json"), "--allow-unverified", ...args], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const json = run("--json");
     expect(run("--json")).toBe(json);
-    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.2");
+    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.3");
     expect(run()).toContain('Weapon: "Bow" (must use) -> Bows [ID Bow] [used]');
     expect(() => run("--tpo")).toThrow(/Unknown option: --tpo/);
   }, 120_000);

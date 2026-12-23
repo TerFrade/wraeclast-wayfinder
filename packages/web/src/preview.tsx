@@ -4,11 +4,11 @@ import { preferenceMatchLabels, TEXT_MATCH_NOTE } from "./additional-skills.js";
 import type { PreviewResult } from "./feedback.js";
 import { Field, focusNear } from "./form-parts.js";
 import { MechanicChip, MechanicName, SkillName } from "./info-box.js";
-import { Picker } from "./picker.js";
 import { lostFocus, onSingleClick } from "./press.js";
 import { ChoiceSelect } from "./select-controls.js";
 import {
   focusAfterRow,
+  focusIsStuck,
   groupPage,
   groupSummary,
   listTitle,
@@ -25,7 +25,7 @@ import {
 } from "./skill-list.js";
 import { SUGGESTION_STEP, type RuleEffect } from "./suggestions.js";
 import { Badge, Button, Card, Disclosure } from "./ui.js";
-import { LIST_SEARCH_ID, type PlannerList } from "./use-planner.js";
+import { VIEW_HEADING_ID, type PlannerList } from "./use-planner.js";
 
 export const disclosureHeader =
   "flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-sm py-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden";
@@ -36,7 +36,7 @@ const MAX_CHIPS = 4;
 export function AddedMessage({ list }: { list: PlannerList }) {
   const { added } = list;
   // The button of the row already shows "Added". Its text is only for a screen reader, until a conflict hides the row.
-  const visible = added !== undefined && (added.from === "menu" || list.hidden);
+  const visible = added !== undefined && list.hidden;
   return (
     <div role="status" className={visible ? "flex flex-wrap items-center gap-3 text-sm text-success" : "sr-only"}>
       {added !== undefined && (
@@ -51,7 +51,7 @@ export function AddedMessage({ list }: { list: PlannerList }) {
               variant="outline"
               onClick={() => {
                 list.remove(added.id);
-                focusNear(LIST_SEARCH_ID);
+                focusNear(VIEW_HEADING_ID);
               }}
             >
               Undo
@@ -63,38 +63,8 @@ export function AddedMessage({ list }: { list: PlannerList }) {
   );
 }
 
-/** The search for one skill, also for a skill that the list leaves out. It works without a preference. */
-export function FindSkill({ list }: { list: PlannerList }) {
-  const { search, error } = list;
-  return (
-    <Card className="space-y-3">
-      <Field label="Find and add a skill" id={LIST_SEARCH_ID} message={error || undefined}>
-        <Picker
-          id={LIST_SEARCH_ID}
-          value={search.draft}
-          options={search.options}
-          dividerBefore={search.dividerBefore}
-          matchDetails={search.details}
-          unavailable={search.unavailable}
-          placeholder="Search skills"
-          invalid={error !== ""}
-          describedBy={error === "" ? `${LIST_SEARCH_ID}-help` : `${LIST_SEARCH_ID}-message`}
-          onSelect={search.select}
-          onEnter={search.enter}
-          onChange={search.type}
-        />
-        {error === "" && (
-          <p id={`${LIST_SEARCH_ID}-help`} className="text-[13px] text-muted-foreground">
-            Select a skill to add it to your build. A skill that you cannot add shows the reason.
-          </p>
-        )}
-      </Field>
-      <AddedMessage list={list} />
-    </Card>
-  );
-}
-
 const LIST_HEADING_ID = "list-heading";
+const LIST_CONTENT_ID = "list-content";
 
 function focusInList(next: NextFocus) {
   if (next.kind === "heading") return document.getElementById(LIST_HEADING_ID)?.focus();
@@ -128,6 +98,14 @@ function SkillRow({
 }) {
   const chips = preferenceMatchLabels(matches);
   const more = chips.length - MAX_CHIPS;
+  const worksWell = list.worksWellLabel(id);
+  // The row stays when the player removes a skill that the player cannot add again. Its button is then disabled.
+  const removed = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const button = removed.current;
+    removed.current = null;
+    if (focusIsStuck(button)) button?.closest("li")?.querySelector("button")?.focus();
+  });
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-muted px-4 py-3">
       <div className="min-w-0 flex-1 basis-48 space-y-1">
@@ -136,9 +114,10 @@ function SkillRow({
           <span className="text-[13px] text-muted-foreground">{SOURCE_NAME[source]}</span>
         </p>
         {reason !== null && <p className="text-[13px] text-foreground-soft">{reason}</p>}
-        {chips.length > 0 && (
+        {(worksWell !== undefined || chips.length > 0) && (
           <p className="flex flex-wrap gap-2">
-            <span className="sr-only">Matched preferences: </span>
+            {worksWell !== undefined && <Badge tone="accent">{worksWell}</Badge>}
+            {chips.length > 0 && <span className="sr-only">Matched preferences: </span>}
             {chips.slice(0, MAX_CHIPS).map((chip) => (
               <span key={chip.label} className="rounded-sm bg-card px-2 py-0.5 text-[13px] text-foreground-soft">
                 {chip.shortLabel}
@@ -162,6 +141,7 @@ function SkillRow({
           aria-label={added ? `Added: ${label}. Remove it.` : `Add ${label}`}
           onClick={onSingleClick(({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
             if (!added) return list.add({ id, label });
+            removed.current = currentTarget;
             onRemove?.(currentTarget);
             list.remove(id);
           })}
@@ -174,7 +154,7 @@ function SkillRow({
   );
 }
 
-const RowWarning = ({ children }: { children: ReactNode }) => (
+export const RowWarning = ({ children }: { children: ReactNode }) => (
   <p className="flex items-start gap-2 text-[13px] text-warning">
     <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
     <span className="min-w-0">{children}</span>
@@ -221,6 +201,18 @@ function listRow({ id, label, row, added, source, needs }: ListedSkill, { result
   };
 }
 
+/** "Show more" keeps the focus. When it goes away, the focus moves to the first new row. The button sets firstNew. */
+export function useNewRowFocus(shown: number, total: number) {
+  const rows = useRef<HTMLUListElement>(null);
+  const firstNew = useRef<number | null>(null);
+  useEffect(() => {
+    const index = firstNew.current;
+    firstNew.current = null;
+    if (index !== null && shown === total) rows.current?.children[index]?.querySelector("button")?.focus();
+  }, [shown, total]);
+  return { rows, firstNew };
+}
+
 function Group({
   group,
   list,
@@ -233,15 +225,8 @@ function Group({
   const { id, title, skills, openAtStart } = group;
   const open = list.open[id] ?? openAtStart;
   const page = groupPage(group, list.limits[id]);
-  const rows = useRef<HTMLUListElement>(null);
-  const firstNew = useRef<number | null>(null);
   const shown = page.skills.length;
-  // "Show more" keeps the focus. When it goes away, the focus moves to the first new skill.
-  useEffect(() => {
-    const index = firstNew.current;
-    firstNew.current = null;
-    if (index !== null && shown === skills.length) rows.current?.children[index]?.querySelector("button")?.focus();
-  }, [shown, skills.length]);
+  const { rows, firstNew } = useNewRowFocus(shown, skills.length);
   return (
     <section className="space-y-2">
       <h4>
@@ -430,15 +415,40 @@ export function Preview({ list }: { list: PlannerList }) {
   if (content === undefined || result === undefined || leftOut === undefined) return null;
   const { title, total, scored } = listTitle(content);
   const { hasList, otherAscendancies: others } = content;
+  const heading = content.message === undefined ? title : "No skills to show";
+  // Without a list there is nothing to open, so the page shows the reason.
+  const open = list.isOpen || !hasList;
+  const isFiltered = list.source !== "all" || content.mechanics.some(({ selected }) => selected);
   return (
-    <Card className="space-y-6">
+    <Card className={open ? "space-y-6" : undefined}>
       <div className="space-y-2">
-        <h3 id={LIST_HEADING_ID} tabIndex={-1} className="font-display text-[22px] leading-7">
-          {content.message === undefined ? title : "No skills to show"}
+        <h3 className="font-display text-[22px] leading-7">
+          {hasList ? (
+            <button
+              id={LIST_HEADING_ID}
+              type="button"
+              aria-expanded={open}
+              aria-controls={LIST_CONTENT_ID}
+              onClick={() => list.setOpen(!open)}
+              className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-sm text-left"
+            >
+              <ChevronDown
+                className={`size-4 shrink-0 text-muted-foreground ${open ? "" : "-rotate-90"}`}
+                aria-hidden="true"
+              />
+              <span className="min-w-0">{heading}</span>
+            </button>
+          ) : (
+            <span id={LIST_HEADING_ID} tabIndex={-1}>
+              {heading}
+            </span>
+          )}
         </h3>
-        {content.message !== undefined ? (
-          <p className="text-sm text-foreground-soft">{content.message}</p>
-        ) : (
+        {content.message !== undefined && <p className="text-sm text-foreground-soft">{content.message}</p>}
+        {!open && isFiltered && (
+          <p className="text-[13px] text-muted-foreground">Filters are on. Open the list to change them.</p>
+        )}
+        {open && content.message === undefined && (
           <div className="space-y-1 text-[13px] text-muted-foreground">
             <p className="text-foreground-soft">
               {total}
@@ -465,36 +475,42 @@ export function Preview({ list }: { list: PlannerList }) {
           </ul>
         )}
       </div>
-      {hasList && <Filters content={content} list={list} />}
-      {content.groups.length > 0 && (
-        <div className="space-y-4">
-          {content.groups.map((group) => (
-            <Group key={group.id} group={group} list={list} pressed={pressed} />
-          ))}
-        </div>
-      )}
-      {hasList && (others > 0 || list.showsOtherAscendancies) && (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto max-w-full whitespace-normal"
-          onClick={({ currentTarget }) => {
-            pressed.current = { button: currentTarget, place: "list" };
-            list.toggleOtherAscendancies();
-          }}
-        >
-          {list.showsOtherAscendancies
-            ? "Hide skills of other ascendancies"
-            : `Show ${others} ${others === 1 ? "skill" : "skills"} of other ascendancies`}
-        </Button>
-      )}
-      {((hasList && leftOut.equipment !== undefined) || leftOut.rules.length > 0) && (
-        <div className="space-y-2 text-[13px] text-muted-foreground">
-          {hasList && leftOut.equipment && <p>{leftOut.equipment.text}</p>}
-          <RuleEffects effects={leftOut.rules} />
-        </div>
-      )}
-      <PreviewDetails ranking={result.ranking} content={content} />
+      <div id={LIST_CONTENT_ID} hidden={!open} className="space-y-6">
+        {open && (
+          <>
+            {hasList && <Filters content={content} list={list} />}
+            {content.groups.length > 0 && (
+              <div className="space-y-4">
+                {content.groups.map((group) => (
+                  <Group key={group.id} group={group} list={list} pressed={pressed} />
+                ))}
+              </div>
+            )}
+            {hasList && (others > 0 || list.showsOtherAscendancies) && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto max-w-full whitespace-normal"
+                onClick={({ currentTarget }) => {
+                  pressed.current = { button: currentTarget, place: "list" };
+                  list.toggleOtherAscendancies();
+                }}
+              >
+                {list.showsOtherAscendancies
+                  ? "Hide skills of other ascendancies"
+                  : `Show ${others} ${others === 1 ? "skill" : "skills"} of other ascendancies`}
+              </Button>
+            )}
+            {((hasList && leftOut.equipment !== undefined) || leftOut.rules.length > 0) && (
+              <div className="space-y-2 text-[13px] text-muted-foreground">
+                {hasList && leftOut.equipment && <p>{leftOut.equipment.text}</p>}
+                <RuleEffects effects={leftOut.rules} />
+              </div>
+            )}
+            <PreviewDetails ranking={result.ranking} content={content} />
+          </>
+        )}
+      </div>
     </Card>
   );
 }

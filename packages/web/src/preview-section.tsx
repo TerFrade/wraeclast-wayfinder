@@ -2,7 +2,7 @@ import { ChevronDown, CircleAlert, TriangleAlert, Check } from "lucide-react";
 import { BuildNotices } from "./form-parts.js";
 import { SkillName } from "./info-box.js";
 import { PreferencesSection, NeverUseConflicts } from "./preferences-section.js";
-import { AddedMessage, AscendancySkills, disclosureHeader, FindSkill, Preview } from "./preview.js";
+import { AddedMessage, AscendancySkills, disclosureHeader, Preview } from "./preview.js";
 import { SOURCE_NAME, type MainSkillStatus } from "./skill-list.js";
 import { Card, Disclosure, Notice } from "./ui.js";
 import { VIEW_HEADING_ID, type Planner, type PlannerList } from "./use-planner.js";
@@ -48,6 +48,7 @@ function MainSkill({ skill }: { skill: MainSkillStatus | null }) {
 /** Step 2: the skill list, or the conflict that hides it. */
 export function PreviewSection({ planner, list }: { planner: Planner; list: PlannerList }) {
   const { errors, neverUse } = planner;
+  const problems = [...list.conflicts, ...errors.map(({ message }) => message), ...(list.error ? [list.error] : [])];
   return (
     <section aria-labelledby={VIEW_HEADING_ID} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="font-display text-2xl font-semibold">
@@ -55,11 +56,11 @@ export function PreviewSection({ planner, list }: { planner: Planner; list: Plan
       </h2>
       <div className="empty:hidden [&>*:last-child]:mb-0">
         <BuildNotices notices={planner.notices} />
-        {(list.conflicts.length > 0 || errors.length > 0) && (
+        {problems.length > 0 && (
           <Notice role="alert" tone="danger" className="mb-6">
             <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
             <ul className="min-w-0 space-y-1 text-sm">
-              {[...list.conflicts, ...errors.map(({ message }) => message)].map((text, index) => (
+              {problems.map((text, index) => (
                 <li key={index}>{text}</li>
               ))}
             </ul>
@@ -67,12 +68,12 @@ export function PreviewSection({ planner, list }: { planner: Planner; list: Plan
         )}
         <NeverUseConflicts neverUse={neverUse} />
       </div>
-      {list.hidden ? (
-        <AddedMessage list={list} />
-      ) : (
+      <AddedMessage list={list} />
+      {!list.hidden && (
         <>
           <MainSkill skill={list.mainSkill} />
-          <FindSkill list={list} />
+          <AscendancySkills list={list} />
+          <Preview list={list} />
         </>
       )}
       <Disclosure className="bg-card shadow-card">
@@ -87,12 +88,6 @@ export function PreviewSection({ planner, list }: { planner: Planner; list: Plan
           <PreferencesSection preferences={planner.preferences} neverUse={neverUse} showConflicts={false} />
         </div>
       </Disclosure>
-      {!list.hidden && (
-        <>
-          <AscendancySkills list={list} />
-          <Preview list={list} />
-        </>
-      )}
     </section>
   );
 }

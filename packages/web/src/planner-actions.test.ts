@@ -12,11 +12,11 @@ import {
   commitMainSkill,
   initialState,
   mainSkillChoice,
-  refuseListSearch,
   removeFromList,
   removePreference,
   removeSkill,
   setGroupOpen,
+  setListOpen,
   setPreferenceWeight,
   setSkillRole,
   showForm,
@@ -26,7 +26,6 @@ import {
   switchCharacter,
   toggleMechanicFilter,
   toggleOtherAscendancies,
-  typeListSearch,
   withPatch,
   type Patch,
   type PlannerState,
@@ -159,12 +158,12 @@ describe("the two views", () => {
     const state = after(stateWith({ mainSkill: "Arc", preferences: fire }, { view: "list" }), (now) =>
       setPreferenceWeight(now, 0, "low", data),
     );
-    const form = after(after(state, (now) => showMore(now, "full")), (now) => showForm(submissionOf(now.choices, data)));
+    const form = after(after(after(state, (now) => showMore(now, "full")), (now) => setListOpen(now, true)), (now) => showForm(submissionOf(now.choices, data)));
     expect(form).toMatchObject({
       view: "form",
       choices: { mainSkill: "Arc", preferences: [{ mechanic: "Fire", weight: "low" }] },
       submission: { status: "ready" },
-      list: { limits: { full: 30 } },
+      list: { isOpen: true, limits: { full: 30 } },
     });
   });
 });
@@ -175,13 +174,11 @@ describe("the state of the list", () => {
   const start = stateWith({ mainSkill: "Arc" }, { view: "list" });
 
   it("adds the exact record as Must use, and Undo removes it", () => {
-    const added = after(after(start, (now) => typeListSearch(now, "spark")), (now) =>
-      addFromList(now, record, "menu", plannerData, new Map()),
-    );
+    const added = after(start, (now) => addFromList(now, record, plannerData, new Map()));
     expect(added.choices.additionalSkills).toEqual([
       { name: "Spark", mode: "required", selection: { recordId: record.id, snapshotId: data.snapshotId } },
     ]);
-    expect(added.list).toMatchObject({ draft: "", error: "", added: { ...record, from: "menu" } });
+    expect(added.list).toMatchObject({ error: "", added: record });
     expect(added.skillError).toBe("");
     const undone = after(added, (now) => removeFromList(now, record.id, plannerData));
     expect(undone.choices).toEqual(start.choices);
@@ -191,7 +188,7 @@ describe("the state of the list", () => {
   it("adds a skill with score 0", () => {
     const preferences = [{ mechanic: "Curse", weight: "high" as const }];
     const state = after(start, (now) => changeChoice(now, "preferences", preferences));
-    const next = after(state, (now) => addFromList(now, record, "row", plannerData, new Map()));
+    const next = after(state, (now) => addFromList(now, record, plannerData, new Map()));
     const submission = submissionOf(next.choices, data);
     if (submission.status !== "ready") throw new Error("Expected valid input");
     // The skill stays in the ranking, so its row stays at its place.
@@ -199,7 +196,7 @@ describe("the state of the list", () => {
   });
 
   it("removes only the skill with this record", () => {
-    const two = after(after(start, (now) => addFromList(now, record, "row", plannerData, new Map())), (now) =>
+    const two = after(after(start, (now) => addFromList(now, record, plannerData, new Map())), (now) =>
       addSkill(now, "Ice Strike", plannerData, new Map()),
     );
     const next = after(two, (now) => removeFromList(now, record.id, plannerData));
@@ -207,24 +204,23 @@ describe("the state of the list", () => {
     expect(removeFromList(next, "nope", plannerData)).toEqual({});
   });
 
-  it("says why it cannot add a skill, near the search and not in the form", () => {
+  it("says why it cannot add a skill, in the list and not in the form, until the next skill", () => {
     const checks = new Map([[record.label, { unavailable: true, reason: "Requires weapon change" }]]);
-    const refused = after(start, (now) => addFromList(now, record, "row", plannerData, checks));
+    const refused = after(start, (now) => addFromList(now, record, plannerData, checks));
     expect(refused.choices).toBe(start.choices);
     expect([refused.list.error, refused.skillError]).toEqual(["Requires weapon change", ""]);
-    const typed = after(after(start, (now) => refuseListSearch(now, "Choose a skill from the list.")), (now) =>
-      typeListSearch(now, "a"),
-    );
-    expect(typed.list).toMatchObject({ draft: "a", error: "" });
+    const next = after(refused, (now) => addFromList(now, record, plannerData, new Map()));
+    expect(next.list.error).toBe("");
   });
 
-  it("does not change the build or the submission with a filter, a group or Show more", () => {
+  it("does not change the build or the submission with the list, a filter, a group or Show more", () => {
     let state = start;
     for (const action of [
       (now: PlannerState) => toggleMechanicFilter(now, "Chaining"),
       (now: PlannerState) => toggleMechanicFilter(now, "Lightning"),
       (now: PlannerState) => chooseSource(now, "item"),
       toggleOtherAscendancies,
+      (now: PlannerState) => setListOpen(now, true),
       (now: PlannerState) => setGroupOpen(now, "none", true),
       (now: PlannerState) => showMore(now, "none"),
     ]) {
@@ -233,14 +229,15 @@ describe("the state of the list", () => {
       state = { ...state, ...patch };
     }
     expect(state.list).toMatchObject({
+      isOpen: true,
       filters: { mechanics: ["Chaining", "Lightning"], source: "item", otherAscendancies: true },
       open: { none: true },
       limits: { none: 30 },
     });
     expect(toggleMechanicFilter(state, "Chaining").list?.filters.mechanics).toEqual(["Lightning"]);
-    // "Add" does not reset the amounts, the groups or the filters.
-    const { list } = addFromList(state, record, "row", plannerData, new Map());
-    expect(list).toMatchObject({ filters: state.list.filters, open: state.list.open, limits: state.list.limits });
+    // "Add" does not close the list, and it does not reset the amounts, the groups or the filters.
+    const { list } = addFromList(state, record, plannerData, new Map());
+    expect(list).toMatchObject({ isOpen: true, filters: state.list.filters, open: state.list.open, limits: state.list.limits });
   });
 
   it("takes a preference that goes away or becomes a Must out of the filter", () => {

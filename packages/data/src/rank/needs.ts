@@ -124,6 +124,12 @@ export function isTriggeredSkill(s: SkillObject): boolean {
   return s.grantedSkills.find((g) => g.id === main)?.activeSkillTypes?.some((t) => t === "Triggered" || t === "InbuiltTrigger") ?? false;
 }
 
+/** The skill stays active, and a later part of it starts by itself, for example Serpent Bearer. */
+export function hasTriggeredPart(s: SkillObject): boolean {
+  const [first = [], ...later] = partTypes(s);
+  return first.includes("Persistent") && later.some((types) => types.some((t) => t === "Triggered" || t === "InbuiltTrigger"));
+}
+
 export function skillSourceWays(s: SkillObject, data: Pick<NeedsData, "grants" | "links" | "sources">, uncutGemSources?: ReadonlyMap<string, string>): string[] {
   const { grants, links } = data;
   const items = grants.get(s.id);

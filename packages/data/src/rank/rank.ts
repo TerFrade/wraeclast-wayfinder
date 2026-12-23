@@ -1,7 +1,7 @@
 // Skill ranking (phase 2D, D-048). It ranks the skill objects (active and spirit). It does not rank supports.
 // It reads the player input only from the build input blueprint (phase 2E, D-055). The match rules are in blueprint/rules.ts.
 // For a keyword with a mechanic tag, a text-only mention with no tag decision gives no score and cannot remove a skill.
-// Keywords with no mechanic tag can match by skill text. A modifier matches by a stat of the skill, with the game text as the reason.
+// An ailment preference matches the skills that can cause it or use it. Each other keyword with no mechanic tag can match by skill text. A modifier matches by a stat of the skill, with the game text as the reason.
 // Order of the steps: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter, then scores.
 // The output is a pure function of the blueprint, the object set and the options. It has no timestamp.
 
@@ -18,11 +18,11 @@ import { WEAPON_SOURCE_LABEL, type WeaponAnswer, type WeaponSource, type WeaponS
 export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
 /** Version of the ranking output. Change it when a field or a rule changes, and add a record to RANKING_VERSION_HISTORY (version-history.ts). */
-export const RANKING_SCHEMA_VERSION = "4.1c.3";
+export const RANKING_SCHEMA_VERSION = "4.1c.4";
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
 export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = {
-  text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)", effect: "the skill gives or changes it",
+  text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)", effect: "the skill gives or changes it", causes: "can cause it",
 };
 
 /** The game text of one effect line with its line breaks, the gem levels that have it, and a note when the line gives no points. */
@@ -217,8 +217,8 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     ...excl.filter((x) => warned(s, x.t)).map((x) => (decision(s, x.t) === "uses" ? `WARNING: the skill uses excluded "${x.name}" (from skill text). The list keeps it. Check it.` : `WARNING: ${byText(x.t) ? "only the quality text" : "the text"} mentions excluded "${x.name}". The skill has no tag for it. Check it.`)),
     ...new Set([...excl.flatMap((x) => unsureNote(s, x.t, x.name)), ...preferences.filter((w) => w.used).flatMap((w) => unsureNote(s, w.t, w.requestedName))]),
     // A preference that has a keyword gets the mention note, also when no tag can score it.
-    // A keyword that scores by text shows as a match, not as a warning.
-    ...[...new Set(preferences.filter((w) => decision(s, w.t) === null && textEvidence(s, w.t) && !preferences.some((o) => o.evidence === "text" && o.keywordId === w.keywordId)).map((w) => `text mention, not proof: ${w.requestedName}`))],
+    // A keyword that scores by text shows as a match, not as a warning. For an ailment, a reviewed fact is better than the text, so no note shows.
+    ...[...new Set(preferences.filter((w) => decision(s, w.t) === null && textEvidence(s, w.t) && !preferences.some((o) => (o.evidence === "text" || o.evidence === "causes") && o.keywordId === w.keywordId)).map((w) => `text mention, not proof: ${w.requestedName}`))],
   ];
 
   const scored = ranked.map((s): RankRow => {
@@ -310,7 +310,7 @@ export function formatRanking(r: Ranking): string {
 
   out.push("", "Preferences:");
   if (r.preferences.length === 0) out.push("  none");
-  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): applied, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : w.evidence === "effect" ? "skills that give or change it" : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not applied. ${w.reason}`);
+  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): applied, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : w.evidence === "effect" ? "skills that give or change it" : w.evidence === "causes" ? "skills that can cause it or use it" : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not applied. ${w.reason}`);
   if (!r.preferences.some((w) => w.used)) out.push("  THE LIST CANNOT APPLY A PREFERENCE. Each score is 0 and the order is by name only.");
 
   out.push("", "Exclusions:");

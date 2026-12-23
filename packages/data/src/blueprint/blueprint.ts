@@ -9,10 +9,10 @@ import type { EvidenceLevel } from "../intent/synonyms.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { makeFilters, type GameData } from "./filters.js";
-import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, type Evidence, type Target } from "./rules.js";
+import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, ailmentOf, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "4.1c.2";
+export const BLUEPRINT_SCHEMA_VERSION = "4.1c.3";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -283,6 +283,14 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
       if (reason === null && !ranked.some((s) => tool.matchOf(s, "effect", t) !== null)) reason = "Your other choices leave no skill in the list that gets points for this effect.";
       if (reason === null) match = "effect";
       else why = reason;
+    } else if (ailmentOf(t) !== null) {
+      if (listed.some((s) => tool.matchOf(s, "causes", t) !== null)) {
+        match = "causes";
+        reason = null;
+      } else {
+        reason = `The tool found no skill that can cause or use ${p.resolvedName}.`;
+        why = reason;
+      }
     } else if (match === null && t.keywordId !== null) {
       // No mechanic tag exists for the keyword. The skill text is the only evidence.
       if (named(t.keywordId)) {
@@ -317,7 +325,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
         text += " So it gives no points.";
       }
       // The ranking can still add a note to a skill for this word.
-      const textScores = drafts.some((o) => o.match === "text" && o.t.keywordId === t.keywordId);
+      const textScores = drafts.some((o) => (o.match === "text" || o.match === "causes") && o.t.keywordId === t.keywordId);
       const notes = shown.some((s) => (match !== null && tool.decision(s, t) === "unsure") || (!textScores && tool.decision(s, t) === null && tool.textEvidence(s, t)));
       return waits(notes ? `${text} The tool can still add a note about it to a skill.` : text);
     };
@@ -492,7 +500,7 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   bp.preferences.items.forEach((e, i) => {
     const p = `preferences[${i}]`;
     const ids = `${e.keywordId === null ? "" : `, keyword ${e.keywordId}`}${e.tagIds.length > 0 ? `, tags ${e.tagIds.join(", ")}` : ""}`;
-    const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : "";
+    const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : e.match === "causes" ? ", scores the skills that can cause it or use it" : "";
     add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${match}`);
   });
 

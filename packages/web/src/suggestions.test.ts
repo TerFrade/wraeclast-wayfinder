@@ -12,6 +12,7 @@ import { loadLocalPreviewData } from "./local-preview-data.js";
 import { pickerMatches } from "./picker.js";
 import { previewSkillList } from "./skill-list.js";
 import {
+  ailmentSuggestions,
   checkMechanics,
   duplicatePreferences,
   duplicateSkill,
@@ -470,6 +471,42 @@ describe("skill suggestions from the local snapshot", () => {
     const removedBoth = reconcileSkillChoices({ ...changedMain, additionalSkills: [] }, data, ids).choices;
     expect(removedBoth.preferences).toEqual([]);
   });
+
+  it("keeps a suggested ailment while a selected skill can cause it, and a manual one always", () => {
+    const data = loadLocalPreviewData();
+    const ids = skillMenus(data).mainSkillIds;
+    const shock = { mechanic: "Shock", weight: "low" as const, source: "skill" as const };
+    const manual = { mechanic: "Freeze", weight: "high" as const };
+    const choices = {
+      ...initialChoices,
+      mainSkill: "Lightning Arrow",
+      additionalSkills: [{ name: "Spark", mode: "interested" as const }],
+      preferences: [shock, manual],
+    };
+    const preferencesOf = (patch: Partial<typeof choices>) =>
+      reconcileSkillChoices({ ...choices, ...patch }, data, ids, true).choices.preferences;
+    expect(preferencesOf({})).toEqual([shock, manual]);
+    expect(preferencesOf({ mainSkill: "Earthquake" })).toEqual([shock, manual]);
+    expect(preferencesOf({ mainSkill: "Earthquake", additionalSkills: [] })).toEqual([manual]);
+    // Herald of Thunder uses Shock, but it cannot cause Shock.
+    expect(preferencesOf({ mainSkill: "Earthquake", additionalSkills: [{ name: "Herald of Thunder", mode: "interested" }] })).toEqual([manual]);
+  });
+
+  it("gives the ailments that each possible record of a selected skill can cause", () => {
+    const data = loadLocalPreviewData();
+    const idOf = (label: string) => skillMenus(data).additional.find((option) => option.label === label)!.skill.id;
+    const [arrow, nova, quake] = ["Lightning Arrow", "Ice Nova", "Earthquake"].map(idOf) as [string, string, string];
+    const found = (resolvedId: string | null, candidates: string[] = []) =>
+      ({ status: resolvedId === null ? "ambiguous" : "resolved", resolvedId, candidates }) as Mapped;
+    expect(ailmentSuggestions([], data)).toEqual([]);
+    expect(ailmentSuggestions([found(arrow)], data)).toEqual(["Shock"]);
+    expect(new Set(ailmentSuggestions([found(nova), found(arrow), found(quake)], data))).toEqual(new Set(["Shock", "Freeze", "Chill"]));
+    // The player must still select one of the records, and only one of them can cause Shock.
+    expect(ailmentSuggestions([found(null, [arrow, quake])], data)).toEqual([]);
+    expect(ailmentSuggestions([{ ...found(null, [arrow]), status: "unresolved" } as Mapped], data)).toEqual([]);
+    const old = { ...data, rules: { ...data.rules, skillAilments: undefined } };
+    expect(() => ailmentSuggestions([found(arrow)], old)).toThrow("The game data has no ailment facts.");
+  });
   it("identifies duplicate names and resolved aliases without combining distinct preferences", () => {
     const data = loadLocalPreviewData();
     expect([...duplicatePreferences(["Chaining", " chaining ", "Attack", "Attack speed"], data)]).toEqual([[1, 0]]);
@@ -724,7 +761,9 @@ describe("mechanic search with the local snapshot", () => {
     expect(text("Attack Speed")).toBe("Effect · 7 skills change it");
     expect(text("Fire Resistance")).toBe("Effect · 2 skills change it");
     expect(text("Accuracy Rating")).toBe("Effect · 1 skill changes it");
-    expect(text("Bleeding")).toBe("text match (no tag exists), weaker evidence. The conditions are not confirmed.");
+    expect(text("Ballista Totems")).toBe("text match (no tag exists), weaker evidence. The conditions are not confirmed.");
+    // The number is that of the list, which counts a skill that causes it and a skill that uses it.
+    expect(text("Bleeding")).toBe(`Ailment · ${offered.get("Bleeding")!.skills} skills can cause it or use it`);
     expect(search.every((item) => mechanicMatchText(item) !== "")).toBe(true);
   });
 
