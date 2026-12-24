@@ -22,7 +22,8 @@
     "blueprint": "pnpm --filter @wayfinder/data blueprint",
     "tag-gaps": "pnpm --filter @wayfinder/data tag-gaps",
     "objects": "pnpm --filter @wayfinder/data objects",
-    "modifiers": "pnpm --filter @wayfinder/data modifiers"
+    "modifiers": "pnpm --filter @wayfinder/data modifiers",
+    "supports": "pnpm --filter @wayfinder/data supports"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

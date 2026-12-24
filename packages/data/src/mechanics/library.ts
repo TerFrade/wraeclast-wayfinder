@@ -4,7 +4,7 @@
 // A new rule comes with the first phase that uses it.
 
 import { withoutLinkMarks } from "../preview/browser.js";
-import type { RawSkillEntries } from "./ailments.js";
+import type { RawSkillEntries, RawSupportGem } from "./ailments.js";
 import { statValues } from "./ailments.js";
 
 export type RuleSource =
@@ -14,12 +14,16 @@ export type RuleSource =
   | { kind: "stat"; statId: string; grantedSkillId: string; value?: number }
   /** The active skill type must be in this granted skill. */
   | { kind: "type"; typeId: string; grantedSkillId: string }
+  /** The type must be in this list of the support. */
+  | { kind: "support type"; typeId: string; grantedSkillId: string; list: keyof RawSupportGem }
   | { kind: "patch notes"; line: number; quote: string; check: "by hand" };
 
 export interface RuleValue {
   name: string;
   value: number;
-  unit: "%" | " seconds" | " Glory" | " per type";
+  unit: "%" | " seconds" | " Glory" | " per type" | " copy" | " of the relevant stat" | "";
+  /** The value applies from this character level. */
+  fromLevel?: number;
   /** The quote of each source must have the value. The first source is the best one. */
   sources: readonly RuleSource[];
 }
@@ -49,6 +53,7 @@ const entry = (rule: Omit<MechanicRule, "patch" | "evidence" | "conflict"> & Par
 
 const CAN_CAUSE = "Mechanics library: what a skill can cause";
 const LINKS = "Mechanics library: combinations";
+const SUPPORTS = "Support rules";
 
 export const MECHANIC_RULES: readonly MechanicRule[] = [
   entry({
@@ -209,6 +214,71 @@ export const MECHANIC_RULES: readonly MechanicRule[] = [
       lower: keyword("Banner", "Normally you have a limit of a single Banner placed at one time."),
     },
   }),
+  entry({
+    id: "support-types",
+    title: "Support types",
+    rule: "A support names the active skill types that it needs and the types that it does not permit. A support can add types to the skill. These types can let another support in, or keep it out.",
+    values: [],
+    sources: [
+      { kind: "support type", typeId: "Cooldown", grantedSkillId: "SupportHourglassPlayer", list: "added_types" },
+      { kind: "support type", typeId: "Cooldown", grantedSkillId: "SupportHourglassPlayer", list: "excluded_types" },
+      { kind: "support type", typeId: "Cooldown", grantedSkillId: "SupportSecondWindPlayerTwo", list: "allowed_types" },
+      notes(3562, "Fixed a bug where socketing many Supports that cause supported skills to generate Charges into Skill Gems did not then enable socketing further Support Gems that support skills which generate Charges."),
+    ],
+    usedBy: [SUPPORTS],
+  }),
+  entry({
+    id: "support-categories",
+    title: "Support categories",
+    rule: "Two supports of the same category cannot be in the same skill. They can be in different skills. A support can have more than one category.",
+    values: [],
+    sources: [
+      keyword("SupportGemCategory", "Every Support Gem falls into one or more Categories."),
+      keyword("SupportGemCategory", "Support Gems from the same Category cannot be socketed into the same skill simultaneously, but can be used across multiple skills."),
+    ],
+    usedBy: [SUPPORTS],
+  }),
+  entry({
+    id: "lineage-limit",
+    title: "Lineage limit",
+    rule: "A player can use one copy of each lineage support in all skills together.",
+    values: [{ name: "copies of one lineage support", value: 1, unit: " copy", sources: [keyword("LineageSupports", "You may only Socket one copy of any given Lineage Support across all of your Skills at once.")] }],
+    sources: [keyword("LineageSupports", "You may only Socket one copy of any given Lineage Support across all of your Skills at once.")],
+    usedBy: [SUPPORTS],
+  }),
+  entry({
+    id: "global-benefit-limit",
+    title: "Global benefit limit",
+    rule: "The same support cannot be in two skills if it gives a global benefit while a persistent skill that reserves Spirit is active.",
+    values: [],
+    sources: [keyword("SupportGem", "You cannot use multiple copies of the exact same Lineage Support across multiple Skills, or for Supports that grant global benefits to persistent reservation Skills while active.")],
+    usedBy: [SUPPORTS],
+  }),
+  entry({
+    id: "kalguuran-limit",
+    title: "Kalguuran limit",
+    rule: "The character level limits the number of Kalguuran supports in all skills together.",
+    values: ([[1, 1], [17, 2], [33, 3], [45, 4], [65, 5], [80, 6]] as const).map(([fromLevel, value]) => ({
+      name: `Kalguuran supports from level ${fromLevel}`,
+      value,
+      unit: "" as const,
+      fromLevel,
+      sources: [keyword("KalguuranSupportGemLimit", "Level 1+: 1 Level 17+: 2 Level 33+: 3 Level 45+: 4 Level 65+: 5 Level 80+: 6")],
+    })),
+    sources: [keyword("KalguuranSupportGemLimit", "The number of Kalguuran Support Gems you can use is limited by your character level")],
+    usedBy: [SUPPORTS],
+  }),
+  entry({
+    id: "support-requirement",
+    title: "Support requirement",
+    rule: "Each support adds to a total attribute requirement. The requirements of skill gems and equipment are separate.",
+    values: [{ name: "requirement of one support", value: 5, unit: " of the relevant stat", sources: [keyword("SupportGemRequirements", "generally at a value of five of the relevant stat for each support gem used")] }],
+    sources: [
+      keyword("SupportGemRequirements", "Every Support Gem you have socketed will incur a cumulative Attribute requirement"),
+      keyword("SupportGemRequirements", "This Attribute requirement is separate from that required by your Skill Gems and Equipment."),
+    ],
+    usedBy: [SUPPORTS],
+  }),
 ];
 
 export function mechanicRule(id: string): MechanicRule {
@@ -235,15 +305,22 @@ function sourceProblem(source: RuleSource, data: LibraryData): string | null {
   const skill = data.skills[source.grantedSkillId];
   if (skill === undefined) return `the skill ${source.grantedSkillId} is not in the data`;
   if (source.kind === "type") return skill.active_skill?.types?.includes(source.typeId) ? null : `the skill ${source.grantedSkillId} does not have the type ${source.typeId}`;
+  if (source.kind === "support type") return skill.support_gem?.[source.list]?.includes(source.typeId) ? null : `the support ${source.grantedSkillId} does not have the type ${source.typeId} in ${source.list}`;
   const values = (skill.stat_sets ?? []).flatMap((statSet) => statValues(statSet).get(source.statId) ?? []);
   if (values.length === 0) return `the skill ${source.grantedSkillId} does not have the stat ${source.statId}`;
   const highest = Math.max(...values);
   return source.value === undefined || source.value === highest ? null : `the stat ${source.statId} of ${source.grantedSkillId} is ${highest}, not ${source.value}`;
 }
 
-/** The value with its unit must be in the quote, for example "20%" or "5 seconds". */
-function quoteHasValue(quote: string, { value, unit }: RuleValue): boolean {
-  return new RegExp(`(?<![\\d.])${String(value).replace(".", "\\.")}${unit}(?!\\w)`).test(quote);
+/** The game writes some small numbers as a word. */
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six"];
+
+/** The value with its unit must be in the quote, for example "20%", "5 seconds" or "one copy". With a level: "Level 17+: 2". */
+function quoteHasValue(quote: string, { value, unit, fromLevel }: RuleValue): boolean {
+  const number = String(value).replace(".", "\\.");
+  if (fromLevel !== undefined) return new RegExp(`Level ${fromLevel}\\+: ${number}${unit}(?![\\w.])`).test(quote);
+  const word = NUMBER_WORDS[value];
+  return new RegExp(`(?<![\\w.])(?:${number}${word === undefined ? "" : `|${word}`})${unit}(?!\\w)`).test(quote);
 }
 
 /** Each problem of the library, with the title of its rule. An empty list means that the library agrees with the pinned data. */
