@@ -4,7 +4,7 @@ import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import { ailmentOf } from "../../data/src/blueprint/rules.js";
 import { AILMENTS, type Ailment } from "../../data/src/mechanics/ailments.js";
 import type { Combination, Link } from "../../data/src/mechanics/combinations.js";
-import { withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
+import { weaponTextOf, withoutLinkMarks, type PreviewData, type WeaponText } from "../../data/src/preview/browser.js";
 import { hasTriggeredPart, hidesUnstatedWeaponNeed, isTriggeredSkill, skillNeeds, skillSourceWays, UNSTATED_WEAPON_NEED } from "../../data/src/rank/needs.js";
 import { effectText, type Ranking, type RankMatch } from "../../data/src/rank/rank.js";
 import { additionalSkillDescriptions, isTextMatch } from "./additional-skills.js";
@@ -80,6 +80,8 @@ export interface SkillInfo {
   needs: string[];
   /** The data does not state a weapon need, and the page says so. */
   weaponNotStated: boolean;
+  /** What the data says about the weapon, with each weapon and with no weapon. The page then does not say weaponNotStated. */
+  weaponText: WeaponText | null;
   /** The names of the mechanics. fromText: a reviewed decision on the skill text gives the mechanic, not a tag. */
   mechanics: { name: string; fromText: boolean }[];
   /** The ailments that the skill can cause by itself, with what must also be true. */
@@ -140,15 +142,18 @@ export function skillInfo(
     const found = uses.filter(({ decision, ailments }) => decision === "uses" && ailments.includes(ailment));
     return found.flatMap(({ reason, condition }) => [reason, ...conditionTexts(condition === null ? [] : [condition])]).join(" ") || null;
   };
+  // The box describes the skill, so it shows the need or the source with each equipment.
+  const weaponText = weaponTextOf(skillId, "unknown", { weaponId: null, offHandId: null }, data) ?? null;
   return {
     id: skillId,
     label: labels.get(skillId) ?? skill.displayName,
     sources: sources.length > 0 ? sources : ["Source unknown"],
     gemLevel: skill.craftingLevel > 0 ? skill.craftingLevel : null,
     descriptions: additionalSkillDescriptions(skill),
-    needs: allNeeds.filter((need) => !elsewhere.includes(need) && !isUnstated(need)),
+    needs: allNeeds.filter((need) => !elsewhere.includes(need) && !isUnstated(need) && weaponText?.text !== `Requires: ${need}`),
     weaponNotStated:
-      allNeeds.some(isUnstated) && !hidesUnstatedWeaponNeed(skill, allNeeds, weaponSource, sourceData),
+      weaponText === null && allNeeds.some(isUnstated) && !hidesUnstatedWeaponNeed(skill, allNeeds, weaponSource, sourceData),
+    weaponText,
     mechanics: [...mechanics].map(([name, fromText]) => ({ name, fromText })),
     causes: AILMENTS.flatMap((name) => {
       const fact = combination?.facts.ailments[name];

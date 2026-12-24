@@ -177,7 +177,7 @@ describe("build preview transport", () => {
   it("rejects invalid data and returns field errors for invalid Build Intent", () => {
     expect(() => readPreviewData(undefined)).toThrow();
     expect(() => readPreviewData({ schemaVersion: "unknown" })).toThrow();
-    expect(() => readPreviewData({ ...wire, schemaVersion: "3.4" })).toThrow();
+    expect(() => readPreviewData({ ...wire, schemaVersion: "3.6" })).toThrow();
     const { skillSources: _skillSources, ...noSources } = wire;
     expect(() => readPreviewData(noSources)).toThrow(/no skill sources/);
     const { skillEffects: _skillEffects, ...noEffects } = wire;
@@ -186,6 +186,12 @@ describe("build preview transport", () => {
     expect(() => readPreviewData(noAilments)).toThrow(/no ailment facts/);
     const { combinationSkills: _combinationSkills, ...noCombinations } = wire;
     expect(() => readPreviewData(noCombinations)).toThrow(/no combination facts/);
+    const { noWeaponRequirement: _noWeaponRequirement, ...noList } = wire;
+    expect(() => readPreviewData(noList)).toThrow(/no list of skills without a weapon requirement/);
+    expect(readPreviewData({ ...noList, schemaVersion: "3.1" }).noWeaponRequirement.size).toBe(0);
+    const { weaponTexts: _weaponTexts, ...noTexts } = wire;
+    expect(() => readPreviewData(noTexts)).toThrow(/no weapon texts/);
+    expect(readPreviewData({ ...noTexts, schemaVersion: "3.1" }).weaponTexts.size).toBe(0);
     expect(previewSkills({ ...base, acquisitionMode: "invalid" }, data)).toMatchObject({
       ok: false,
       errors: [expect.objectContaining({ path: "acquisitionMode" })],

@@ -1,6 +1,6 @@
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
-import type { PreviewData } from "../../data/src/preview/browser.js";
+import { weaponTextOf, type PreviewData } from "../../data/src/preview/browser.js";
 import { OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 
 type Filters = ReturnType<typeof makeFilters>;
@@ -30,13 +30,24 @@ export function checkEquipment(
       : answer?.state === "not-usable" && pair?.state !== "warning" && mainSkill
         ? `Equipment conflict. ${labels.get(mainSkill.id) ?? mainSkill.displayName} cannot use the selected equipment under the current weapon rules.${requirement ? ` Requires ${requirement}.` : ""}`
         : undefined;
+  /** What the data says about the unknown answer. Equipment in conflict keeps the general notice. */
+  const known =
+    mainSkill && data && answer?.state === "unknown" && !hollowPalm && pair?.state !== "conflict"
+      ? weaponTextOf(mainSkill.id, answer.state, { weaponId, offHandId }, data)
+      : undefined;
+  const unknownNotice =
+    known === undefined
+      ? "Skill compatibility is uncertain with this equipment. The preview does not check passive, ascendancy or gear effects."
+      : known.isNeutral
+        ? undefined
+        : known.text;
   const notice =
     pair?.state === "warning"
       ? (pair.message ?? "Equipment compatibility is uncertain.")
       : hollowPalm
         ? "Unarmed use may be possible with Hollow Palm Technique and both hand slots empty. This preview does not check passive allocation."
         : answer?.state === "unknown"
-          ? "Skill compatibility is uncertain with this equipment. The preview does not check passive, ascendancy or gear effects."
+          ? unknownNotice
           : undefined;
   return {
     pair,
@@ -47,7 +58,7 @@ export function checkEquipment(
     conflict,
     notice,
     /** The weapon that the main skill needs, when no other text says it. */
-    requirement: conflict === undefined && !hollowPalm ? requirement : undefined,
+    requirement: conflict === undefined && !hollowPalm && (known === undefined || notice !== known.text) ? requirement : undefined,
     ...weaponMenus(mainSkill || undefined, data, filters),
   };
 }

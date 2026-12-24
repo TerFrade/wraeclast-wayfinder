@@ -1,11 +1,15 @@
+import { makeFilters } from "../blueprint/filters.js";
 import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
 import { loadSkillEffects } from "../objects/skill-effects.js";
 import { loadAscendancyLinks, loadInherentOffHandGrants, loadItemGrants, loadSkillSourceItems, loadWeaponLists, loadWeaponRequirements } from "../rank/load-ranking-data.js";
 import { negatedMentions } from "../rank/mentions.js";
-import { grantOnlySkills } from "../rank/needs.js";
+import { grantOnlySkills, noWeaponRequirementIds } from "../rank/needs.js";
+import { POE2DB_NO_WEAPON_NAMES } from "../rank/poe2db-no-weapon-names.js";
 import { loadTagDecisions } from "../rank/tag-decisions.js";
+import { WEAPON_QUOTES } from "../rank/weapon-quotes.js";
+import { weaponTexts } from "../rank/weapon-texts.js";
 import { loadPoe2dbRequirements } from "../rank/weapons.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { buildSourceEvidence, skillSourcesOf } from "../skill-sources.js";
@@ -35,20 +39,28 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
       if (name !== undefined) uncutGemSources.push([skill.id, name]);
     }
   }
+  const negated = negatedMentions(set, objects);
+  const weaponRequirements = loadWeaponRequirements(set);
+  const weaponLists = loadWeaponLists(set);
+  const poe2dbRequirements = loadPoe2dbRequirements(objects);
+  const grantOnly = grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks);
+  const { weaponData } = makeFilters(objects, { negated, weaponRequirements, weaponLists, itemGrants, poe2dbRequirements, grantOnly });
   return {
     schemaVersion: PREVIEW_DATA_VERSION,
     objects,
     modifiers,
-    negated: Array.from(negatedMentions(set, objects), ([id, tags]) => [id, [...tags]]),
+    negated: Array.from(negated, ([id, tags]) => [id, [...tags]]),
     tagDecisions: Array.from(loadTagDecisions(set, objects), ([id, tags]) => [id, [...tags]]),
     skillEffects: Array.from(loadSkillEffects(set, objects, modifiers), ([id, effects]) => [id, Array.from(effects, ([modifierId, lines]) => [modifierId, [...lines]])]),
     skillAilments: Array.from(skillAilmentsOf(ailmentFacts), ([id, { causes, uses }]) => [id, { causes: [...causes], uses: [...uses] }]),
     combinationSkills: [...combinationSkills(objects.skills, ailmentFacts)],
-    weaponRequirements: [...loadWeaponRequirements(set)],
-    weaponLists: Array.from(loadWeaponLists(set), ([id, names]) => [id, [...names]]),
+    weaponRequirements: [...weaponRequirements],
+    weaponLists: Array.from(weaponLists, ([id, names]) => [id, [...names]]),
     itemGrants: Array.from(itemGrants, ([id, items]) => [id, [...items]]),
-    poe2dbRequirements: [...loadPoe2dbRequirements(objects)],
-    grantOnly: [...grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks)],
+    poe2dbRequirements: [...poe2dbRequirements],
+    grantOnly: [...grantOnly],
+    noWeaponRequirement: [...noWeaponRequirementIds(objects, weaponData, POE2DB_NO_WEAPON_NAMES)],
+    weaponTexts: [...weaponTexts(objects, { ...weaponData, links: ascendancyLinks, sources: itemSources }, new Map(uncutGemSources), WEAPON_QUOTES)],
     inherentOffHandGrants: Array.from(loadInherentOffHandGrants(set), ([id, grants]) => [id, [...grants]]),
     ascendancyLinks: Array.from(ascendancyLinks, ([id, names]) => [id, [...names]]),
     itemSources: Array.from(itemSources, ([id, source]) => [id, {

@@ -4,7 +4,7 @@ import type { PreviewData } from "../../data/src/preview/browser.js";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
 import { additionalWeaponCheck, preferenceMatchLabels, scoreAdditionalSkills } from "./additional-skills.js";
 import { App } from "./app.js";
-import { initialChoices, MUST, type BuildChoices } from "./form.js";
+import { initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.js";
 import { MechanicInfoContent, SkillInfoContent } from "./info-box.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import {
@@ -20,6 +20,7 @@ import {
   type Patch,
   type PlannerState,
 } from "./planner-actions.js";
+import { previewSkillList, rowWarnings } from "./skill-list.js";
 import { skillMenus } from "./suggestions.js";
 import { usePlanner } from "./use-planner.js";
 
@@ -57,6 +58,7 @@ const text = (markup: string) =>
   markup
     .replace(/<[^>]+>/g, " ")
     .replaceAll("&#x27;", "'")
+    .replaceAll("&quot;", '"')
     .replace(/\s+/g, " ");
 /** The page with the list, or with the conflict that hides it. */
 const listPage = (choices: Partial<BuildChoices>, list?: Partial<ListState>) => html(stateWith(choices, list));
@@ -86,6 +88,18 @@ function planner(state: Patch, snapshot: PreviewData = data) {
   return values!;
 }
 /** The information box of one record. */
+/** One or more skills of each group with a specific text (D-105). */
+const SPECIFIC: readonly (readonly [string, string])[] = [
+  ["Shield Wall", "Requires: Armoured Shield"],
+  ["Shield Throw", "Requires: Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)"],
+  ["Purity of Fire", "Comes from: Sceptre, item modifier"],
+  ["Herald of Ash · Unique item, name unknown", "The normal version requires: Any Martial Weapon. Not confirmed for this version."],
+  ["Rhoa Mount", 'The skill text says: "while you\'re wielding a Bow or Spear"'],
+  ["Punch", 'The skill text says: "Perform an Unarmed Strike."'],
+  ["Arcane Parry", 'The skill text says: "your next successful Parry will Trigger Arcane Wave"'],
+  ["Scrap Collector", 'The skill text says: "your Traps and Grenades leave behind Scrap Remnants when they detonate"'],
+  ["Keeper of the Flame", 'The skill text says: "The Keeper will use socketed Quarterstaff Skills."'],
+];
 const boxOf = (choices: Partial<BuildChoices>, label: string, snapshot: PreviewData = data) =>
   text(
     renderToStaticMarkup(
@@ -185,11 +199,11 @@ describe("the skill list", () => {
       ["none", "false"],
     ]);
     const words = text(page);
-    expect(words).toContain("87 skills match what you like 326 skills in the list.");
+    expect(words).toContain("87 skills match what you like 325 skills in the list.");
     expect(words).toContain("It shows how well a skill matches, not how strong it is.");
     for (const heading of ["Matches all 3 5 skills", "Strong match 14 skills", "Partial match 68 skills"])
       expect(words).toContain(heading);
-    expect(words).toContain("No match, but you can add them 239 skills · score 0");
+    expect(words).toContain("No match, but you can add them 238 skills · score 0");
     expect(rowsOf(page)).toHaveLength(19);
     expect(words).not.toContain("Show 15 more");
     expect(words).toContain("220 skills are not in the list, because you cannot use them with Quarterstaves.");
@@ -201,7 +215,7 @@ describe("the skill list", () => {
     expect(page).toContain('<div id="list-content" hidden=""');
     const words = text(page);
     expect(words).toContain("87 skills match what you like");
-    for (const absent of ["Show only skills with", "Matches all 3", "Preview details", "326 skills in the list"])
+    for (const absent of ["Show only skills with", "Matches all 3", "Preview details", "325 skills in the list"])
       expect(words).not.toContain(absent);
     expect(rowsOf(page)).toEqual([]);
     const places = ["Your main skill", "Martial Artist skills", "skills match what you like", "Change what you like"].map(
@@ -555,10 +569,11 @@ describe("the information box", () => {
   it("says when the data states no weapon need, by the rule of the list row", () => {
     const { info } = planner(stateWith({ mainSkill: "Arc", characterClass: "Monk", ascendancy: "Martial Artist" }));
     const unstated = menus.additional.filter(({ skill }) => skill.displayName !== "Arc" && info.skill(skill.id)!.weaponNotStated);
-    expect(unstated).toHaveLength(137);
+    expect(unstated).toHaveLength(117);
     const NOT_STATED = "The data does not state a weapon need.";
     expect(boxOf({}, unstated[0]!.label)).toContain(NOT_STATED);
     expect(boxOf({}, "Alchemist's Boon")).not.toContain(NOT_STATED);
+    expect(boxOf({}, "Infernal Cry")).not.toContain(NOT_STATED);
     expect(boxOf({}, "Ice Strike")).not.toContain(NOT_STATED);
     // Each row of a list with a weapon that has an unknown answer agrees with its box.
     const list = planner(stateWith(arc));
@@ -566,7 +581,33 @@ describe("the information box", () => {
     const stated = ranking.rows.filter(({ weapon, needs }) => weapon === "unknown" && needs.includes("weapon: not stated"));
     expect(stated.length).toBeGreaterThan(0);
     for (const { id, name } of stated)
-      expect(list.info.skill(id)!.weaponNotStated, name).toBe(labelsById.get(id)!.showUnknownWeapon);
+      expect(list.info.skill(id)!.weaponNotStated, name).toBe(labelsById.get(id)!.weaponWarning === "Weapon compatibility unknown");
+  });
+
+  it("says that no source lists a weapon requirement, with each weapon", () => {
+    const NOT_LISTED =
+      "Needs No weapon requirement listed in Path of Building or poe2db (unconfirmed datamine). This does not prove that each weapon works.";
+    for (const weapon of ["", "Quarterstaves", "One Hand Maces", "Unarmed"]) {
+      const { info } = planner(stateWith({ weapon }));
+      const box = (name: string) => text(renderToStaticMarkup(<SkillInfoContent info={info.skill(optionOf(name).skill.id)!} />));
+      for (const name of ["Infernal Cry", "Alchemist's Boon", "Leylines · Infiltrator skill", "Thunderous Impact"])
+        expect(box(name), `${name} ${weapon}`).toContain(NOT_LISTED);
+      for (const name of ["Ice Strike", "Arc", "Rhoa Mount", "Punch", "Arcane Parry", "Scrap Collector", "Purity of Fire"])
+        expect(box(name), name).not.toContain("No weapon requirement listed");
+    }
+  });
+
+  it("shows the specific text one time, with each weapon", () => {
+    for (const weapon of ["", "Quarterstaves", "Sceptres"]) {
+      const { info } = planner(stateWith({ weapon }));
+      for (const [name, shown] of SPECIFIC) {
+        const box = text(renderToStaticMarkup(<SkillInfoContent info={info.skill(optionOf(name).skill.id)!} />));
+        expect(box.split(`Needs ${shown}`), `${name} ${weapon}`).toHaveLength(2);
+        expect(box, name).not.toContain("The data does not state a weapon need.");
+      }
+    }
+    // The other needs stay, and the need of the text is not there again.
+    expect(boxOf({}, "Shield Wall").match(/Armoured Shield/g)).toHaveLength(1);
   });
 
   it("has the same content in the form and in the list", () => {
@@ -608,6 +649,161 @@ describe("the information box", () => {
     for (const name of ["Arc", "Ice Strike", "Chaining", "Minion", rowsOf(list)[0]!.name])
       expect(isTrigger(list, name), name).toBe(true);
     expect(isTrigger(panelOf(list), "Arc")).toBe(true);
+  });
+});
+
+describe("a skill with no listed weapon requirement", () => {
+  const NOT_LISTED = "No weapon requirement listed";
+  const NOT_CHECKED = "Weapon compatibility not checked";
+  const UNKNOWN = "Weapon compatibility unknown";
+  const withCry = (choices: Partial<BuildChoices> = {}) => ({ ...arc, additionalSkills: [add("Infernal Cry")], ...choices });
+  const formOf = (choices: Partial<BuildChoices>) => html({ ...stateWith(choices), view: "form" });
+  const fieldsOf = (page: string) => page.match(/<form id="build-choices".*?<\/form>/s)![0];
+  const all = { open: { full: true, strong: true, partial: true, none: true }, limits: { full: 700, strong: 700, partial: 700, none: 700 } };
+  const reasonIn = (page: string, reason: string) => page.match(new RegExp(`<p class="([^"]*)">${reason}</p>`))?.[1];
+
+  it("has grey text in the form and nothing in the panel", () => {
+    const page = formOf(withCry());
+    const content = fieldsOf(page);
+    expect(reasonIn(content, NOT_LISTED)).toContain("text-muted-foreground");
+    expect(reasonIn(content, NOT_LISTED)).not.toContain("text-warning");
+    expect(content).not.toContain(NOT_CHECKED);
+    expect(text(panelOf(page))).toContain("Infernal Cry");
+    for (const reason of [NOT_LISTED, NOT_CHECKED]) expect(panelOf(page)).not.toContain(reason);
+    expect(planner({ ...stateWith(arc), view: "form" }).additional.details.get("Infernal Cry")!.reason).toBe(NOT_LISTED);
+  });
+
+  it("keeps the warning for the other skills", () => {
+    for (const name of ["Elemental Expression", "Dart Traps", "Savage Fury"]) {
+      const page = formOf({ ...arc, additionalSkills: [add(name)] });
+      expect(reasonIn(fieldsOf(page), NOT_CHECKED), name).toContain("text-warning");
+      expect(panelOf(page), name).toContain(NOT_CHECKED);
+      expect(page, name).not.toContain(NOT_LISTED);
+    }
+  });
+
+  it("has the specific text for each of the other 28 skills, and not checked for 24", () => {
+    const { additional, info } = planner({ ...stateWith(arc), view: "form" });
+    const filters = makeFilters(data.objects, data.rules);
+    const others = menus.additional.filter(({ skill }) => filters.answerOf(skill, "Warstaff", null, null)!.state === "unknown" && !data.noWeaponRequirement.has(skill.id));
+    const specific = others.filter(({ skill }) => data.weaponTexts.has(skill.id));
+    expect([others.length, specific.length]).toEqual([52, 28]);
+    for (const { skill, label } of others) {
+      const known = data.weaponTexts.get(skill.id);
+      expect(additional.details.get(label)!.reason, label).toBe(known ?? NOT_CHECKED);
+      expect(info.skill(skill.id)!.weaponText?.text, label).toBe(known);
+    }
+  });
+
+  it.each(SPECIFIC)("has the text of %s as a warning in the form, the panel and the list, and as main skill", (name, shown) => {
+    const page = formOf({ ...arc, additionalSkills: [add(name)] });
+    const markup = shown.replaceAll('"', "&quot;").replaceAll("'", "&#x27;").replace(/[()]/g, "\\$&");
+    expect(reasonIn(fieldsOf(page), markup)).toContain("text-warning");
+    expect(text(panelOf(page))).toContain(shown);
+    expect(page).not.toContain(NOT_CHECKED);
+    expect(rowsOf(listPage({ ...arc, ascendancy: "" }, all)).find((row) => row.name === name)!.text).toContain(shown);
+    // The menu of the main skill does not have each unique record.
+    if (!menus.mainSkillIds.has(optionOf(name).skill.id)) return;
+    expect(text(formOf({ ...arc, mainSkill: name }))).toContain(shown);
+    expect(planner(stateWith({ ...arc, mainSkill: name })).list!.mainSkill!.weapon).toEqual({ ok: false, text: shown });
+  });
+
+  it("has no warning with equipment that can use the skill", () => {
+    for (const [name, equipment] of [["Purity of Fire", { weapon: "Sceptres" }], ["Shield Wall", { weapon: "One Hand Maces", offHand: "Shield" }]] as const) {
+      const page = formOf({ ...arc, ...equipment, additionalSkills: [add(name)] });
+      expect(planner({ ...stateWith({ ...arc, ...equipment }), view: "form" }).additional.details.get(name)!.reason, name).toBeUndefined();
+      expect(text(page), name).not.toMatch(/Comes from: |Requires: |Weapon compatibility/);
+    }
+  });
+
+  it("keeps the general warnings when the off-hand item meets the shield need", () => {
+    const met = [["Raise Shield", { weapon: "One Hand Maces", offHand: "Shield" }], ["Shield Wall", { weapon: "Two Hand Maces", offHand: "Shield" }]] as const;
+    const base = { ...initialChoices, preferences: arc.preferences };
+    for (const [name, equipment] of met) {
+      const page = formOf({ ...base, ...equipment, additionalSkills: [add(name)] });
+      expect(reasonIn(fieldsOf(page), NOT_CHECKED), name).toContain("text-warning");
+      expect(panelOf(page), name).toContain(NOT_CHECKED);
+      expect(text(page), name).not.toContain("Requires: ");
+      const rowOf = (choices: Partial<BuildChoices>, skill: string) => rowsOf(listPage({ ...base, ...choices }, all)).find((row) => row.name === skill)!.text;
+      expect(rowOf(equipment, name), name).toContain(UNKNOWN);
+      expect(rowOf(equipment, name), name).not.toContain("Requires: ");
+      expect(planner(stateWith({ ...base, ...equipment, mainSkill: name })).list!.mainSkill!.weapon, name).toEqual({ ok: false, text: UNKNOWN });
+      expect(boxOf(equipment, name), name).toContain("Needs Requires: Armoured Shield");
+      // It is not known if a "Shield" is a Thrown Shield.
+      expect(rowOf(equipment, "Shield Throw"), name).toContain("Requires: Bucklers, ");
+    }
+    // A Buckler does not meet the need.
+    const buckler = planner(stateWith({ ...base, weapon: "Two Hand Maces", offHand: "Buckler", mainSkill: "Shield Wall" }));
+    expect(buckler.list!.mainSkill!.weapon).toEqual({ ok: false, text: "Requires: Armoured Shield" });
+  });
+
+  it("keeps the general warnings when the off-hand item grants the skill", () => {
+    const met = [["Bone Blast", "One Hand Maces", "Wands", "Comes from: Wand"], ["Purity of Fire", "Two Hand Maces", "Sceptres", "Comes from: Sceptre, item modifier"]] as const;
+    for (const [name, weapon, offHand, source] of met) {
+      const base = { ...initialChoices, preferences: arc.preferences, weapon, offHand };
+      const page = formOf({ ...base, additionalSkills: [add(name)] });
+      expect(reasonIn(fieldsOf(page), NOT_CHECKED), name).toContain("text-warning");
+      expect(panelOf(page), name).toContain(NOT_CHECKED);
+      expect(text(page), name).not.toContain("Comes from: ");
+      const rows = rowsOf(listPage(base, all));
+      const row = rows.find((shown) => shown.name === name)!.text;
+      expect(row, name).toContain(UNKNOWN);
+      expect(row, name).not.toContain("Comes from: ");
+      expect(planner(stateWith({ ...base, mainSkill: name })).list!.mainSkill!.weapon, name).toEqual({ ok: false, text: UNKNOWN });
+      expect(boxOf(base, name), name).toContain(`Needs ${source}`);
+    }
+  });
+
+  it("keeps the general warnings of a specific skill with equipment that is incomplete or in conflict", () => {
+    for (const offHand of ["Shield", "No such item"]) {
+      const page = formOf({ ...arc, offHand, additionalSkills: [add("Shield Wall"), add("Purity of Fire")] });
+      expect(fieldsOf(page).split(NOT_CHECKED).length, offHand).toBeGreaterThan(2);
+      expect(text(page)).not.toMatch(/Comes from: |Requires: /);
+      const result = previewSkillList(toBuildIntent({ ...initialChoices, ...arc, offHand }), data);
+      if (!result.ok) throw new Error("Expected valid input");
+      expect(rowWarnings(result, result.ranking.rows.find(({ name }) => name === "Purity of Fire")!), offHand).toEqual([UNKNOWN]);
+    }
+  });
+
+  it("is not in a menu or in the list when the record is empty", () => {
+    expect(menus.additional).toHaveLength(626);
+    for (const menu of [menus.main, menus.additional]) expect(menu.map(({ label }) => label)).not.toContain("Removed Skill");
+    expect(rowsOf(listPage({ ...arc, ascendancy: "" }, all)).map(({ name }) => name)).not.toContain("Removed Skill");
+  });
+
+  it("has no weapon warning on the skill screen, as main skill, in the list and for the ascendancy", () => {
+    const row = rowsOf(listPage(arc, all)).find(({ name }) => name === "Infernal Cry")!;
+    expect(row.text).not.toMatch(/Weapon compatibility|No weapon requirement/);
+    const { list } = planner(stateWith({ ...arc, mainSkill: "Infernal Cry" }));
+    expect(list!.mainSkill!.weapon).toBeNull();
+    const demon = { weapon: "Quarterstaves", characterClass: "Witch", ascendancy: "Infernalist" };
+    expect(planner(stateWith(demon)).list!.ascendancy!.skills.find(({ label }) => label === "Demon Form")!.warnings).toEqual([]);
+    // An unknown answer of a different skill still has its warning.
+    expect(rowsOf(listPage({ ...arc, weapon: "Bow" }, all)).find(({ name }) => name === "Detonate Minion")!.text).toContain(UNKNOWN);
+  });
+
+  it("keeps the present warnings with equipment that is incomplete or in conflict", () => {
+    for (const equipment of [{ offHand: "Shields" }, { offHand: "Shield" }, { offHand: "No such item" }, { weapon: "No such item" }]) {
+      const page = formOf(withCry(equipment));
+      expect(reasonIn(fieldsOf(page), NOT_CHECKED), JSON.stringify(equipment)).toContain("text-warning");
+      expect(panelOf(page)).toContain(NOT_CHECKED);
+      expect(page).not.toContain(NOT_LISTED);
+    }
+    for (const offHand of ["Shield", "No such item"]) {
+      const result = previewSkillList(toBuildIntent({ ...initialChoices, ...arc, offHand }), data);
+      if (!result.ok) throw new Error("Expected valid input");
+      expect(rowWarnings(result, result.ranking.rows.find(({ name }) => name === "Infernal Cry")!), offHand).toEqual([UNKNOWN]);
+    }
+  });
+
+  it("does not change the answer or the refusal of Ice Strike with a Dagger", () => {
+    const { ranking } = planner(stateWith(arc)).list!.result!;
+    expect(ranking.rows.find(({ name }) => name === "Infernal Cry")).toMatchObject({ weapon: "unknown", weaponSource: null });
+    const filters = makeFilters(data.objects, data.rules);
+    expect(additionalWeaponCheck(optionOf("Ice Strike").skill, data, filters, "Dagger", null, null, false)).toEqual({
+      unavailable: true,
+      reason: "Requires weapon change: Quarterstaff",
+    });
   });
 });
 
@@ -757,7 +953,7 @@ describe("the skills that work well with the main skill", () => {
     // Galvanic Field is in the first rows, because it has the Duration tag.
     const choices = { ...arrow, weapon: "Bow", preferences: [pick("Duration")] };
     const row = allRows(part(formPage(choices))!).find(({ name }) => name === "Galvanic Field")!;
-    expect(row.text).toContain("Weapon compatibility unknown");
+    expect(row.text).toContain("Comes from: Wand");
   });
 
   it("have a line in the box when the two skills have no weapon in common", () => {

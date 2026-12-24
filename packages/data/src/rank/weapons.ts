@@ -327,7 +327,7 @@ function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData
   return inferredAnswer(s, weaponTypeId, grants);
 }
 
-function shieldState(offHand: string | null, shields: Extract<Requirement, { kind: "shield" }>["shields"]): WeaponState {
+export function shieldState(offHand: string | null, shields: Extract<Requirement, { kind: "shield" }>["shields"]): WeaponState {
   if (offHand === null || (offHand !== "Shield" && !PASSIVE_SHIELD_IDS.includes(offHand))) return "not-usable";
   if (shields === "any") return "usable";
   if (shields === "armoured") return offHand === "Buckler" ? "not-usable" : "usable";

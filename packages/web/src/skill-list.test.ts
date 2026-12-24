@@ -182,13 +182,13 @@ describe("the Arc example with the local snapshot", () => {
   const cases = { three: build({ ...arc, preferences: three }), seven: build({ ...arc, preferences: seven }) };
 
   it("gives the counts that the lead measured", () => {
-    expect(sizes(cases.three.list())).toEqual({ full: 5, strong: 14, partial: 68, none: 239 });
-    expect(sizes(cases.three.list({ otherAscendancies: true }))).toEqual({ full: 5, strong: 17, partial: 79, none: 305 });
-    expect(sizes(cases.seven.list())).toEqual({ full: 1, strong: 39, partial: 221, none: 65 });
-    expect(sizes(cases.seven.list({ otherAscendancies: true }))).toEqual({ full: 1, strong: 45, partial: 274, none: 86 });
+    expect(sizes(cases.three.list())).toEqual({ full: 5, strong: 14, partial: 68, none: 238 });
+    expect(sizes(cases.three.list({ otherAscendancies: true }))).toEqual({ full: 5, strong: 17, partial: 79, none: 304 });
+    expect(sizes(cases.seven.list())).toEqual({ full: 1, strong: 39, partial: 221, none: 64 });
+    expect(sizes(cases.seven.list({ otherAscendancies: true }))).toEqual({ full: 1, strong: 45, partial: 274, none: 85 });
     for (const { list } of Object.values(cases)) {
-      expect(list()).toMatchObject({ total: 326, otherAscendancies: 80, noFullMatch: undefined, message: undefined, unscored: [] });
-      expect(list({ otherAscendancies: true })).toMatchObject({ total: 406, otherAscendancies: 80 });
+      expect(list()).toMatchObject({ total: 325, otherAscendancies: 80, noFullMatch: undefined, message: undefined, unscored: [] });
+      expect(list({ otherAscendancies: true })).toMatchObject({ total: 405, otherAscendancies: 80 });
     }
     expect(cases.three.list().groups.map(groupSummary)[0]).toBe("5 skills · score 10");
   });
@@ -225,7 +225,7 @@ describe("the Arc example with the local snapshot", () => {
   it("shows each skill when no ascendancy is selected", () => {
     const open = build({ ...arc, ascendancy: "", preferences: three });
     expect(open.skills.every(({ needs }) => needs.length === 0)).toBe(true);
-    expect(open.list()).toMatchObject({ total: 406, otherAscendancies: 0 });
+    expect(open.list()).toMatchObject({ total: 405, otherAscendancies: 0 });
   });
 
   it("does not list the main skill, and gives the same list as the ranking without the option", () => {
@@ -386,7 +386,7 @@ describe("a selected skill", () => {
     const boil = skills.find(({ label }) => label === "Blood Boil")!;
     expect(boil).toMatchObject({ added: true, needs: ["Ritualist"] });
     expect(idsOf(list())).toContain(boil.id);
-    expect(list()).toMatchObject({ total: 327, otherAscendancies: 79 });
+    expect(list()).toMatchObject({ total: 326, otherAscendancies: 79 });
   });
 });
 
@@ -631,7 +631,7 @@ describe("the skills that work well with the main skill", () => {
     const listed = new Map(skills.map((skill) => [skill.id, skill]));
     for (const { id, warnings } of rows) expect(warnings).toEqual(rowWarnings(result, listed.get(id)!.row));
     const warningsOf = (label: string) => rows.find((row) => row.label === label)!.warnings;
-    expect(warningsOf("Galvanic Field")).toEqual(["Weapon compatibility unknown"]);
+    expect(warningsOf("Galvanic Field")).toEqual(["Comes from: Wand"]);
     expect(warningsOf("Lightning Rod")).toEqual([]);
   });
 

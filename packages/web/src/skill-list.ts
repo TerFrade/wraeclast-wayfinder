@@ -9,7 +9,7 @@ import {
   type Combination,
   type WeaponLookup,
 } from "../../data/src/mechanics/combinations.js";
-import { previewSkills, type PreviewData } from "../../data/src/preview/browser.js";
+import { previewSkills, UNKNOWN_WEAPON, type PreviewData } from "../../data/src/preview/browser.js";
 import { exclusiveSources } from "../../data/src/preview/character.js";
 import { isAscendancyGem } from "../../data/src/rank/needs.js";
 import type { Ranking, RankRow } from "../../data/src/rank/rank.js";
@@ -451,12 +451,16 @@ export function keepPlace(
   if (moved !== 0) scroll({ top: moved, behavior: "instant" });
 }
 
+/** The weapon warning of a row. A row without a label shows its own answer. */
+function weaponWarningOf({ labelsById }: PreviewResult, { id, weapon }: Pick<RankRow, "id" | "weapon">): string | null {
+  const labels = labelsById.get(id);
+  return labels === undefined ? (weapon === "unknown" ? UNKNOWN_WEAPON : null) : labels.weaponWarning;
+}
+
 /** The warnings below the name of a ranked skill: an unknown weapon need, and what the "Never use" rules cannot decide. */
-export function rowWarnings({ labelsById, rowProblems }: PreviewResult, { id, weapon }: RankRow): string[] {
-  return [
-    ...((labelsById.get(id)?.showUnknownWeapon ?? weapon === "unknown") ? ["Weapon compatibility unknown"] : []),
-    ...(rowProblems.get(id) ?? []).map(ruleWarningLabel),
-  ];
+export function rowWarnings(result: PreviewResult, row: RankRow): string[] {
+  const weapon = weaponWarningOf(result, row);
+  return [...(weapon === null ? [] : [weapon]), ...(result.rowProblems.get(row.id) ?? []).map(ruleWarningLabel)];
 }
 
 export interface SkillNotes {
@@ -517,14 +521,14 @@ export function mainSkillStatus(
 ): MainSkillStatus | null {
   const { locked } = result.ranking;
   if (locked === null) return null;
-  const unknown = result.labelsById.get(locked.id)?.showUnknownWeapon ?? locked.weapon === "unknown";
+  const weaponWarning = weaponWarningOf(result, locked);
   const { notes, warnings } = skillNotes(result, locked.id, variantNames);
   return {
     id: locked.id,
     label: labels.get(locked.id) ?? locked.name,
     source: sourceKind(locked.id, data),
-    weapon: unknown
-      ? { ok: false, text: "Weapon compatibility unknown" }
+    weapon: weaponWarning !== null
+      ? { ok: false, text: weaponWarning }
       : locked.weapon === "usable"
         ? { ok: true, text: "Works with your equipment" }
         : null,
