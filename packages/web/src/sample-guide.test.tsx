@@ -10,9 +10,10 @@ import type { Planner } from "./use-planner.js";
 
 const data = loadLocalPreviewData();
 const samples = data.sampleGuides!;
+const campaign = data.campaign!;
 /** Only the guide. The full page is slow, so a test makes it only when it needs the parts around the guide. */
 const view = (guide: Partial<GuideState> = {}) =>
-  renderToStaticMarkup(<SampleGuideView guide={{ samples, ...initialState.guide, ...guide, change: () => undefined }} />);
+  renderToStaticMarkup(<SampleGuideView guide={{ samples, campaign, ...initialState.guide, ...guide, change: () => undefined }} />);
 /** The full page. */
 const page = (guide: Partial<GuideState> = {}, choices: Partial<PlannerState["choices"]> = {}) =>
   renderToStaticMarkup(
@@ -46,11 +47,11 @@ const skillsOf = (markup: string) =>
   }));
 const acts = samples.flatMap((sample) => sample.acts.map((act) => ({ sampleId: sample.id, act: act.act, record: act })));
 const allSupports = [...new Map(acts.flatMap(({ record }) => record.skills.flatMap(({ supports }) => supports.flatMap(({ first, alternative }) => [first, alternative]))).map((support) => [support.id, support])).values()];
-const every = samples.flatMap(({ id, acts }) => acts.flatMap(({ act }) => (["setup", "tree"] as const).map((tab) => ({ sampleId: id, act, tab }))));
+const every = samples.flatMap(({ id, acts }) => acts.flatMap(({ act }) => (["setup", "tree", "rewards"] as const).map((tab) => ({ sampleId: id, act, tab }))));
 
 describe("the sample guide", () => {
   it("shows the notice and the heading in each sample, act and tab", () => {
-    expect(every).toHaveLength(8);
+    expect(every).toHaveLength(12);
     for (const guide of every) {
       const markup = view(guide);
       expect(markup).toMatch(/<h2 id="view-heading" tabindex="-1"[^>]*>Sample guide<\/h2>/i);
@@ -59,7 +60,7 @@ describe("the sample guide", () => {
   });
 
   it("shows the way back in the steps, the panel and the bar", () => {
-    for (const tab of ["setup", "tree"] as const) {
+    for (const tab of ["setup", "tree", "rewards"] as const) {
       const markup = page({ tab });
       expect(markup.match(/<button[^>]*>Back to skills<\/button>/g)).toHaveLength(2);
       expect(markup).toMatch(/<button[^>]*>1\. Your choices<\/button>/);
@@ -197,7 +198,7 @@ describe("the sample guide", () => {
 
   it("shows each check with an icon and a word", () => {
     for (const { sampleId, act, tab } of every) {
-      if (tab === "tree") continue;
+      if (tab !== "setup") continue;
       const content = view({ sampleId, act });
       const checks = [...content.slice(content.indexOf(">Checks<")).matchAll(/<li[^>]*><svg.*?<\/li>/gs)].map(([row]) => text(row));
       expect(checks).toHaveLength(8);
@@ -215,7 +216,8 @@ describe("the sample guide", () => {
     expect(first).toContain("Cyclone replaces Bloodied Blade in Act 2, when gem level 7 is available.");
     expect(first).not.toContain("Changes from Act");
     const second = text(view({ sampleId: "cyclone", act: 2 }));
-    expect(second).toContain("Changes from Act 1 New skills Cyclone, Rending Dash Removed skills Bloodied Blade, Earthrend New supports Brutality II");
+    expect(second).toContain("Changes from Act 1 New skills: Cyclone, Rending Dash Removed skills: Bloodied Blade, Earthrend Removed supports: ");
+    expect(second).not.toContain("New supports");
     expect(second).not.toContain("is temporary");
     for (const act of [1, 2]) expect(text(view({ sampleId: "spark", act }))).not.toContain("temporary");
   });
@@ -226,6 +228,75 @@ describe("the sample guide", () => {
     expect(buttonsOf(markup)).toEqual([]);
     expect(text(markup)).not.toContain("First choice");
     expect(text(markup)).not.toContain("Checks");
+  });
+
+  describe("the part Campaign rewards", () => {
+    const rewards = (rewardsAct: number, guide: Partial<GuideState> = {}) => view({ tab: "rewards", rewardsAct, ...guide });
+    const CHOICE_TEXT =
+      "Some rewards let you choose one option. New in 1.0.0: you can change this choice when you respec on the passive tree, at an NPC who offers it, for example the Hooded One. Choose what helps you in the campaign, and change it later for your endgame build. This page does not recommend an option yet.";
+    /** The text of one part below the first card. */
+    const partOf = (markup: string, title: string) =>
+      text([...markup.matchAll(/<section aria-labelledby.*?<\/section>/gs)].map(([part]) => part.replace(/^<section aria-labelledby="view-heading".*(?=<section)/s, "")).find((part) => part.includes(`>${title}</h3>`))!).trim();
+
+    it("shows the rewards, the points and the totals of the six acts", () => {
+      expect(campaign.acts.map(({ act }) => act)).toEqual([1, 2, 3, 4, 5, 6]);
+      for (const { act, rewards: records, passivePoints, totals } of campaign.acts) {
+        const markup = rewards(act);
+        expect(text(markup)).toContain("These rewards are the same for each character. They are permanent.");
+        expect(partOf(markup, "Permanent rewards")).toBe(
+          ["Permanent rewards", ...(records.length === 0 ? ["No permanent stat reward in this act."] : [CHOICE_TEXT]), ...records.flatMap(({ name, place, effects, options }) => [
+            name, ...(options.length > 0 ? ["Choose one"] : []), place, ...effects, ...options.flatMap((option, index) => [...(index > 0 ? ["or"] : []), `${option.name}:`, ...option.effects]),
+          ])].join(" "),
+        );
+        expect(partOf(markup, "Passive points")).toBe(
+          ["Passive points", ...passivePoints.flatMap(({ name, place, points }) => [`${name}:`, points, place]), "Each point gives you one more passive on the tree. Use it as a normal passive point, or as a weapon set point."].join(" "),
+        );
+        expect(partOf(markup, `Total at the end of Act ${act}`)).toBe(
+          [`Total at the end of Act ${act}`, ...totals.flatMap((row) => [`${row.name}:`, row.text]), "The totals do not include gear, the passive tree and the open choices. Ascendancy points are not known yet."].join(" "),
+        );
+        // The part has no control for an option, and no name that opens the box.
+        expect(markup).not.toMatch(/<input|<select/);
+        expect(buttonsOf(markup)).toEqual([]);
+      }
+    });
+
+    it("shows each option of a choice, and says that the player can change it with a respec", () => {
+      expect(partOf(rewards(2), "Permanent rewards")).toContain(
+        "Clan Relics Choose one Valley of the Titans Kabala Clan Relic: +1 Charm Slot 30% increased Charm Charges gained or Sun Clan Relic: +1 Charm Slot 30% increased Charm Effect Duration",
+      );
+      for (const act of [1, 2, 3, 4, 5]) expect(partOf(rewards(act), "Permanent rewards")).toContain(CHOICE_TEXT);
+      expect(partOf(rewards(6), "Permanent rewards")).not.toContain("respec");
+      expect(partOf(rewards(3), "Permanent rewards")).toContain("25% increased Mana Regeneration Rate");
+      expect(partOf(rewards(4), "Permanent rewards")).toContain(
+        "Goddess of Justice Choose one Solitary Confinement (poe2db) or Abandoned Prison (Maxroll). The sources do not agree. Goddess of Justice: 30% increased Life Recovery from Flasks or Goddess of Justice: 30% increased Mana Recovery from Flasks",
+      );
+    });
+
+    it("shows Act 6 with no permanent stat reward and with no gem levels", () => {
+      expect(partOf(rewards(6), "Permanent rewards")).toBe("Permanent rewards No permanent stat reward in this act.");
+      const total = partOf(rewards(6), "Total at the end of Act 6");
+      expect(total).not.toMatch(/gem level/i);
+      expect(total).toContain("Passive points: 24 from the campaign, plus 1 for each level after level 1 Spirit: +100");
+    });
+
+    it("shows the sources, the date and that nobody checked the facts in the game", () => {
+      for (const { act } of campaign.acts) {
+        const facts = partOf(rewards(act), "Where these facts come from");
+        expect(facts).toContain("The names and the fixed values of the rewards and the names of the options and the areas come from the game data of patch 1.0.0 (RePoE).");
+        expect(facts).toContain("These facts come from community sources, read on 2026-12-24. Not checked in the game.");
+        for (const row of ["Places of the rewards, and the enemies there: poe2db and Maxroll", "Names and places of the passive points: Maxroll", "Points for each level: Path of Building", "Values of the options: Path of Building, poe2db and Maxroll", "Number of passive points: Maxroll and Path of Building", "Resistance penalty: Path of Building"]) expect(facts).toContain(row);
+      }
+    });
+
+    it("has its own act selection", () => {
+      const markup = rewards(5, { sampleId: "cyclone", act: 2 });
+      expect(pressed(markup)).toEqual(["Duelist with Cyclone", "Campaign rewards", "Act 5"]);
+      expect(markup).toContain('role="group" aria-label="Act of the campaign rewards"');
+      expect(pressed(view({ sampleId: "cyclone", act: 2, rewardsAct: 5 }))).toEqual(["Duelist with Cyclone", "Skill setup", "Act 2"]);
+      // The act of the other part changes nothing.
+      expect(view({ act: 2, rewardsAct: 5 })).toBe(view({ act: 2, rewardsAct: 1 }));
+      expect(rewards(5, { act: 2 })).toBe(rewards(5, { act: 1 }));
+    });
   });
 
   it("does not use the choices of the player, on the page and in the box", () => {

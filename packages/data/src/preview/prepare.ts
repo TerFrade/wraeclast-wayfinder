@@ -1,4 +1,6 @@
 import { makeFilters } from "../blueprint/filters.js";
+import { buildCampaign, loadCampaignSources } from "../campaign/campaign.js";
+import { campaignPage } from "../campaign/page.js";
 import { buildSampleGuides, loadSampleGuideData } from "../guide/sample-guides.js";
 import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
@@ -46,6 +48,7 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
   const poe2dbRequirements = loadPoe2dbRequirements(objects);
   const grantOnly = grantOnlySkills(objects, itemGrants, itemSources, ascendancyLinks);
   const { weaponData } = makeFilters(objects, { negated, weaponRequirements, weaponLists, itemGrants, poe2dbRequirements, grantOnly });
+  const campaignSources = loadCampaignSources(set);
   return {
     schemaVersion: PREVIEW_DATA_VERSION,
     objects,
@@ -69,6 +72,7 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
     }]),
     uncutGemSources,
     skillSources: [...skillSourcesOf(buildSourceEvidence(set, objects), objects.skills, ascendancyLinks, itemSources)],
-    sampleGuides: buildSampleGuides(loadSampleGuideData(set, objects, weaponData)),
+    sampleGuides: buildSampleGuides(loadSampleGuideData(set, objects, weaponData, campaignSources)),
+    campaign: campaignPage(buildCampaign(campaignSources)),
   };
 }

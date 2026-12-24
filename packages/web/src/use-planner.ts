@@ -516,8 +516,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     disabledReason,
     view: state.view,
     editChoices: () => openForm(),
-    /** undefined when the page data has no sample guides. */
-    openGuide: data?.sampleGuides && openGuide,
+    /** undefined when the page data has no sample guides or no campaign rewards. */
+    openGuide: data?.sampleGuides && data.campaign && openGuide,
     closeGuide,
     status: buildStatus(snapshot.status, submission, blocked),
     errors: submission.status === "invalid" ? submission.errors : [],
@@ -558,9 +558,10 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     },
     /** The sample guide. undefined while the page shows a different view. It does not use the choices of the player. */
     guide:
-      state.view === "guide" && data?.sampleGuides
+      state.view === "guide" && data?.sampleGuides && data.campaign
         ? {
             samples: data.sampleGuides,
+            campaign: data.campaign,
             ...state.guide,
             change: (change: Partial<GuideState>) => update((previous) => changeGuide(previous, change)),
           }

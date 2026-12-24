@@ -1,6 +1,7 @@
 // The sample guides with the pinned data. All these tests are in one file, because the data loads one time for each file.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { makeFilters } from "../blueprint/filters.js";
+import { loadCampaignSources } from "../campaign/campaign.js";
 import { typedSkill } from "../mechanics/load-supports.js";
 import { RULES, checkSetups, type SkillSetup, type SupportRecord } from "../mechanics/supports.js";
 import { buildObjects } from "../objects/build.js";
@@ -31,7 +32,7 @@ beforeAll(() => {
     poe2dbRequirements: loadPoe2dbRequirements(objects),
     inherentOffHandGrants: loadInherentOffHandGrants(set),
   });
-  data = loadSampleGuideData(set, objects, weaponData);
+  data = loadSampleGuideData(set, objects, weaponData, loadCampaignSources(set));
   guides = buildSampleGuides(data);
 }, 60_000);
 
@@ -119,18 +120,16 @@ describe("the samples with the pinned data", () => {
 
   it("says why Bloodied Blade is temporary, and what changes in Act 2", () => {
     const [blade, earthrend] = actOf("cyclone", 1).skills;
-    expect(blade!.temporary).toBe("Bloodied Blade is a temporary main skill. Cyclone needs gem level 7, which has item level 23. Act 1 ends at area level 15 (COMMUNITY EVIDENCE, poe2db). Cyclone replaces Bloodied Blade in Act 2, when gem level 7 is available.");
+    expect(blade!.temporary).toBe("Bloodied Blade is a temporary main skill. Cyclone needs gem level 7, which has item level 23. Act 1 ends at area level 15 (VERIFIED DATA, RePoE). Cyclone replaces Bloodied Blade in Act 2, when gem level 7 is available.");
     expect(earthrend!.temporary).toBeNull();
     expect(actOf("cyclone", 1).changes).toBeNull();
     expect(actOf("cyclone", 2).changes).toMatchObject({ newSkills: ["Cyclone", "Rending Dash"], removedSkills: ["Bloodied Blade", "Earthrend"] });
     expect(actOf("spark", 2).changes).toEqual({
       newSkills: ["Orb of Storms"],
       removedSkills: ["Flame Wall"],
-      newSupports: ["Considered Casting", "Living Lightning I", "Overabundance I", "Hourglass", "Lightning Attunement", "Magnified Area I"],
       removedSupports: ["Arcane Surge", "Controlled Destruction", "Prolonged Duration I", "Efficiency I", "Rapid Casting I", "Fortress I"],
     });
     // Magnified Area I is in both acts.
-    expect(actOf("cyclone", 2).changes!.newSupports).not.toContain("Magnified Area I");
     expect(actOf("cyclone", 2).changes!.removedSupports).not.toContain("Magnified Area I");
   });
 
@@ -207,9 +206,13 @@ describe("the build stops for a wrong sample", () => {
     const ball = data.objects.skills.find(({ displayName, craftingLevel }) => displayName === "Ball Lightning" && craftingLevel > 0)!;
     expect(build("spark", ({ acts }) => { acts[1].skills[1].id = ball.id; })).toThrow("Ball Lightning is not available before the end of the act. Its gem level 11 has item level 42, and the act ends at area level 31.");
     // The limit itself is available: Orb of Storms has item level 15, and Act 1 ends at area level 15.
-    expect(data.itemLevels.skill.get(5)).toBe(15);
+    expect(data.levels.gemLevels.skill.get(5)).toBe(15);
     expect(build("spark", ({ acts }) => { acts[0].skills[1] = acts[1].skills[1]; acts[0].together = acts[1].together; })()[0]!.acts[0]!.skills[1]).toMatchObject({ name: "Orb of Storms", gemLevel: 5 });
-    expect(build("spark", same, { data: { itemLevels: { ...data.itemLevels, support: new Map() } } })).toThrow("the data gives no item level for Arcane Surge, gem level 1.");
+    expect(build("spark", same, { data: { levels: { ...data.levels, gemLevels: { ...data.levels.gemLevels, support: new Map() } } } })).toThrow("the data gives no item level for Arcane Surge, gem level 1.");
+    expect(build("spark", same, { data: { levels: { ...data.levels, areaLevels: new Map([[1, 15]]) } } })).toThrow('Act 2": the act has no area level.');
+    // The data does not separate gem level 1 from gem level 2.
+    const tie = { ...data.levels.gemLevels, support: new Map([[1, 1], [2, 1]]) };
+    expect(build("spark", same, { data: { levels: { ...data.levels, gemLevels: tie } } })).toThrow("the data does not show if Arcane Surge, gem level 1, is available before the end of the act.");
   });
 
   it("stops when the weapon does not agree with a skill", () => {

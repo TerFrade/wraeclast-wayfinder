@@ -386,7 +386,11 @@ describe("the sample guide", () => {
   it("keeps the other selections when one changes, and does not change the choices or the list", () => {
     const start = stateWith({ mainSkill: "Arc" }, { view: "guide" });
     const changed = after(after(start, (state) => changeGuide(state, { sampleId: "cyclone" })), (state) => changeGuide(state, { act: 2 }));
-    expect(changed).toEqual({ ...start, guide: { sampleId: "cyclone", act: 2, tab: "setup" } });
+    expect(changed).toEqual({ ...start, guide: { sampleId: "cyclone", act: 2, rewardsAct: 1, tab: "setup" } });
+    // The act of the campaign rewards and the act of the sample setup do not change each other.
+    const rewards = after(changed, (state) => changeGuide(state, { tab: "rewards", rewardsAct: 5 }));
+    expect(rewards.guide).toEqual({ sampleId: "cyclone", act: 2, rewardsAct: 5, tab: "rewards" });
+    expect(after(rewards, (state) => changeGuide(state, { act: 1 })).guide.rewardsAct).toBe(5);
   });
 });
 

@@ -5,9 +5,6 @@ const gem = (id: string): string => `Metadata/Items/Gems/${id}`;
 /** Some records are in this folder. */
 const newGem = (id: string): string => `Metadata/Items/Gem/${id}`;
 
-/** COMMUNITY EVIDENCE, read on 2026-12-24: https://poe2db.tw/us/Act_1 and https://poe2db.tw/us/Act_2. The pages name no patch. */
-export const ACT_END_AREA_LEVELS: Readonly<Record<number, number>> = { 1: 15, 2: 31 };
-
 /** The first choice, and an alternative that can change how the skill plays. */
 export type SupportPair = readonly [first: string, alternative: string];
 

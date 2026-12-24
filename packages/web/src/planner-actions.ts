@@ -26,8 +26,11 @@ export type View = "form" | "list" | "guide";
 export interface GuideState {
   /** null: the first sample. */
   sampleId: string | null;
+  /** The act of the sample setup. */
   act: number;
-  tab: "setup" | "tree";
+  /** The act of the campaign rewards. It does not change the act of the sample setup. */
+  rewardsAct: number;
+  tab: "setup" | "tree" | "rewards";
 }
 
 /** What the player changed in the skill list. It stays while the page is open. */
@@ -87,7 +90,7 @@ export const initialState: PlannerState = {
   classNotice: "",
   view: "form",
   list: { isOpen: false, filters: initialListFilters, open: {}, limits: {}, error: "", added: null },
-  guide: { sampleId: null, act: 1, tab: "setup" },
+  guide: { sampleId: null, act: 1, rewardsAct: 1, tab: "setup" },
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
