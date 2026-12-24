@@ -111,15 +111,24 @@ describe("the steps, the panel and the bar", () => {
   const form = html({ ...stateWith(arc), view: "form" });
   const list = listPage(arc);
 
-  it("shows the position, and has no button for a guide", () => {
+  it("shows the position, and says that the player has no guide of their own yet", () => {
     expect(form).toMatch(/<span aria-current="step"[^>]*>1\. Your choices<\/span>/);
     expect(form).toMatch(/<button[^>]*type="submit"[^>]*form="build-choices"[^>]*>2\. Skills<\/button>/);
     expect(list).toMatch(/<button[^>]*>1\. Your choices<\/button>/);
     expect(list).toMatch(/<span aria-current="step"[^>]*>2\. Skills<\/span>/);
     for (const page of [form, list]) {
-      expect(text(page)).toContain("The guide is not available yet.");
-      expect(page).not.toMatch(/<button[^>]*>[^<]*guide/i);
+      expect(text(page)).toContain("Your own guide is not available yet.");
+      expect(page).not.toMatch(/<button[^>]*>3\./);
     }
+  });
+
+  it("has the button for the sample guide on the list, also with a conflict, and not on the form", () => {
+    const button = /<button[^>]*data-variant="outline"[^>]*>Open the sample guide<\/button>/;
+    expect(list).toMatch(button);
+    const conflict = listPage({ ...arc, neverUse: ["Lightning"], preferences: [] });
+    expect(conflict).not.toContain('id="list-heading"');
+    expect(conflict).toMatch(button);
+    expect(form).not.toContain("sample guide");
   });
 
   it("disables step 2 and the button only for a reason that the page shows", () => {

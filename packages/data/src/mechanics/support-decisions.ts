@@ -141,12 +141,19 @@ export interface TextLimitDecision {
   name: string;
   /** A supported part with this active skill type meets the text. Without it, no type in the data can show this. */
   provenBy?: string;
+  /** Weapon type IDs. When the setup gives its weapons, they settle the answer: each one must be in this list. */
+  weapons?: readonly string[];
   /** A part of the text of the support. */
   quote: string;
   reason: string;
 }
 
-const BLADED = { quote: "Supports Melee Attacks that Hit and are made with Bladed weapons", reason: "The text needs a Bladed weapon: a Sword, an Axe or a Dagger. The types do not show the weapon." };
+/** Keyword Bladed in data/keywords.json: "Swords, Axes, and Daggers have blades." */
+const BLADED = {
+  weapons: ["One Hand Sword", "Two Hand Sword", "One Hand Axe", "Two Hand Axe", "Dagger"],
+  quote: "Supports Melee Attacks that Hit and are made with Bladed weapons",
+  reason: "The text needs a Bladed weapon: a Sword, an Axe or a Dagger (keyword Bladed). The types do not show the weapon.",
+};
 
 const HITS = { provenBy: "Hit", reason: "The text needs a skill that Hits. The type rule does not ask for this, and no supported part has the type Hit." };
 

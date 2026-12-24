@@ -10,6 +10,7 @@ import type { Patch } from "./planner-actions.js";
 import { PreferencesSection } from "./preferences-section.js";
 import { loadPreviewData } from "./preview-data.js";
 import { PreviewSection } from "./preview-section.js";
+import { SampleGuideView } from "./sample-guide.js";
 import { SkillsEquipmentSection } from "./skills-equipment-section.js";
 import { Badge } from "./ui.js";
 import { usePlanner, VIEW_HEADING_ID } from "./use-planner.js";
@@ -63,7 +64,9 @@ export function App({
 
       <Steps planner={planner} />
       <div className="grid gap-6 min-[900px]:grid-cols-[minmax(0,1fr)_19rem]">
-        {planner.list === undefined ? (
+        {planner.guide !== undefined ? (
+          <SampleGuideView guide={planner.guide} />
+        ) : planner.list === undefined ? (
           <form
             id="build-choices"
             aria-labelledby={VIEW_HEADING_ID}

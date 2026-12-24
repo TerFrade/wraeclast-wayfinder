@@ -19,8 +19,16 @@ import {
   type SkillMenus,
 } from "./suggestions.js";
 
-/** The page shows the form (step 1) or the skill list (step 2). */
-export type View = "form" | "list";
+/** The page shows the form (step 1), the skill list (step 2) or the sample guide, which is not a step. */
+export type View = "form" | "list" | "guide";
+
+/** What the player selected in the sample guide. It stays while the page is open. */
+export interface GuideState {
+  /** null: the first sample. */
+  sampleId: string | null;
+  act: number;
+  tab: "setup" | "tree";
+}
 
 /** What the player changed in the skill list. It stays while the page is open. */
 export interface ListState {
@@ -53,6 +61,7 @@ export interface PlannerState {
   classNotice: string;
   view: View;
   list: ListState;
+  guide: GuideState;
 }
 
 /** The part of the state that an action changes. */
@@ -78,6 +87,7 @@ export const initialState: PlannerState = {
   classNotice: "",
   view: "form",
   list: { isOpen: false, filters: initialListFilters, open: {}, limits: {}, error: "", added: null },
+  guide: { sampleId: null, act: 1, tab: "setup" },
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
@@ -474,6 +484,33 @@ export function submissionOf(choices: BuildChoices, data: PreviewData): Submissi
 
 /** Shows the form again. current is the last result of the list, so the form does not ask for an update. */
 export const showForm = (current: Submission): Patch => ({ view: "form", submission: current });
+
+/** Shows the skill list again. Its filters, its open groups and the choices stay. */
+export const showList = (): Patch => ({ view: "list" });
+
+export const showGuide = (): Patch => ({ view: "guide" });
+
+export const changeGuide = ({ guide }: PlannerState, change: Partial<GuideState>): Patch => ({ guide: { ...guide, ...change } });
+
+/** The views in the order of the browser history. Each view has one entry. The entry of the form has no state. */
+const VIEW_ORDER: readonly View[] = ["form", "list", "guide"];
+
+/** The view of the current history entry. After a reload, the page shows the form, but the entry stays. */
+export const viewOfEntry = (entry: unknown): View => {
+  const view = (entry as { view?: unknown } | null)?.view;
+  return VIEW_ORDER.find((known) => known === view) ?? "form";
+};
+
+/**
+ * Moves the history to the entry of a view. It makes a new entry only for a later view, so the history does not become longer.
+ * True when the browser goes back. That is not immediate: "popstate" comes later.
+ */
+export function moveHistory(history: Pick<History, "state" | "pushState" | "go">, view: View): boolean {
+  const steps = VIEW_ORDER.indexOf(view) - VIEW_ORDER.indexOf(viewOfEntry(history.state));
+  if (steps > 0) history.pushState({ view }, "");
+  else if (steps < 0) history.go(steps);
+  return steps < 0;
+}
 
 const changeList = ({ list }: PlannerState, change: Partial<ListState>): Patch => ({ list: { ...list, ...change } });
 
