@@ -174,7 +174,11 @@ export function AdditionalSkillsSection({ additional }: { additional: Planner["a
                       {skill.requirement.message}
                     </p>
                   )}
-                  {skill.weaponReason && <p className="w-full text-[13px] text-warning">{skill.weaponReason}</p>}
+                  {skill.weaponReason && (
+                    <p className={`w-full text-[13px] ${skill.weaponIsNeutral ? "text-muted-foreground" : "text-warning"}`}>
+                      {skill.weaponReason}
+                    </p>
+                  )}
                 </div>
                 <Field compact label={`Role for ${skill.name}, entry ${index + 1}`} id={`skill-mode-${index}`}>
                   <ChoiceSelect

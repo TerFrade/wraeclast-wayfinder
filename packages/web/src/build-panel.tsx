@@ -176,7 +176,7 @@ export function BuildPanel({ planner }: { planner: Planner }) {
                       ) : (
                         <p className="text-[13px] text-muted-foreground">{skill.requirement.message}</p>
                       ))}
-                    {skill.weaponReason && <Warning>{skill.weaponReason}</Warning>}
+                    {skill.weaponReason && !skill.weaponIsNeutral && <Warning>{skill.weaponReason}</Warning>}
                     {skill.warnings.map((text) => (
                       <Warning key={text}>{text}</Warning>
                     ))}

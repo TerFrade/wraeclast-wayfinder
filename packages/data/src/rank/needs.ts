@@ -79,6 +79,36 @@ export function hidesUnstatedWeaponNeed(
   return hasRecordedSource && weaponSource === null && !hasSpecificHandRequirement(skill) && needs.includes(UNSTATED_WEAPON_NEED);
 }
 
+/** Finds the name of a weapon type, Buckler or Targe in a text, in singular and plural, also inside a link mark such as "[Trap|Traps]". */
+function weaponWords(weaponTypes: ObjectSet["weaponTypes"]): RegExp {
+  const names = weaponTypes.flatMap(({ id, name }) => [weaponName(id), ...(name === null ? [] : [name])]).map((name) => name.replace(/^(One|Two) Hand /, ""));
+  return new RegExp(`\\b(${[...new Set([...names, "Buckler", "Bucklers", "Targe", "Targes"])].join("|")})\\b`, "i");
+}
+
+/**
+ * The records with the text "No weapon requirement listed" (D-104, D-105). PoB and the poe2db page both list no weapon, and
+ * nothing in the data points to one. It is for display only: the weapon answer stays "unknown", because silence in two
+ * sources is not proof. reviewedNames holds the names whose poe2db page was read and has no weapon line. poe2db has one
+ * page for each name, so records with the same name get the text only when all of them pass the other conditions.
+ */
+export function noWeaponRequirementIds(objects: Pick<ObjectSet, "skills" | "weaponTypes">, data: WeaponData, reviewedNames: readonly string[]): ReadonlySet<string> {
+  const words = weaponWords(objects.weaponTypes);
+  const applies = (s: SkillObject): boolean => {
+    // Only the main part counts for Attack: a later part can be a triggered attack, for example the explosion of Infernal Cry.
+    // NonWeaponAttack: the attack does not use the damage of the weapon.
+    const [main = []] = partTypes(s);
+    return !data.requirements.has(s.id) && !hasWeaponList(s, data.lists)
+      && !data.grants.has(s.id)
+      && main.length > 0 && (!main.includes("Attack") || main.includes("NonWeaponAttack"))
+      && !hasSpecificHandRequirement(s)
+      && !s.grantedSkills.some(({ description }) => words.test(description ?? ""))
+      // Without an unknown answer, another rule already answers for each weapon, and no text is necessary.
+      && [...data.weaponTypeIds].some((id) => weaponAnswer(s, id, data).state === "unknown");
+  };
+  const named = reviewedNames.map((name) => objects.skills.filter((s) => s.displayName === name));
+  return new Set(named.filter((records) => records.every(applies)).flat().map(({ id }) => id));
+}
+
 /** The PoB weapon names of the parts that the player uses. */
 const listNames = (s: SkillObject, lists: WeaponLists): string[] => s.grantsSkills.filter((id) => !isSupportPart(id)).flatMap((id) => lists.get(id) ?? []);
 

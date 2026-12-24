@@ -10,12 +10,14 @@ import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";
 import { hidesUnstatedWeaponNeed } from "../rank/needs.js";
 import { rankSkills } from "../rank/rank.js";
+import { hasNamedItem, type SelectedEquipment } from "../rank/weapon-texts.js";
+import type { WeaponState } from "../rank/weapons.js";
 import { unavailableSkillIds } from "./availability.js";
-import { hiddenSkillVariants, isBasicWeaponAttack, offeredSkills, uniqueSourceIds } from "./skill-visibility.js";
+import { hiddenSkillVariants, isBasicWeaponAttack, isEmptyRecord, offeredSkills, uniqueSourceIds } from "./skill-visibility.js";
 import { checkSkillAscendancies } from "./character.js";
 import { skillOptionLabels } from "./skill-labels.js";
 
-export const PREVIEW_DATA_VERSION = "3.5";
+export const PREVIEW_DATA_VERSION = "3.7";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -40,6 +42,10 @@ const previewDataSchema = z.strictObject({
   itemGrants: entries(strings),
   poe2dbRequirements: entries(z.string()),
   grantOnly: strings,
+  /** The skill record IDs with the text "No weapon requirement listed" (rank/needs.ts, noWeaponRequirementIds). Only version 3.1 can be without it. */
+  noWeaponRequirement: strings.optional(),
+  /** Skill record ID to its specific weapon text (rank/weapon-texts.ts). Only version 3.1 can be without it. */
+  weaponTexts: entries(z.string()).optional(),
   inherentOffHandGrants: entries(entries(z.enum(["usable", "not-usable", "unknown"]))),
   ascendancyLinks: entries(strings),
   itemSources: entries(z.strictObject({
@@ -59,7 +65,9 @@ const previewDataSchema = z.strictObject({
 }).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillAilments !== undefined, "The preview data has no ailment facts.")
-  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.combinationSkills !== undefined, "The preview data has no combination facts.");
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.combinationSkills !== undefined, "The preview data has no combination facts.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.noWeaponRequirement !== undefined, "The preview data has no list of skills without a weapon requirement.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.weaponTexts !== undefined, "The preview data has no weapon texts.");
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
 
@@ -91,6 +99,8 @@ export function readPreviewData(value: unknown) {
     uncutGemSources: new Map(data.uncutGemSources),
     skillSources: new Map(data.skillSources),
     combinationSkills: data.combinationSkills && new Map(data.combinationSkills),
+    noWeaponRequirement: new Set(data.noWeaponRequirement),
+    weaponTexts: new Map(data.weaponTexts),
     rules,
     unavailableSkillIds: unavailableSkillIds(data.objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, uniqueSourceIds(itemSources)),
@@ -102,7 +112,36 @@ export type PreviewData = ReturnType<typeof readPreviewData>;
 export interface SkillPreviewLabels {
   /** The name of the record for the player (skill-labels.ts). */
   label: string;
-  showUnknownWeapon: boolean;
+  /** The warning about the weapon of the build. null when there is none. */
+  weaponWarning: string | null;
+}
+
+export const UNKNOWN_WEAPON = "Weapon compatibility unknown";
+
+export interface WeaponText {
+  text: string;
+  /** The text is information and not a warning. */
+  isNeutral: boolean;
+}
+
+/**
+ * What the data says about a skill whose weapon answer is not "usable". Each place of the page uses this function (D-105).
+ * undefined when the data says nothing more. The place then shows its own text for an unknown answer. A place with
+ * incomplete equipment or equipment in conflict does not call it. When the selected
+ * equipment already has the shield or the granting weapon of the text, the doubt has a different cause, so the text does
+ * not show.
+ */
+export function weaponTextOf(
+  skillId: string,
+  state: WeaponState | null | undefined,
+  equipment: SelectedEquipment,
+  { weaponTexts, noWeaponRequirement, rules }: Pick<PreviewData, "weaponTexts" | "noWeaponRequirement" | "rules">,
+): WeaponText | undefined {
+  if (state !== "unknown" && state !== "not-usable") return undefined;
+  if (hasNamedItem(skillId, equipment, { requirements: rules.weaponRequirements, poe2db: rules.poe2dbRequirements, grants: rules.itemGrants })) return undefined;
+  const text = weaponTexts.get(skillId);
+  if (text !== undefined) return { text, isNeutral: false };
+  return state === "unknown" && noWeaponRequirement.has(skillId) ? { text: "No weapon requirement listed", isNeutral: true } : undefined;
 }
 
 /** The text without its link marks: "[Fire]" becomes "Fire" and "[Fire|fire damage]" becomes "fire damage". */
@@ -129,7 +168,7 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   const blueprint = makeBlueprint(intent, mapped, data.objects, data.rules);
   // The mapper refuses a record that no menu offers, so the locked skill is always one of the eligible skills.
   const lockedId = blueprint.mainSkill.resolvedId;
-  const eligibleSkills = data.objects.skills.filter((skill) => !data.unavailableSkillIds.has(skill.id) && (options?.includeAllSkillRecords || !isBasicWeaponAttack(skill)));
+  const eligibleSkills = data.objects.skills.filter((skill) => !data.unavailableSkillIds.has(skill.id) && (options?.includeAllSkillRecords || !(isBasicWeaponAttack(skill) || isEmptyRecord(skill))));
   // Check both records against the actual constraints before suppressing a duplicate.
   // A normal gem that the filters reject must not hide a viable item-granted variant.
   const allRanking = options?.includeAllSkillRecords ? null : rankSkills(blueprint, { ...data.objects, skills: eligibleSkills }, { ...data.rules, top: Math.max(1, eligibleSkills.length) });
@@ -146,14 +185,23 @@ export function previewSkills(input: unknown, data: PreviewData, top?: number, o
   const hiddenUnavailable = visibleSkills.filter((skill) => data.unavailableSkillIds.has(skill.id)).length;
   const ranking = rankSkills(blueprint, { ...data.objects, skills }, { ...data.rules, ...(top === undefined ? {} : { top }) });
   const labels = skillOptionLabels(data);
+  // With a conflict or an off-hand item that has no record, the warnings stay for all skills.
+  const { weapon, offHand, equipmentPair } = blueprint;
+  const equipmentIsOpen = equipmentPair?.state === "conflict" || (offHand?.mode === "must_use" && offHand.resolvedId === null);
+  const equipment = { weaponId: weapon.resolvedId, offHandId: offHand?.resolvedId ?? null };
   const labelsById = new Map<string, SkillPreviewLabels>();
   const skillsById = new Map(skills.map((skill) => [skill.id, skill]));
   for (const row of ranking.locked === null ? ranking.rows : [ranking.locked, ...ranking.rows]) {
     const skill = skillsById.get(row.id);
     if (skill === undefined) continue;
     const { itemGrants: grants, ascendancyLinks: links, itemSources: sources } = data.rules;
-    const hidden = hidesUnstatedWeaponNeed(skill, row.needs, row.weaponSource, { grants, links, sources });
-    labelsById.set(row.id, { label: labels.get(row.id) ?? row.name, showUnknownWeapon: row.weapon === "unknown" && !hidden });
+    const warningOf = (): string | null => {
+      if (row.weapon !== "unknown") return null;
+      const known = equipmentIsOpen ? undefined : weaponTextOf(skill.id, row.weapon, equipment, data);
+      if (known !== undefined) return known.isNeutral ? null : known.text;
+      return hidesUnstatedWeaponNeed(skill, row.needs, row.weaponSource, { grants, links, sources }) ? null : UNKNOWN_WEAPON;
+    };
+    labelsById.set(row.id, { label: labels.get(row.id) ?? row.name, weaponWarning: warningOf() });
   }
   const characterSources = checkSkillAscendancies(mapped, data, labels);
 

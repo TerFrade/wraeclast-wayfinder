@@ -8,6 +8,7 @@ import { INTENT_SCHEMA_VERSION } from "../intent/schema.js";
 import { main as rankCli } from "../rank/rank-cli.js";
 import { previewSkills, readPreviewData, type PreviewData } from "./browser.js";
 import { preparePreviewData } from "./prepare.js";
+import { isEmptyRecord } from "./skill-visibility.js";
 
 const fixture = JSON.parse(readFileSync(new URL("../rank/fixtures/lightning-bow.json", import.meta.url), "utf8"));
 const unset = { mode: "engine_select", requestedName: null };
@@ -90,6 +91,26 @@ describe("a skill that no menu offers (D-088)", () => {
     expect(ranking.lockedProblem).toBe(page.ranking.lockedProblem);
     expect(JSON.stringify(ranking)).toContain(REASONS[main]);
   }, 120_000);
+
+  it("refuses only the record without a description and types in its active parts, and the list leaves it out (D-105)", () => {
+    const empty = data.objects.skills.filter(isEmptyRecord);
+    expect(empty.map(({ displayName }) => displayName)).toEqual(["Removed Skill"]);
+    const [removed] = empty as [(typeof empty)[number]];
+    const result = previewSkills(intentOf({ requestedName: "Removed Skill" }, [{ requestedName: "Removed Skill" }]), data, 10_000);
+    if (!result.ok) throw new Error("Expected valid input");
+    const refused = { status: "unresolved", resolvedId: null, refused: true, reason: "Removed Skill has no description and no types in the game data. Choose a different skill." };
+    expect(result.mapped.hard.mainSkill).toMatchObject(refused);
+    expect(result.mapped.hard.requiredSkills[0]).toMatchObject(refused);
+    expect(result.ranking.rows.length).toBeGreaterThan(300);
+    expect(result.ranking.rows.map(({ id }) => id)).not.toContain(removed.id);
+    // One text or one type in a part that the player uses is enough. The parts of a support do not count.
+    const withPart = (change: object) => ({ ...removed, grantedSkills: [{ ...removed.grantedSkills[0]!, ...change }] });
+    expect(isEmptyRecord(withPart({ description: "Text" }))).toBe(false);
+    expect(isEmptyRecord(withPart({ activeSkillTypes: ["Spell"] }))).toBe(false);
+    expect(isEmptyRecord({ ...removed, grantedSkills: [...removed.grantedSkills, { ...removed.grantedSkills[0]!, id: "Second", description: "Text" }] })).toBe(false);
+    expect(isEmptyRecord({ ...removed, grantedSkills: [...removed.grantedSkills, { ...removed.grantedSkills[0]!, id: "SupportSecondPlayer", description: "Text" }] })).toBe(true);
+    expect(isEmptyRecord({ ...removed, grantedSkills: [] })).toBe(false);
+  }, 60_000);
 
   it("refuses a selected record too, not only a name", () => {
     const flail = data.objects.skills.find((skill) => skill.displayName === "Flail Strike")!;

@@ -2,7 +2,7 @@ import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { SkillRule } from "../../data/src/blueprint/skill-rules.js";
 import { compareNames, compareSkills } from "../../data/src/name-order.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
-import { previewSkills, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
+import { previewSkills, weaponTextOf, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { isTriggeredSkill } from "../../data/src/rank/needs.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
@@ -122,6 +122,13 @@ export function scoreAdditionalSkills(data: PreviewData, selected: BuildChoices[
   };
 }
 
+export interface WeaponCheck {
+  unavailable: boolean;
+  reason: string | undefined;
+  /** The reason is information and not a warning. */
+  isNeutral?: boolean;
+}
+
 export function additionalWeaponCheck(
   skill: Skill,
   data: PreviewData,
@@ -130,7 +137,7 @@ export function additionalWeaponCheck(
   offHandId: string | null,
   pair: EquipmentPairCheck | null,
   equipmentPending: boolean,
-) {
+): WeaponCheck {
   if (equipmentPending || pair?.state === "conflict")
     return { unavailable: false, reason: "Weapon compatibility not checked" };
   if (filters.mayUseHollowPalm(skill, weaponId, offHandId))
@@ -145,8 +152,11 @@ export function additionalWeaponCheck(
         : `Selected equipment cannot use this skill. Requires: ${requirement}`;
     return { unavailable: true, reason };
   }
-  if (answer?.state === "unknown" || answer?.state === "not-usable")
-    return { unavailable: false, reason: "Weapon compatibility not checked" };
+  if (answer?.state === "unknown" || answer?.state === "not-usable") {
+    const known = weaponTextOf(skill.id, answer.state, { weaponId, offHandId }, data);
+    if (known === undefined) return { unavailable: false, reason: "Weapon compatibility not checked" };
+    return { unavailable: false, reason: known.text, ...(known.isNeutral ? { isNeutral: true } : {}) };
+  }
   return { unavailable: false, reason: undefined };
 }
 
@@ -228,7 +238,7 @@ export function additionalSkillRows(
     mapped: MappedIntent | undefined;
     characterSources: CharacterSources | undefined;
     labels: ReadonlyMap<string, string>;
-    checks: ReadonlyMap<string, { reason: string | undefined }>;
+    checks: ReadonlyMap<string, Pick<WeaponCheck, "reason" | "isNeutral">>;
   },
 ) {
   return additionalSkillRecords(skills, mapped, characterSources).map(
@@ -248,6 +258,8 @@ export function additionalSkillRows(
           record === undefined || record.status === "resolved" ? null : (record.reason ?? `Skill ${record.status}.`),
         requirement,
         weaponReason: checks.get(label)?.reason,
+        /** The weapon reason is information and not a warning. */
+        weaponIsNeutral: checks.get(label)?.isNeutral === true,
       };
     },
   );

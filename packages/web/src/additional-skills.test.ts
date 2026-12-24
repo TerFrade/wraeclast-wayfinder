@@ -12,6 +12,7 @@ import {
   scoreAdditionalSkills,
 } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
+import { checkEquipmentPair } from "../../data/src/rank/weapon-pairs.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { initialChoices, type BuildChoices } from "./form.js";
 import { mapChoices, skillMenus, skillOptionLabels } from "./suggestions.js";
@@ -122,6 +123,74 @@ describe("additional skill menu with the local snapshot", () => {
       unavailable: false,
       reason: "Weapon compatibility not checked",
     });
+  });
+
+  it("gives the neutral text only for an unknown answer of a skill with no listed weapon requirement", () => {
+    const snapshot = data();
+    const filters = makeFilters(snapshot.objects, snapshot.rules);
+    const options = skillMenus(snapshot).additional;
+    const NOT_CHECKED = { unavailable: false, reason: "Weapon compatibility not checked" };
+    const NEUTRAL = { unavailable: false, reason: "No weapon requirement listed", isNeutral: true };
+    const NOTHING = { unavailable: false, reason: undefined };
+    const check = (label: string, weapon: string | null, offHand: string | null = null, pending = false) => {
+      const { skill } = options.find((option) => option.label === label)!;
+      const pair = weapon === null || offHand === null ? null : checkEquipmentPair(weapon, offHand);
+      return additionalWeaponCheck(skill, snapshot, filters, weapon, offHand, pair, pending);
+    };
+    for (const weapon of ["Warstaff", "Bow", "Unarmed"]) expect(check("Infernal Cry", weapon), weapon).toEqual(NEUTRAL);
+    // With no weapon there is nothing to check, and for a Mace the data gives an answer.
+    expect(check("Infernal Cry", null)).toEqual(NOTHING);
+    expect(check("Infernal Cry", "One Hand Mace")).toEqual(NOTHING);
+    for (const name of ["Elemental Expression", "Parry · Source unknown (1)", "Savage Fury"]) expect(check(name, "Warstaff"), name).toEqual(NOT_CHECKED);
+    for (const name of ["Leylines · Infiltrator skill", "Leylines · Source unknown", "Blood Nova"]) expect(check(name, "Warstaff"), name).toEqual(NEUTRAL);
+    // Incomplete equipment, then equipment in conflict.
+    expect(check("Infernal Cry", "Warstaff", null, true)).toEqual(NOT_CHECKED);
+    expect(check("Infernal Cry", "Warstaff", "Shield")).toEqual(NOT_CHECKED);
+    expect(check("Infernal Cry", "Dagger", "Buckler")).toEqual(NEUTRAL);
+  });
+
+  it("gives the specific text for an answer that is unknown or not usable, and only then", () => {
+    const snapshot = data();
+    const filters = makeFilters(snapshot.objects, snapshot.rules);
+    const options = skillMenus(snapshot).additional;
+    const check = (label: string, weapon: string | null, offHand: string | null = null, pending = false) => {
+      const { skill } = options.find((option) => option.label === label)!;
+      const pair = weapon === null || offHand === null ? null : checkEquipmentPair(weapon, offHand);
+      return { state: filters.answerOf(skill, weapon, offHand, pair)?.state, ...additionalWeaponCheck(skill, snapshot, filters, weapon, offHand, pair, pending) };
+    };
+    const NOTHING = { state: "usable", unavailable: false, reason: undefined };
+    expect(check("Purity of Fire", "Warstaff")).toEqual({ state: "unknown", unavailable: false, reason: "Comes from: Sceptre, item modifier" });
+    expect(check("Chaos Bolt", "Warstaff")).toEqual({ state: "not-usable", unavailable: false, reason: "Comes from: Wand" });
+    expect(check("Shield Throw", "Unarmed", "Shield")).toMatchObject({ state: "unknown", reason: expect.stringMatching(/^Requires: Bucklers, .*unconfirmed datamine\)$/) });
+    expect(check("Purity of Fire", "Sceptre")).toEqual(NOTHING);
+    expect(check("Shield Wall", "One Hand Mace", "Shield")).toEqual(NOTHING);
+    expect(check("Shield Wall", null)).toEqual({ state: undefined, unavailable: false, reason: undefined });
+    // A stated need with an item that cannot meet it keeps the refusal.
+    expect(check("Shield Wall", "One Hand Mace", "Buckler")).toEqual({
+      state: "not-usable",
+      unavailable: true,
+      reason: "Selected equipment cannot use this skill. Requires: Armoured Shield",
+    });
+    // The off-hand item meets the need, so the unknown answer has a different cause: the grant of the shield, or Giant's Blood.
+    const NOT_CHECKED = { state: "unknown", unavailable: false, reason: "Weapon compatibility not checked" };
+    for (const offHand of ["Shield", "TowerShield", "Targe"]) expect(check("Raise Shield", "One Hand Mace", offHand), offHand).toEqual(NOT_CHECKED);
+    for (const weapon of ["Two Hand Mace", "Two Hand Axe", "Two Hand Sword"]) expect(check("Shield Wall", weapon, "Shield"), weapon).toEqual(NOT_CHECKED);
+    expect(check("Shield Throw", "Two Hand Mace", "Buckler")).toEqual(NOT_CHECKED);
+    // The item does not meet the need, or it is not known.
+    expect(check("Shield Wall", "Two Hand Mace", "Buckler").reason).toBe("Requires: Armoured Shield");
+    expect(check("Shield Throw", "Two Hand Mace", "Shield").reason).toMatch(/^Requires: Bucklers, /);
+    // The off-hand item is a weapon that grants the skill.
+    expect(check("Bone Blast", "One Hand Mace", "Wand")).toEqual(NOT_CHECKED);
+    expect(check("Purity of Fire", "Two Hand Mace", "Sceptre")).toEqual(NOT_CHECKED);
+    // Only a Staff grants the skill, so a Wand does not change the text.
+    expect(check("Firebolt", "One Hand Mace", "Wand").reason).toBe("Comes from: Staff");
+    // A shield does not change the text of the other groups.
+    expect(check("Purity of Fire", "Two Hand Mace", "Shield").reason).toBe("Comes from: Sceptre, item modifier");
+    expect(check("Infernal Cry", "Dagger", "Shield")).toMatchObject({ reason: "No weapon requirement listed", isNeutral: true });
+    for (const name of ["Shield Wall", "Purity of Fire", "Herald of Ash · Unique item, name unknown", "Rhoa Mount"]) {
+      expect(check(name, "Warstaff", null, true).reason, name).toBe("Weapon compatibility not checked");
+      expect(check(name, "Warstaff", "Shield").reason, name).toBe("Weapon compatibility not checked");
+    }
   });
 
   it("resolves case-insensitive names and requires an explicit source for ambiguous names", () => {

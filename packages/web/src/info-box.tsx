@@ -1,6 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { POE2DB_LABEL } from "../../data/src/rank/poe2db-requirements.js";
 import type { View } from "./planner-actions.js";
 import { causeText, NO_DEFINITION, NO_DESCRIPTION } from "./skill-info.js";
 import { Badge, Chip } from "./ui.js";
@@ -158,8 +159,15 @@ export function SkillInfoContent({ info }: { info: NonNullable<ReturnType<Planne
           ))
         )}
       </Part>
-      {(info.needs.length > 0 || info.weaponNotStated) && (
+      {(info.needs.length > 0 || info.weaponNotStated || info.weaponText !== null) && (
         <Part title="Needs">
+          {info.weaponText !== null && (
+            <p>
+              {info.weaponText.isNeutral
+                ? `${info.weaponText.text} in Path of Building or poe2db (${POE2DB_LABEL}). This does not prove that each weapon works.`
+                : info.weaponText.text}
+            </p>
+          )}
           {info.weaponNotStated && <p>The data does not state a weapon need.</p>}
           {info.needs.length > 0 && <p>{info.needs.join(", ")}</p>}
         </Part>

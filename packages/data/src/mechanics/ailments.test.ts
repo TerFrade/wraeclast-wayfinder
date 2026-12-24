@@ -234,7 +234,7 @@ describe("the skills of the menus", () => {
 
   it("has these counts, so a change of the data or of the rule shows", () => {
     const count = (ailment: Ailment, state: string, basis?: string): number => [...all.values()].filter(({ ailments }) => ailments[ailment].state === state && (basis === undefined || ailments[ailment].basis === basis)).length;
-    expect(menu).toHaveLength(627);
+    expect(menu).toHaveLength(626);
     expect(AILMENTS.map((ailment) => [ailment, count(ailment, "yes"), count(ailment, "no", "stopped"), count(ailment, "not known", "minion"), count(ailment, "not known") - count(ailment, "not known", "minion")])).toEqual([
       ["Shock", 51, 11, 63, 0],
       ["Ignite", 69, 3, 63, 1],

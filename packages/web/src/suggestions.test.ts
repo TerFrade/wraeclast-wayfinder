@@ -87,7 +87,7 @@ describe("main skill sources from the local snapshot", () => {
     const data = loadLocalPreviewData();
     const { ids, entries } = mainMenu(data);
     const { options } = mainSkillOptions(entries, data, "", new Set());
-    expect(options).toHaveLength(623);
+    expect(options).toHaveLength(622);
     expect(new Set(options.map((option) => option.toLowerCase())).size).toBe(options.length);
     expect(new Set(entries.map(({ skill }) => skill.id)).size).toBe(entries.length);
     const byName = new Map<string, string[]>();
