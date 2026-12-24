@@ -23,6 +23,8 @@ export interface AilmentDecision {
   decision: State;
   /** For "yes": the limit of it. null: no limit. */
   condition: string | null;
+  /** Only for "no": the text says that the hits of the skill cannot cause the ailment, and the data has no stop stat. A support cannot change this. */
+  stopsOwnHits?: true;
   reason: string;
 }
 
@@ -105,7 +107,7 @@ export const AILMENT_DECISIONS: readonly AilmentDecision[] = [
   { skillId: "Metadata/Items/Gems/SkillGemBladePlunge", name: "Blade Plunge", ailments: ["Bleeding"], decision: "no", condition: null, reason: "The explosion inflicts Bleeding only from Blood Stance. The skill does not start this stance." },
   { skillId: "Metadata/Items/Gems/SkillGemBladeVortex", name: "Blade Vortex", ailments: ["Poison"], decision: "no", condition: null, reason: "Only blades from a Poisoned target Poison. Another skill must Poison the target first." },
   { skillId: "Metadata/Items/Gems/SkillGemBloodHunt", name: "Blood Hunt", ailments: ["Bleeding"], decision: "no", condition: null, reason: "The skill Consumes Bleeding. Its own hits cannot cause it." },
-  { skillId: "Metadata/Items/Gems/SkillGemCobraLash", name: "Cobra Lash", ailments: ["Poison"], decision: "no", condition: null, reason: "The skill replaces the Poison of another skill. The text says that it cannot inflict Poison in another way." },
+  { skillId: "Metadata/Items/Gems/SkillGemCobraLash", name: "Cobra Lash", ailments: ["Poison"], decision: "no", condition: null, stopsOwnHits: true, reason: "The skill replaces the Poison of another skill. The text says that it cannot inflict Poison in another way." },
   { skillId: "Metadata/Items/Gems/SkillGemConcussiveTrap", name: "Concussive Trap", ailments: ["Ignite"], decision: "no", condition: null, reason: "The Ignited Ground needs a target that is already Ignited." },
   { skillId: "Metadata/Items/Gems/SkillGemCorpseCloud", name: "Decompose", ailments: ["Poison"], decision: "yes", condition: null, reason: "The gas cloud inflicts Necrotic Poison on each enemy in it. It needs no other source of Poison." },
   { skillId: "Metadata/Items/Gems/SkillGemCorpsewadeCorpseCloud", name: "Decompose", ailments: ["Poison"], decision: "yes", condition: null, reason: "The gas cloud inflicts Necrotic Poison on each enemy in it. It needs no other source of Poison." },

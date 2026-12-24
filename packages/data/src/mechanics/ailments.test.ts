@@ -5,7 +5,7 @@ import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { AILMENT_DECISIONS, DAMAGE_DECISIONS } from "./ailment-decisions.js";
 import {
   AILMENTS, DAMAGE_TYPES, ailmentFacts, skillInput,
-  type Ailment, type DamageChange, type RawSkillEntries, type RawSkillEntry, type ReviewedCauses, type SkillFacts, type SkillInput,
+  type Ailment, type DamageChange, type DamageType, type RawSkillEntries, type RawSkillEntry, type ReviewedCauses, type SkillChange, type SkillFacts, type SkillInput,
 } from "./ailments.js";
 import { causeEvidence } from "./candidates.js";
 import { loadAilmentFacts, readSkillEntries } from "./load.js";
@@ -25,7 +25,7 @@ const made = (...parts: { id: string; entry: RawSkillEntry }[]): SkillInput => (
 const states = ({ ailments }: SkillFacts): Partial<Record<Ailment, string>> => Object.fromEntries(AILMENTS.filter((a) => ailments[a].state !== "no").map((a) => [a, ailments[a].state]));
 /** The damage types that the first part deals. */
 const hits = ({ parts }: SkillFacts): string[] => DAMAGE_TYPES.filter((type) => parts[0]!.hits[type].state === "yes");
-const facts = (skill: SkillInput, changes: DamageChange[] = [], reviewed = NOTHING_REVIEWED): SkillFacts => ailmentFacts(skill, changes, reviewed);
+const facts = (skill: SkillInput, changes: SkillChange[] = [], reviewed = NOTHING_REVIEWED): SkillFacts => ailmentFacts(skill, changes, reviewed);
 const change = (over: Partial<DamageChange>): DamageChange => ({ from: "Lightning", to: "Cold", percent: 100, kind: "convert", step: "other", condition: null, ...over });
 
 const bolt = made(part("bolt", ["Spell", "Hit", "Lightning"], statSet({ [LIGHTNING]: 5 })));
@@ -152,6 +152,149 @@ describe("damage changes of other sources", () => {
   });
 });
 
+const POISON = "base_chance_to_poison_on_hit_%";
+const BLEED = "base_chance_to_inflict_bleeding_%";
+const weapon = (stats: Record<string, number> = {}, types: string[] = []): SkillInput => made(part("a", ["Attack", "Hit", ...types], statSet(stats, 100)));
+const chance = (ailment: "Poison" | "Bleeding", condition: string | null = null): SkillChange => ({ kind: "chance", ailment, condition });
+const toLightning = (percent: number): DamageChange => change({ from: "Physical", to: "Lightning", percent });
+
+describe("the damage type for Poison and Bleeding (C36)", () => {
+  it("causes nothing when all the damage is converted to Lightning", () => {
+    // The conversion comes from another source, or from the skill itself.
+    expect(states(facts(weapon({ [POISON]: 20, [BLEED]: 20 }), [toLightning(100)]))).toEqual({ Shock: "yes" });
+    expect(states(facts(weapon({ [POISON]: 20, [BLEED]: 20, [TO_LIGHTNING]: 100 }, ["Lightning"])))).toEqual({ Shock: "yes" });
+    // The chance comes from a support.
+    expect(states(facts(weapon({ [TO_LIGHTNING]: 100 }, ["Lightning"]), [chance("Poison"), chance("Bleeding")]))).toEqual({ Shock: "yes" });
+  });
+
+  it("keeps both when a part of the damage stays Physical", () => {
+    const all = { Shock: "yes", Poison: "yes", Bleeding: "yes" };
+    expect(states(facts(weapon({ [POISON]: 20, [BLEED]: 20 }), [toLightning(99)]))).toEqual(all);
+    expect(states(facts(weapon({ [POISON]: 20, [BLEED]: 20, [TO_LIGHTNING]: 60 }, ["Lightning"])))).toEqual(all);
+    expect(states(facts(weapon({ [TO_LIGHTNING]: 60 }, ["Lightning"]), [chance("Poison"), chance("Bleeding")]))).toEqual(all);
+  });
+
+  it("lets Chaos damage cause Poison but not Bleeding", () => {
+    const toChaos = change({ from: "Physical", to: "Chaos" });
+    expect(states(facts(weapon({ [POISON]: 20, [BLEED]: 20 }), [toChaos]))).toEqual({ Poison: "yes" });
+    expect(states(facts(bolt, [chance("Poison"), change({ to: "Chaos", kind: "gain as extra", percent: 10 })]))).toEqual({ Shock: "yes", Poison: "yes" });
+  });
+
+  it("reads the stat that lets Cold damage cause Bleeding", () => {
+    const stats = { [BLEED]: 20, [TO_COLD]: 100 };
+    expect(states(facts(weapon(stats, ["Cold"])))).toEqual({ Freeze: "yes", Chill: "yes" });
+    expect(states(facts(weapon({ ...stats, cold_damage_can_inflict_bleeding: 1 }, ["Cold"])))).toEqual({ Freeze: "yes", Chill: "yes", Bleeding: "yes" });
+  });
+
+  it("gives 'not known' when the damage type is not clear", () => {
+    const unclear = made(part("a", ["Spell", "Hit", "Chaos"], statSet({ [LIGHTNING]: 5 })), part("b", ["Spell", "Hit", "Chaos"], statSet({})));
+    expect(facts(unclear, [chance("Poison")]).ailments.Poison.state).toBe("not known");
+    // No type and no number of these hits is Physical.
+    expect(facts(unclear, [chance("Bleeding")]).ailments.Bleeding.state).toBe("no");
+    for (const types of [["Physical"], ["Physical", "Chaos"], []]) {
+      const noNumber = made(part("a", ["Spell", "Hit", ...types], statSet({})));
+      expect(facts(noNumber, [chance("Bleeding")]).ailments.Bleeding.state, types.join()).toBe("not known");
+    }
+  });
+});
+
+describe("the other changes of supports", () => {
+  const always = { condition: null };
+  const remove = (damage: DamageType): SkillChange => ({ kind: "remove damage", damage, ...always });
+  const stop = (ailment: Ailment): SkillChange => ({ kind: "stop", ailment, ...always });
+
+  it("adds damage before the conversion of the skill", () => {
+    expect(states(facts(weapon(), [{ kind: "added damage", to: "Fire", ...always }]))).toEqual({ Ignite: "yes" });
+    const converts = weapon({ "active_skill_base_all_damage_%_to_convert_to_cold": 100 }, ["Cold"]);
+    expect(states(facts(converts, [{ kind: "added damage", to: "Fire", ...always }]))).toEqual({ Freeze: "yes", Chill: "yes" });
+  });
+
+  it("removes damage after all gains", () => {
+    expect(states(facts(bolt, [change({ kind: "gain as extra" }), remove("Cold")]))).toEqual({ Shock: "yes" });
+    // The gain from the removed type stays.
+    expect(states(facts(bolt, [change({ kind: "gain as extra" }), remove("Lightning")]))).toEqual({ Freeze: "yes", Chill: "yes" });
+    expect(states(facts(weapon({ [POISON]: 20 }), [remove("Physical")]))).toEqual({});
+  });
+
+  it("stops an ailment also when another support gives it", () => {
+    const stopped = facts(bolt, [change({ kind: "gain as extra" }), stop("Freeze")]);
+    expect(states(stopped)).toEqual({ Shock: "yes", Chill: "yes" });
+    expect(stopped.ailments.Freeze.basis).toBe("stopped");
+    expect(states(facts(weapon(), [{ kind: "cause", ailment: "Chill", note: "Ground.", ...always }, stop("Chill")]))).toEqual({});
+  });
+
+  it("changes only the parts that the support supports", () => {
+    const two = made(part("a", ["Spell", "Hit", "Lightning"], statSet({ [LIGHTNING]: 5 })), part("b", ["Spell", "Hit", "Lightning"], statSet({ [LIGHTNING]: 5 })));
+    const cold = facts(two, [change({ parts: ["b"] })]);
+    expect(states(cold)).toEqual({ Shock: "yes", Freeze: "yes", Chill: "yes" });
+    expect([cold.ailments.Shock.parts, cold.ailments.Freeze.parts]).toEqual([["a"], ["b"]]);
+    expect(facts(two, [{ ...stop("Shock"), parts: ["b"] }]).ailments.Shock).toMatchObject({ state: "yes", parts: ["a"] });
+    expect(facts(two, [{ ...remove("Lightning"), parts: ["a"] }]).ailments.Shock.parts).toEqual(["b"]);
+    expect(states(facts(two, [change({ parts: [] })]))).toEqual({ Shock: "yes" });
+  });
+
+  it("lets another type cause an ailment, swaps the chances, and makes each gain Cold", () => {
+    expect(states(facts(weapon(), [{ kind: "also causes", damage: "Physical", ailment: "Freeze", ...always }]))).toEqual({ Freeze: "yes" });
+    expect(states(facts(weapon({ [BLEED]: 20 }), [{ kind: "swap chances", ...always }]))).toEqual({ Poison: "yes" });
+    expect(states(facts(weapon({ [POISON]: 20 }), [{ kind: "swap chances", ...always }]))).toEqual({ Bleeding: "yes" });
+    // A chance on the target does not move. The base chance of the skill still moves.
+    const onTarget: SkillChange = { kind: "chance", ailment: "Bleeding", onTarget: true, ...always };
+    expect(states(facts(weapon(), [onTarget]))).toEqual({ Bleeding: "yes" });
+    expect(states(facts(weapon(), [onTarget, { kind: "swap chances", ...always }]))).toEqual({ Bleeding: "yes" });
+    expect(states(facts(weapon({ [BLEED]: 20 }), [onTarget, { kind: "swap chances", ...always }]))).toEqual({ Poison: "yes", Bleeding: "yes" });
+    const toCold: SkillChange = { kind: "gains become Cold", ...always };
+    expect(states(facts(weapon(), [change({ from: "Physical", to: "Fire", kind: "gain as extra" }), toCold]))).toEqual({ Freeze: "yes", Chill: "yes" });
+    // A conversion is not a gain.
+    expect(states(facts(weapon(), [change({ from: "Physical", to: "Fire" }), toCold]))).toEqual({ Ignite: "yes" });
+  });
+
+  it("names the condition, and a condition can also remove an ailment", () => {
+    const condition = "You have a Charge.";
+    expect(facts(weapon(), [chance("Poison", condition)]).ailments.Poison).toMatchObject({ state: "yes", basis: "chance", conditions: [condition] });
+    expect(facts(bolt, [{ kind: "stop", ailment: "Shock", condition }]).ailments.Shock).toMatchObject({ state: "yes", conditions: [] });
+  });
+
+  it("makes an ailment of the Minions uncertain for a stop or removed damage, and does not change the hits of the skill", () => {
+    const skill = made(part("a", ["Spell", "Hit", "Fire", "CreatesMinion"], statSet({ spell_minimum_base_fire_damage: 5 })), part("m", ["CreatesMinion"], statSet({})));
+    const minion = made(part("m", ["CreatesMinion"], statSet({})));
+    const minions = { ...always, minionsOnly: true as const };
+    const ignites: SkillChange = { kind: "cause", ailment: "Ignite", note: "The Minions Ignite.", ...minions };
+    expect(facts(minion, [ignites]).ailments.Ignite).toMatchObject({ state: "yes", basis: "reviewed", parts: ["m"] });
+    // The change reaches the part directly, or only through its Minions.
+    for (const over of [always, minions]) {
+      expect(facts(minion, [ignites, { kind: "stop", ailment: "Ignite", ...over }]).ailments.Ignite.state).toBe("not known");
+      expect(facts(minion, [ignites, { kind: "remove damage", damage: "Fire", ...over }]).ailments.Ignite.state).toBe("not known");
+      expect(facts(minion, [ignites, { kind: "stop", ailment: "Shock", ...over }, { kind: "remove damage", damage: "Cold", ...over }]).ailments.Ignite.state).toBe("yes");
+    }
+    const own = facts(skill, [{ kind: "stop", ailment: "Ignite", ...minions }, { kind: "remove damage", damage: "Fire", ...minions }]);
+    expect(own.ailments.Ignite).toMatchObject({ state: "yes", basis: "damage", parts: ["a"] });
+    expect(own.parts[0]!.hits.Fire.state).toBe("yes");
+  });
+
+  it("obeys a stop stat of the skill also for an ailment that its hits do not cause", () => {
+    const chills: SkillChange = { kind: "cause", ailment: "Chill", note: "Ground.", ...always };
+    expect(states(facts(weapon(), [chills]))).toEqual({ Chill: "yes" });
+    expect(facts(weapon({ never_freeze_or_chill: 1 }), [chills]).ailments.Chill.state).toBe("no");
+  });
+
+  it("does not let a support win over a reviewed text that stops the own hits", () => {
+    const decide = (over: object): ReviewedCauses => ({ damage: [], ailments: [{ skillId: "made-up", name: "A", ailments: ["Poison"], decision: "no", condition: null, reason: "Test.", ...over }] });
+    expect(facts(weapon(), [chance("Poison")], decide({})).ailments.Poison.state).toBe("yes");
+    expect(facts(weapon(), [chance("Poison")], decide({ stopsOwnHits: true })).ailments.Poison).toMatchObject({ state: "no", basis: "reviewed", note: "Test." });
+    expect(facts(weapon(), [chance("Bleeding")], decide({ stopsOwnHits: true })).ailments.Bleeding.state).toBe("yes");
+  });
+
+  it("does not keep a reviewed 'yes' that the change can remove", () => {
+    const reviewed: ReviewedCauses = { damage: [], ailments: [{ skillId: "made-up", name: "A", ailments: ["Ignite"], decision: "yes", condition: null, reason: "Test." }] };
+    const two = made(part("a", ["Spell"], statSet({})), part("b", ["Spell"], statSet({})));
+    expect(states(facts(two, [], reviewed))).toEqual({ Ignite: "yes" });
+    expect(facts(two, [stop("Ignite")], reviewed).ailments.Ignite).toMatchObject({ state: "no", basis: "stopped" });
+    expect(facts(two, [{ ...stop("Ignite"), parts: ["a"] }], reviewed).ailments.Ignite.state).toBe("not known");
+    expect(facts(two, [remove("Fire")], reviewed).ailments.Ignite.state).toBe("not known");
+    expect(facts(two, [remove("Cold")], reviewed).ailments.Ignite.state).toBe("yes");
+  });
+});
+
 describe("the skills of the menus", () => {
   let menu: SkillObject[];
   let entries: RawSkillEntries;
@@ -194,6 +337,23 @@ describe("the skills of the menus", () => {
   it("removes Shock from Lightning Arrow and adds Freeze for a conversion of another source", () => {
     const arrow = menu.find(({ displayName }) => displayName === "Lightning Arrow")!;
     expect(states(ailmentFacts(skillInput(arrow, entries), [change({})]))).toEqual({ Freeze: "yes", Chill: "yes" });
+  });
+
+  it("has three skills with a Poison or Bleeding chance, but with no damage of the necessary type in the data", () => {
+    // The C36 rule does not change their result: the data for their damage is not complete.
+    const NEEDS = { Poison: ["Physical", "Chaos"], Bleeding: ["Physical"] } as const;
+    const found = menu.flatMap(({ id, displayName }) => (["Poison", "Bleeding"] as const)
+      .filter((ailment) => {
+        const { state, basis, parts } = all.get(id)!.ailments[ailment];
+        return state === "yes" && basis === "chance" && !all.get(id)!.parts.some((item) => parts.includes(item.id) && NEEDS[ailment].some((type) => item.hits[type].state === "yes"));
+      })
+      .map((ailment) => `${displayName} ${ailment}`));
+    expect(found.sort()).toEqual(["Arohongui's Bloodmoon Bleeding", "Plague Bearer Poison", "Serpent Bearer Poison"]);
+  });
+
+  it("has the field stopsOwnHits only for a reviewed 'no'", () => {
+    const found = AILMENT_DECISIONS.filter(({ stopsOwnHits }) => stopsOwnHits === true);
+    expect(found.map(({ name, ailments, decision }) => [name, ailments, decision])).toEqual([["Cobra Lash", ["Poison"], "no"]]);
   });
 
   it("has a decision for each case that the rule cannot decide", () => {

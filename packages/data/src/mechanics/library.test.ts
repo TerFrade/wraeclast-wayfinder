@@ -18,9 +18,10 @@ const withValue = (id: string, value: number): MechanicRule => {
 };
 
 describe("the mechanics library", () => {
-  it("has only the 13 rules of this phase", () => {
+  it("has only the 19 rules that the engine uses", () => {
     expect(MECHANIC_RULES.map(({ id }) => id)).toEqual([
       "shock", "ignite", "freeze", "chill", "poison", "bleeding", "ailment-stop", "damage-conversion", "damage-gained-as-extra", "skill-part-types", "empower", "glory", "banners",
+      "support-types", "support-categories", "lineage-limit", "global-benefit-limit", "kalguuran-limit", "support-requirement",
     ]);
   });
 
@@ -41,7 +42,7 @@ describe("the mechanics library", () => {
 
   it("finds a changed value in each rule that has values, and names the rule", () => {
     const rules = MECHANIC_RULES.filter(({ values }) => values.length > 0);
-    expect(rules.map(({ id }) => id)).toEqual(["shock", "ignite", "chill", "poison", "bleeding", "banners"]);
+    expect(rules.map(({ id }) => id)).toEqual(["shock", "ignite", "chill", "poison", "bleeding", "banners", "lineage-limit", "kalguuran-limit", "support-requirement"]);
     for (const rule of rules) {
       const problems = checkLibrary([withValue(rule.id, rule.values[0]!.value + 1)], data);
       expect(problems.length, rule.id).toBeGreaterThan(0);
@@ -65,9 +66,25 @@ describe("the mechanics library", () => {
     expect(checkLibrary([conversion], { ...data, skills: {} })[0]).toContain('Rule "Damage conversion": the skill LightningArrowPlayer is not in the data');
   });
 
+  it("checks each level of the Kalguuran limit", () => {
+    const rule = mechanicRule("kalguuran-limit");
+    expect(rule.values.map(({ fromLevel, value }) => [fromLevel, value])).toEqual([[1, 1], [17, 2], [33, 3], [45, 4], [65, 5], [80, 6]]);
+    for (const [n, value] of rule.values.entries()) {
+      for (const changed of [{ ...value, value: value.value + 1 }, { ...value, fromLevel: value.fromLevel! + 1 }]) {
+        expect(checkLibrary([{ ...rule, values: rule.values.map((item, at) => (at === n ? changed : item)) }], data), value.name).toHaveLength(1);
+      }
+    }
+  });
+
+  it("checks the type lists of a support", () => {
+    const rule = mechanicRule("support-types");
+    const wrong = { ...rule, sources: [{ kind: "support type", typeId: "Cooldown", grantedSkillId: "SupportSecondWindPlayerTwo", list: "added_types" } as const] };
+    expect(checkLibrary([wrong], data)).toEqual(['Rule "Support types": the support SupportSecondWindPlayerTwo does not have the type Cooldown in added_types.']);
+  });
+
   it("marks each patch note as a check by hand and quotes it", () => {
     const notes = MECHANIC_RULES.flatMap(sourcesOf).flatMap((source) => (source.kind === "patch notes" ? [source] : []));
-    expect([...new Set(notes.map(({ line }) => line))].sort((a, b) => a - b)).toEqual([1086, 1092, 1094, 1096, 1224, 2041]);
+    expect([...new Set(notes.map(({ line }) => line))].sort((a, b) => a - b)).toEqual([1086, 1092, 1094, 1096, 1224, 2041, 3562]);
     for (const note of notes) {
       expect(note.check).toBe("by hand");
       expect(note.quote.length).toBeGreaterThan(20);
