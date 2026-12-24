@@ -11,7 +11,8 @@ const FORM_ID = "build-choices";
 
 /** The step of the page, and the way back to a finished step. */
 export function Steps({ planner }: { planner: Planner }) {
-  const inForm = planner.view === "form";
+  const { view } = planner;
+  const inForm = view === "form";
   const current = "inline-flex min-h-10 items-center rounded-md bg-accent px-4 text-sm font-semibold text-accent-foreground";
   return (
     <nav aria-label="Steps" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -39,6 +40,10 @@ export function Steps({ planner }: { planner: Planner }) {
             >
               2. Skills
             </Button>
+          ) : view === "guide" ? (
+            <Button type="button" variant="ghost" onClick={onSingleClick(planner.closeGuide)}>
+              2. Skills
+            </Button>
           ) : (
             <span aria-current="step" className={current}>
               2. Skills
@@ -46,7 +51,7 @@ export function Steps({ planner }: { planner: Planner }) {
           )}
         </li>
       </ol>
-      <p className="text-[13px] text-muted-foreground">The guide is not available yet.</p>
+      <p className="text-[13px] text-muted-foreground">Your own guide is not available yet.</p>
     </nav>
   );
 }
@@ -71,6 +76,10 @@ function BuildActions({ planner, statusId }: { planner: Planner; statusId?: stri
           aria-describedby={planner.disabledReason}
         >
           Preview skills
+        </Button>
+      ) : planner.view === "guide" ? (
+        <Button type="button" onClick={onSingleClick(planner.closeGuide)}>
+          Back to skills
         </Button>
       ) : (
         <Button type="button" onClick={onSingleClick(planner.editChoices)}>

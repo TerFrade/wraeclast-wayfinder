@@ -3,8 +3,9 @@ import { BuildNotices } from "./form-parts.js";
 import { SkillName } from "./info-box.js";
 import { PreferencesSection, NeverUseConflicts } from "./preferences-section.js";
 import { AddedMessage, AscendancySkills, disclosureHeader, Preview } from "./preview.js";
+import { onSingleClick } from "./press.js";
 import { SOURCE_NAME, type MainSkillStatus } from "./skill-list.js";
-import { Card, Disclosure, Notice } from "./ui.js";
+import { Button, Card, Disclosure, Notice } from "./ui.js";
 import { VIEW_HEADING_ID, type Planner, type PlannerList } from "./use-planner.js";
 
 function StatusLine({ ok, text }: { ok: boolean; text: string }) {
@@ -51,9 +52,16 @@ export function PreviewSection({ planner, list }: { planner: Planner; list: Plan
   const problems = [...list.conflicts, ...errors.map(({ message }) => message), ...(list.error ? [list.error] : [])];
   return (
     <section aria-labelledby={VIEW_HEADING_ID} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
-      <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="font-display text-2xl font-semibold">
-        Skills
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="font-display text-2xl font-semibold">
+          Skills
+        </h2>
+        {planner.openGuide && (
+          <Button type="button" variant="outline" onClick={onSingleClick(planner.openGuide)}>
+            Open the sample guide
+          </Button>
+        )}
+      </div>
       <div className="empty:hidden [&>*:last-child]:mb-0">
         <BuildNotices notices={planner.notices} />
         {problems.length > 0 && (

@@ -37,6 +37,7 @@ import {
   addPreference,
   addSkill,
   changeChoice,
+  changeGuide,
   chooseAscendancy,
   chooseClass,
   chooseSource,
@@ -44,6 +45,7 @@ import {
   hasMechanic,
   initialState,
   leaveMainSkill,
+  moveHistory,
   moveToNeverUse,
   moveToPreferences,
   removeFromList,
@@ -55,6 +57,8 @@ import {
   setPreferenceWeight,
   setSkillRole,
   showForm,
+  showGuide,
+  showList,
   showMore,
   skillTextLabel,
   startPreview,
@@ -66,7 +70,9 @@ import {
   typeMechanic,
   typeNeverUse,
   typeSkill,
+  viewOfEntry,
   withPatch,
+  type GuideState,
   type Patch,
   type PlannerState,
 } from "./planner-actions.js";
@@ -109,11 +115,7 @@ import {
   type SkillMenus,
 } from "./suggestions.js";
 
-/** The state of the history entry that "Preview skills" makes. */
-const LIST_ENTRY = { view: "list" };
-const isListEntry = (entry: unknown): boolean => (entry as Partial<typeof LIST_ENTRY> | null)?.view === LIST_ENTRY.view;
-
-/** The heading of the form or of the list. A change of the view moves the focus to it. */
+/** The heading of the form, of the list or of the guide. A change of the view moves the focus to it. */
 export const VIEW_HEADING_ID = "view-heading";
 
 const NO_MENUS: SkillMenus = { mainSkillIds: new Set(), labels: new Map(), main: [], additional: [] };
@@ -326,12 +328,14 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   );
 
   // The list has no copy of an old result. In the list, the result always comes from the choices of now.
+  // This is the same in the guide, because the panel there also shows the status of the build.
   const inList = state.view === "list" && data !== undefined;
+  const afterForm = state.view !== "form" && data !== undefined;
   const submission = useMemo(
-    () => (inList ? submissionOf(choices, data) : state.submission),
-    [inList, choices, data, state.submission],
+    () => (afterForm ? submissionOf(choices, data) : state.submission),
+    [afterForm, choices, data, state.submission],
   );
-  const result = inList && submission.status === "ready" ? submission.result : undefined;
+  const result = afterForm && submission.status === "ready" ? submission.result : undefined;
   // The boxes and the form list need the result in the form also. The page makes it only when one of them needs it.
   const resultForBox = useMemo(() => {
     let made: Submission | undefined;
@@ -353,13 +357,13 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     };
   }, [choices, data]);
   const formCombinations = useMemo(() => {
-    const current = inList || combinations === undefined ? undefined : resultForBox();
+    const current = afterForm || combinations === undefined ? undefined : resultForBox();
     if (current === undefined || combinations === undefined || data === undefined || filters === undefined) return undefined;
     const skills = combinationRows(current, listedSkills(current, data, menus.labels), combinations, data, filters);
     return skills.length === 0
       ? undefined
       : { mainSkillId: combinations.mainSkill.id, title: worksWellText(combinations), skills };
-  }, [inList, combinations, resultForBox, data, filters, menus]);
+  }, [afterForm, combinations, resultForBox, data, filters, menus]);
   const listed = useMemo(
     () => (result && data ? listedSkills(result, data, menus.labels) : []),
     [result, data, menus],
@@ -413,36 +417,49 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     neverUse: neverKeys.some((keys) => sameMechanic(keys, key)),
   });
 
-  /** Opens the list when the checks pass. If they do not, the form stays and shows the first problem. */
-  const openList = () => {
+  const leaving = useRef(false);
+  /**
+   * Opens the list when the checks pass. If they do not, the form stays and shows the first problem.
+   * With an entry of the guide, "Forward" opens the guide in the same way.
+   */
+  const openList = (view: "list" | "guide" = "list") => {
     if (data === undefined || disabledReason !== undefined) return;
     const { patch, focus } = startPreview(state, data, menus);
-    apply(patch);
+    apply(patch.view === undefined ? patch : { ...patch, view });
     // The field that loses the focus can commit its text now. So the patch comes first.
     if (focus !== undefined) document.getElementById(focus)?.focus();
-    if (patch.view === "list" && !isListEntry(window.history.state)) window.history.pushState(LIST_ENTRY, "");
+    // After a reload in the guide, the form has the entry of the guide. The page then goes back to the entry of the list.
+    if (patch.view !== undefined && !leaving.current) leaving.current = moveHistory(window.history, view);
   };
 
-  const leaving = useRef(false);
   const nextFocus = useRef<string | null>(null);
   /** Goes back to the form, and then to a field of it. The history does not become longer. */
   const openForm = (field: string | null = null) => {
     nextFocus.current = field;
-    if (!isListEntry(window.history.state)) apply(showForm(submission));
-    // history.back() is not immediate. A second click must not leave the page.
-    else if (!leaving.current) {
-      leaving.current = true;
-      window.history.back();
-    }
+    // The browser does not go back immediately. A second click must not leave the page.
+    if (leaving.current) return;
+    leaving.current = moveHistory(window.history, "form");
+    if (!leaving.current) apply(showForm(submission));
+  };
+  const openGuide = () => {
+    if (leaving.current) return;
+    apply(showGuide());
+    moveHistory(window.history, "guide");
+  };
+  /** Goes back from the guide to the list. */
+  const closeGuide = () => {
+    if (!leaving.current) leaving.current = moveHistory(window.history, "list");
   };
 
   // Without a list of dependencies, the listener always has the state of the last render.
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
       leaving.current = false;
-      if (!isListEntry(event.state)) {
-        if (state.view === "list") apply(showForm(submission));
-      } else if (state.view === "form") openList();
+      const view = viewOfEntry(event.state);
+      if (view === state.view) return;
+      if (view === "form") apply(showForm(submission));
+      else if (state.view === "form") openList(view);
+      else apply(view === "list" ? showList() : showGuide());
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -499,6 +516,9 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     disabledReason,
     view: state.view,
     editChoices: () => openForm(),
+    /** undefined when the page data has no sample guides. */
+    openGuide: data?.sampleGuides && openGuide,
+    closeGuide,
     status: buildStatus(snapshot.status, submission, blocked),
     errors: submission.status === "invalid" ? submission.errors : [],
     /** The committed main skill. A name without a record has no information box. */
@@ -536,7 +556,16 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       mechanic: (name: string) =>
         data && filters ? mechanicInfo(name, mainSkillId, { data, filters, labels: menus.labels }) : null,
     },
-    /** The skill list. undefined while the page shows the form. */
+    /** The sample guide. undefined while the page shows a different view. It does not use the choices of the player. */
+    guide:
+      state.view === "guide" && data?.sampleGuides
+        ? {
+            samples: data.sampleGuides,
+            ...state.guide,
+            change: (change: Partial<GuideState>) => update((previous) => changeGuide(previous, change)),
+          }
+        : undefined,
+    /** The skill list. undefined while the page shows the form or the guide. */
     list: !inList
       ? undefined
       : {
@@ -779,3 +808,4 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
 
 export type Planner = ReturnType<typeof usePlanner>;
 export type PlannerList = NonNullable<Planner["list"]>;
+export type PlannerGuide = NonNullable<Planner["guide"]>;

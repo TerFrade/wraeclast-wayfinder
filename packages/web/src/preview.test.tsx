@@ -111,15 +111,24 @@ describe("the steps, the panel and the bar", () => {
   const form = html({ ...stateWith(arc), view: "form" });
   const list = listPage(arc);
 
-  it("shows the position, and has no button for a guide", () => {
+  it("shows the position, and says that the player has no guide of their own yet", () => {
     expect(form).toMatch(/<span aria-current="step"[^>]*>1\. Your choices<\/span>/);
     expect(form).toMatch(/<button[^>]*type="submit"[^>]*form="build-choices"[^>]*>2\. Skills<\/button>/);
     expect(list).toMatch(/<button[^>]*>1\. Your choices<\/button>/);
     expect(list).toMatch(/<span aria-current="step"[^>]*>2\. Skills<\/span>/);
     for (const page of [form, list]) {
-      expect(text(page)).toContain("The guide is not available yet.");
-      expect(page).not.toMatch(/<button[^>]*>[^<]*guide/i);
+      expect(text(page)).toContain("Your own guide is not available yet.");
+      expect(page).not.toMatch(/<button[^>]*>3\./);
     }
+  });
+
+  it("has the button for the sample guide on the list, also with a conflict, and not on the form", () => {
+    const button = /<button[^>]*data-variant="outline"[^>]*>Open the sample guide<\/button>/;
+    expect(list).toMatch(button);
+    const conflict = listPage({ ...arc, neverUse: ["Lightning"], preferences: [] });
+    expect(conflict).not.toContain('id="list-heading"');
+    expect(conflict).toMatch(button);
+    expect(form).not.toContain("sample guide");
   });
 
   it("disables step 2 and the button only for a reason that the page shows", () => {
@@ -724,13 +733,14 @@ describe("a skill with no listed weapon requirement", () => {
       expect(reasonIn(fieldsOf(page), NOT_CHECKED), name).toContain("text-warning");
       expect(panelOf(page), name).toContain(NOT_CHECKED);
       expect(text(page), name).not.toContain("Requires: ");
-      const rowOf = (choices: Partial<BuildChoices>, skill: string) => rowsOf(listPage({ ...base, ...choices }, all)).find((row) => row.name === skill)!.text;
-      expect(rowOf(equipment, name), name).toContain(UNKNOWN);
-      expect(rowOf(equipment, name), name).not.toContain("Requires: ");
+      const rows = rowsOf(listPage({ ...base, ...equipment }, all));
+      const rowOf = (skill: string) => rows.find((row) => row.name === skill)!.text;
+      expect(rowOf(name), name).toContain(UNKNOWN);
+      expect(rowOf(name), name).not.toContain("Requires: ");
       expect(planner(stateWith({ ...base, ...equipment, mainSkill: name })).list!.mainSkill!.weapon, name).toEqual({ ok: false, text: UNKNOWN });
       expect(boxOf(equipment, name), name).toContain("Needs Requires: Armoured Shield");
       // It is not known if a "Shield" is a Thrown Shield.
-      expect(rowOf(equipment, "Shield Throw"), name).toContain("Requires: Bucklers, ");
+      expect(rowOf("Shield Throw"), name).toContain("Requires: Bucklers, ");
     }
     // A Buckler does not meet the need.
     const buckler = planner(stateWith({ ...base, weapon: "Two Hand Maces", offHand: "Buckler", mainSkill: "Shield Wall" }));

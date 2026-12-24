@@ -6,12 +6,14 @@ import {
   addPreference,
   addSkill,
   changeChoice,
+  changeGuide,
   chooseAscendancy,
   chooseClass,
   chooseSource,
   commitMainSkill,
   initialState,
   mainSkillChoice,
+  moveHistory,
   removeFromList,
   removePreference,
   removeSkill,
@@ -20,15 +22,19 @@ import {
   setPreferenceWeight,
   setSkillRole,
   showForm,
+  showGuide,
+  showList,
   showMore,
   startPreview,
   submissionOf,
   switchCharacter,
   toggleMechanicFilter,
   toggleOtherAscendancies,
+  viewOfEntry,
   withPatch,
   type Patch,
   type PlannerState,
+  type View,
 } from "./planner-actions.js";
 import { blockedMainSkillNames, mechanicKey, skillMenus, uniqueVariantNames } from "./suggestions.js";
 
@@ -359,5 +365,87 @@ describe("actions on selected choices", () => {
       switchCharacter(state, { characterClass: "Witch", ascendancy: "Infernalist" }),
     ])
       expect(patch.submission?.status).toBe(expected);
+  });
+});
+
+describe("the sample guide", () => {
+  it("opens and closes with the same choices, filters and open groups", () => {
+    const list = after(
+      after(stateWith({ mainSkill: "Arc", preferences: [{ mechanic: "Lightning", weight: "high" }] }, { view: "list" }), (state) =>
+        toggleMechanicFilter(state, "Lightning"),
+      ),
+      (state) => setGroupOpen(state, "none", true),
+    );
+    expect(list.list).toMatchObject({ filters: { mechanics: ["Lightning"] }, open: { none: true } });
+    const guide = after(list, showGuide);
+    expect(guide).toEqual({ ...list, view: "guide" });
+    expect(after(guide, showList)).toEqual(list);
+    expect(after(guide, () => showForm(guide.submission)).choices).toBe(list.choices);
+  });
+
+  it("keeps the other selections when one changes, and does not change the choices or the list", () => {
+    const start = stateWith({ mainSkill: "Arc" }, { view: "guide" });
+    const changed = after(after(start, (state) => changeGuide(state, { sampleId: "cyclone" })), (state) => changeGuide(state, { act: 2 }));
+    expect(changed).toEqual({ ...start, guide: { sampleId: "cyclone", act: 2, tab: "setup" } });
+  });
+});
+
+describe("the browser history", () => {
+  /** The entries of a browser tab. go() is immediate here. */
+  const historyWith = (entries: unknown[], index = entries.length - 1) => {
+    const made = {
+      entries,
+      index,
+      get state() {
+        return made.entries[made.index];
+      },
+      pushState(state: unknown) {
+        made.entries = [...made.entries.slice(0, made.index + 1), state];
+        made.index += 1;
+      },
+      go(steps = 0) {
+        made.index += steps;
+      },
+    };
+    return made;
+  };
+  const views = (history: ReturnType<typeof historyWith>): View[] => history.entries.map(viewOfEntry);
+
+  it("reads the view of an entry", () => {
+    expect([null, undefined, {}, { view: "tree" }, { view: "list" }, { view: "guide" }].map(viewOfEntry)).toEqual([
+      "form",
+      "form",
+      "form",
+      "form",
+      "list",
+      "guide",
+    ]);
+  });
+
+  it("makes one entry for each view, and goes back over them", () => {
+    const history = historyWith([null]);
+    expect(moveHistory(history, "list")).toBe(false);
+    expect(moveHistory(history, "guide")).toBe(false);
+    expect(views(history)).toEqual(["form", "list", "guide"]);
+    // "Back to skills", then the guide again.
+    expect(moveHistory(history, "list")).toBe(true);
+    expect(history.index).toBe(1);
+    moveHistory(history, "guide");
+    expect(views(history)).toEqual(["form", "list", "guide"]);
+    // Step 1 in the guide goes over the list.
+    expect(moveHistory(history, "form")).toBe(true);
+    expect(history.index).toBe(0);
+  });
+
+  it("uses the entries that are there after a reload in the guide or in the list", () => {
+    const guide = historyWith([null, { view: "list" }, { view: "guide" }]);
+    // The page shows the form. "Preview skills" goes to the entry of the list.
+    expect(moveHistory(guide, "list")).toBe(true);
+    expect(guide.index).toBe(1);
+    expect(guide.entries).toHaveLength(3);
+    const list = historyWith([null, { view: "list" }]);
+    expect(moveHistory(list, "list")).toBe(false);
+    expect(list).toMatchObject({ index: 1 });
+    expect(list.entries).toHaveLength(2);
   });
 });

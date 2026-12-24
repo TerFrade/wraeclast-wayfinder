@@ -1,4 +1,5 @@
 import { makeFilters } from "../blueprint/filters.js";
+import { buildSampleGuides, loadSampleGuideData } from "../guide/sample-guides.js";
 import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
@@ -68,5 +69,6 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
     }]),
     uncutGemSources,
     skillSources: [...skillSourcesOf(buildSourceEvidence(set, objects), objects.skills, ascendancyLinks, itemSources)],
+    sampleGuides: buildSampleGuides(loadSampleGuideData(set, objects, weaponData)),
   };
 }

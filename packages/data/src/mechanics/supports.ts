@@ -221,6 +221,8 @@ export interface SkillSetup {
   supports: readonly SupportRecord[];
   /** The number of support sockets, 0 to 5. */
   sockets?: number;
+  /** The weapon type IDs that the player uses for the skill. Without them, the text of some supports stays "not known". */
+  weapons?: readonly string[];
 }
 
 export type Character = { level?: number } & Partial<Record<Attribute, number>>;
@@ -235,22 +237,38 @@ function dependOnMinions(parts: readonly TypedPart[], supports: readonly Support
   return supports.filter((one) => one.minions.state !== "yes" && withAnswer(one, "no") !== withAnswer(one, "yes"));
 }
 
-/** The supports whose types fit, but whose text asks for more than the types can show. */
-function limitedByText(skill: TypedSkill, set: SetResult): readonly { supportId: string; name: string; reason: string }[] {
-  // The types that let the support in are also the types that can prove its text: of the skill, or of its Minions.
-  const typesOf = ({ id, onlyMinions }: SupportedPart): readonly string[] => { const part = skill.parts.find((one) => one.id === id)!; return (onlyMinions ? part.minionTypes : part.types) ?? []; };
-  return TEXT_LIMIT_DECISIONS.filter(({ supportId, provenBy }) => set.parts.get(supportId)?.some((part) => provenBy !== undefined && typesOf(part).includes(provenBy)) === false);
+interface TextLimit {
+  supportId: string;
+  name: string;
+  state: "no" | "not known";
+  reason: string;
 }
 
-export function canSupport(skill: TypedSkill, supports: readonly SupportRecord[]): CanSupportCheck {
+/** The supports whose types fit, but whose text asks for more than the types and the weapons show. */
+function limitedByText(skill: TypedSkill, set: SetResult, weapons: readonly string[]): readonly TextLimit[] {
+  // The types that let the support in are also the types that can prove its text: of the skill, or of its Minions.
+  const typesOf = ({ id, onlyMinions }: SupportedPart): readonly string[] => { const part = skill.parts.find((one) => one.id === id)!; return (onlyMinions ? part.minionTypes : part.types) ?? []; };
+  return TEXT_LIMIT_DECISIONS.flatMap(({ supportId, name, provenBy, weapons: allowed, reason }): TextLimit[] => {
+    const parts = set.parts.get(supportId);
+    if (parts === undefined || parts.some((part) => provenBy !== undefined && typesOf(part).includes(provenBy))) return [];
+    if (allowed === undefined || weapons.length === 0) return [{ supportId, name, state: "not known", reason }];
+    const wrong = weapons.filter((weapon) => !allowed.includes(weapon));
+    if (wrong.length === 0) return [];
+    return [{ supportId, name, state: wrong.length === weapons.length ? "no" : "not known", reason: `${reason} These given weapons do not fit: ${list(wrong)}.` }];
+  });
+}
+
+export function canSupport(skill: TypedSkill, supports: readonly SupportRecord[], weapons: readonly string[] = []): CanSupportCheck {
   const ones = unique(supports);
   const set = canSupportSet(skill.parts, ones);
   const names = (ids: readonly string[]): string => list(ids.map((id) => nameOf(ones, id)));
   const base = { rule: "Can support" as const, skillId: skill.id, set, source: TYPE_SOURCE };
   if (ones.length === 0) return { ...base, state: "yes", label: VERIFIED, reason: "The skill has no support.", supportIds: [], help: [] };
   if (set.state === "yes") {
-    const limited = limitedByText(skill, set);
-    if (limited.length > 0) return { ...base, state: "not known", label: UNVERIFIED, reason: `The types of the skill fit. ${limited.map(({ name, reason }) => `${name}: ${reason}`).join(" ")}`, supportIds: limited.map(({ supportId }) => supportId), help: [] };
+    const limits = limitedByText(skill, set, weapons);
+    const state = allOf(limits.map((limit) => limit.state));
+    const limited = limits.filter((limit) => limit.state === state);
+    if (limited.length > 0) return { ...base, state, label: state === "no" ? VERIFIED : UNVERIFIED, reason: `The types of the skill fit. ${limited.map(({ name, reason }) => `${name}: ${reason}`).join(" ")}`, supportIds: limited.map(({ supportId }) => supportId), help: [] };
     const byMinions = ones.filter(({ id }) => set.parts.get(id)!.every(({ onlyMinions }) => onlyMinions));
     const order = ones.length > 1 ? ` Order: ${set.order.map((id) => nameOf(ones, id)).join(", then ")}.` : "";
     const parts = new Set([...set.parts.values()].flat().map(({ id }) => id));
@@ -272,7 +290,7 @@ export function canSupport(skill: TypedSkill, supports: readonly SupportRecord[]
   const lines = help.flatMap(({ id, alone, stoppedBy, letInBy }) => {
     const name = nameOf(ones, id);
     const [minion] = dependOnMinions(skill.parts, ones.filter((one) => one.id === id));
-    if (stoppedBy.length > 0) return [`${name} ${canSupport(skill, ones.filter((one) => one.id === id)).state === "yes" ? "can support the skill alone, but not" : "cannot support the skill"} with ${names(stoppedBy)}.`];
+    if (stoppedBy.length > 0) return [`${name} ${canSupport(skill, ones.filter((one) => one.id === id), weapons).state === "yes" ? "can support the skill alone, but not" : "cannot support the skill"} with ${names(stoppedBy)}.`];
     if (letInBy.length > 0) return [`${name} cannot support the skill alone, but its types fit with ${names(letInBy)}.`];
     if (minion !== undefined) return [`${name} needs the types of the Minions. ${minion.minions.reason}`];
     return alone === "no" ? [`${name} cannot support the skill: its types do not fit.`] : [];
@@ -475,7 +493,7 @@ export function checkSetups(setups: readonly SkillSetup[], character: Character 
   for (const attribute of ATTRIBUTES) if (character[attribute] !== undefined && !isWhole(character[attribute], 0, Infinity)) throw new Error(`${attribute} must be a whole number of 0 or more, not ${character[attribute]}.`);
   const uses = usesOf(setups);
   const checks: Check[] = [
-    ...setups.flatMap((setup) => [canSupport(setup.skill, setup.supports), categoryCheck(setup), socketCheck(setup)]),
+    ...setups.flatMap((setup) => [canSupport(setup.skill, setup.supports, setup.weapons), categoryCheck(setup), socketCheck(setup)]),
     lineageCheck(uses),
     globalBenefitCheck(uses, globalBenefits),
     kalguuranCheck(uses, character.level),
@@ -584,10 +602,10 @@ function factsOf(skill: SkillInput, effects: readonly Effect[], reviewed: Review
 
 /**
  * What the skill causes with its supports. The supports must be able to support the skill together. If not, the function gives only the reason.
- * An effect that is not known makes a result "not known" when the result depends on it.
+ * An effect that is not known makes a result "not known" when the result depends on it. "weapons" is the list of SkillSetup.
  */
-export function factsWithSupports(skill: SkillInput, typed: TypedSkill, supports: readonly SupportRecord[], reviewed: ReviewedCauses = REVIEWED_CAUSES, decisions: readonly DamageChangeDecision[] = DAMAGE_CHANGE_DECISIONS): FactsWithSupports {
-  const check = canSupport(typed, supports);
+export function factsWithSupports(skill: SkillInput, typed: TypedSkill, supports: readonly SupportRecord[], reviewed: ReviewedCauses = REVIEWED_CAUSES, decisions: readonly DamageChangeDecision[] = DAMAGE_CHANGE_DECISIONS, weapons: readonly string[] = []): FactsWithSupports {
+  const check = canSupport(typed, supports, weapons);
   if (check.state !== "yes") return { canSupport: check, facts: null };
   const reaches = (id: string): SupportedPart[] => [...check.set.parts.get(id)!, ...(check.set.possibleMinionParts.get(id) ?? []).map((part) => ({ id: part, onlyMinions: true }))];
   /** Does a support of this part, or each stat set of the part itself, have one of these stats? "inSets": only the stat sets with this stat count. */

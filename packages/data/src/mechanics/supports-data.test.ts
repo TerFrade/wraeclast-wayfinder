@@ -1,7 +1,7 @@
 // The support rules with the pinned data. All these tests are in one file, because the data loads one time for each file.
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildObjects } from "../objects/build.js";
-import type { SkillObject } from "../objects/schemas.js";
+import type { SkillObject, WeaponTypeObject } from "../objects/schemas.js";
 import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile, type LoadedSnapshotSet } from "../set.js";
 import { AILMENTS, ailmentFacts, skillInput, type Ailment, type RawSkillEntries, type SkillFacts, type State } from "./ailments.js";
 import { readSupportTables, supportRecords, typedSkill, type SupportTables } from "./load-supports.js";
@@ -18,13 +18,14 @@ let set: LoadedSnapshotSet;
 let tables: SupportTables;
 let records: SupportRecord[];
 let skills: SkillObject[];
+let weaponTypes: WeaponTypeObject[];
 let entries: RawSkillEntries;
 
 beforeAll(() => {
   set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
   tables = readSupportTables(set);
   records = supportRecords(tables);
-  skills = buildObjects(set).skills;
+  ({ skills, weaponTypes } = buildObjects(set));
   entries = readSkillEntries(set);
 }, 60_000);
 
@@ -535,6 +536,41 @@ describe("the ailments of a skill with its supports", () => {
     expect(can("Boneshatter", "Considered Casting").state).toBe("no");
   });
 
+  it("uses the weapons of the setup for the supports that need a Bladed weapon", () => {
+    const withWeapons = (skill: string, name: string, ...weapons: string[]): Check => checkSetups([{ ...setup(skill, name), weapons }]).checks.find(({ rule }) => rule === "Can support")!;
+    const bladed = ["One Hand Sword", "Two Hand Sword", "One Hand Axe", "Two Hand Axe", "Dagger"];
+    const known = weaponTypes.map(({ id }) => id);
+    expect(known).toEqual(expect.arrayContaining(bladed));
+    for (const name of ["Sharpened Blades", "Wind Blades", "Frenzied Slicing"]) {
+      expect(known.filter((weapon) => withWeapons("SkillGemRendingDash", name, weapon).state === "yes").sort(), name).toEqual([...bladed].sort());
+      expect(known.filter((weapon) => withWeapons("SkillGemRendingDash", name, weapon).state === "not known"), name).toEqual([]);
+      expect(withWeapons("SkillGemRendingDash", name, "One Hand Sword", "Dagger"), name).toMatchObject({ state: "yes", label: "VERIFIED DATA" });
+      const mace = withWeapons("SkillGemRendingDash", name, "One Hand Mace");
+      expect(mace, name).toMatchObject({ state: "no", label: "VERIFIED DATA", supportIds: [supportOf(name).id] });
+      expect(mace.reason).toContain("These given weapons do not fit: One Hand Mace.");
+      expect(withWeapons("SkillGemRendingDash", name, "One Hand Mace", "Wand").state, name).toBe("no");
+      expect(withWeapons("SkillGemRendingDash", name, "One Hand Sword", "One Hand Mace"), name).toMatchObject({ state: "not known", label: "UNVERIFIED" });
+      expect(withWeapons("SkillGemRendingDash", name).state, name).toBe("not known");
+      // The weapon does not repair the types.
+      expect(withWeapons("Fireball", name, "Dagger").state, name).toBe("no");
+    }
+    // "no" is stronger than "not known", and the reason names only its support.
+    const both = canSupport(setup("Shockwave Totem").skill, ["Desperation", "Sharpened Blades"].map(supportOf), ["One Hand Mace"]);
+    expect(both).toMatchObject({ state: "no", supportIds: [supportOf("Sharpened Blades").id] });
+    expect(factsWithSupports(skillInput(skillOf("SkillGemRendingDash"), entries), setup("SkillGemRendingDash").skill, [supportOf("Sharpened Blades")], undefined, undefined, ["Dagger"]).facts).not.toBeNull();
+  });
+
+  it("does not change the answer of any other support with a weapon", () => {
+    const bladed = ["Sharpened Blades", "Wind Blades", "Frenzied Slicing"];
+    const others = records.filter(({ name }) => !bladed.includes(name));
+    for (const skill of ["SkillGemRendingDash", "Fireball", "Shockwave Totem"].map((name) => setup(name).skill)) {
+      for (const record of others) {
+        const without = canSupport(skill, [record]);
+        for (const weapon of ["Two Hand Sword", "One Hand Mace"]) expect(canSupport(skill, [record], [weapon]), `${skill.name}: ${record.id}`).toEqual(without);
+      }
+    }
+  });
+
   it("does not know if Sin's Lament adds Cold to projectiles that cannot Fork", () => {
     // The projectiles of Cluster Trap have the stat. Its explosion is not a projectile and does not have it.
     for (const name of ["Explosive Grenade", "Shield Throw", "Cluster Trap"]) {
@@ -563,7 +599,7 @@ describe("the ailments of a skill with its supports", () => {
 });
 
 describe("the command-line tool", () => {
-  const run = (...argv: string[]): string => report(argv, () => ({ skills, entries, records }));
+  const run = (...argv: string[]): string => report(argv, () => ({ skills, weaponTypes, entries, records }));
   it("shows one line for each check, the ailments and the last line", () => {
     const lines = run("--skill", "Boneshatter", "--with", "Cold Attunement, Biting Frost I", "--sockets", "2", "--level", "20", "--int", "10").trimEnd().split("\n");
     const place = lines.indexOf("");
@@ -603,7 +639,22 @@ describe("the command-line tool", () => {
       expect(() => readArguments(["--skill", "A", option, "5", option, "0"]), option).toThrow(`${option} can occur only one time`);
       expect(() => readArguments(["--skill", "A", option, "5", "--skill", "B", option, "5"]), option).toThrow(`${option} can occur only one time`);
     }
-    expect(readArguments(["--skill", "A", "--with", "x", "--with", "y,z", "--skill", "B"]).requests).toEqual([{ skill: "A", supports: ["x", "y", "z"] }, { skill: "B", supports: [] }]);
+    expect(readArguments(["--skill", "A", "--with", "x", "--with", "y,z", "--skill", "B"]).requests).toEqual([{ skill: "A", supports: ["x", "y", "z"], weapons: [] }, { skill: "B", supports: [], weapons: [] }]);
+  });
+
+  it("uses --weapon for the skill before it, and stops for an unknown name", () => {
+    const states = (...argv: string[]): string[] => run(...argv).split("\n").filter((line) => line.includes("Can support (")).map((line) => line.slice(0, 9).trim());
+    const dash = ["--skill", "SkillGemRendingDash", "--with", "Sharpened Blades"];
+    expect(states(...dash)).toEqual(["not known"]);
+    expect(states(...dash, "--weapon", "Two Hand Sword", ...dash)).toEqual(["yes", "not known"]);
+    expect(states(...dash, "--weapon", "Two Hand Mace")).toEqual(["no"]);
+    expect(states(...dash, "--weapon", "Dagger, one hand maces")).toEqual(["not known"]);
+    expect(states(...dash, "--weapon", "Dagger", "--weapon", "One Hand Sword")).toEqual(["yes"]);
+    // The ailments use the same weapon.
+    expect(run(...dash)).toContain('is not given, because "Can support" is "not known"');
+    expect(run(...dash, "--weapon", "Dagger")).not.toContain("is not given, because");
+    expect(() => run(...dash, "--weapon", "Dagger,Swrod")).toThrow('No weapon has the name or the ID "Swrod"');
+    expect(() => readArguments(["--weapon", "Dagger", "--skill", "A"])).toThrow("--weapon must come after --skill");
   });
 
   it("uses --sockets for the skill before it", () => {
@@ -615,6 +666,6 @@ describe("the command-line tool", () => {
     expect(states(...nova, ...bone, "--sockets", "1")).toEqual(["not known", "yes"]);
     expect(() => readArguments(["--skill", "A", "--sockets", "0", "--with", "x", "--sockets", "2"])).toThrow("--sockets can occur only one time for each --skill");
     expect(() => readArguments(["--sockets", "1", "--skill", "A"])).toThrow("--sockets must come after --skill");
-    expect(() => readArguments([])).toThrow("--with and --sockets belong to the --skill before them.");
+    expect(() => readArguments([])).toThrow("--with, --weapon and --sockets belong to the --skill before them.");
   });
 });
