@@ -1,8 +1,8 @@
-import { Check, ChevronDown, Info } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import type { SampleAct, SampleCheck, SampleSkill, SampleSupport } from "../../data/src/guide/sample-guide-schema.js";
-import { disclosureHeader } from "./preview.js";
-import { Badge, Card, Chip, Disclosure, Notice } from "./ui.js";
+import { Part as InfoPart, SampleName, titleClass, useCloseInfoBox } from "./info-box.js";
+import { Badge, Card, Chip, Notice } from "./ui.js";
 import { VIEW_HEADING_ID, type PlannerGuide } from "./use-planner.js";
 
 const TABS = [
@@ -39,85 +39,98 @@ function Selection<T extends string | number>({
   );
 }
 
-function Lines({ name, lines }: { name: string; lines: readonly string[] }) {
+const gemLevelText = ({ gemLevel }: SampleSkill): string => `Gem level ${gemLevel} or higher`;
+
+function InfoLines({ title, lines }: { title: string; lines: readonly string[] }) {
   return (
-    <div className="space-y-1">
-      <dt className="font-semibold text-foreground">{name}</dt>
+    <InfoPart title={title}>
       {lines.map((line) => (
-        <dd key={line} className="text-foreground-soft">
-          {line}
-        </dd>
+        <p key={line}>{line}</p>
       ))}
-    </div>
+    </InfoPart>
+  );
+}
+
+/** The content of the information box for a support of the sample. */
+export function SupportInfoContent({ support: { name, gains, costs, howItWorks } }: { support: SampleSupport }) {
+  return (
+    <>
+      <h3 className={titleClass}>{name}</h3>
+      {gains.length > 0 && <InfoLines title="Gains" lines={gains} />}
+      <InfoLines title="Costs" lines={costs.length > 0 ? costs : ["No cost in the game text."]} />
+      {howItWorks.length > 0 && <InfoLines title="How it works" lines={howItWorks} />}
+    </>
+  );
+}
+
+/** The content of the information box for a skill of the sample. */
+export function SampleSkillInfoContent({ skill }: { skill: SampleSkill }) {
+  return (
+    <>
+      <h3 className={titleClass}>{skill.name}</h3>
+      <p>{gemLevelText(skill)}</p>
+      <InfoLines title="Description" lines={skill.descriptions} />
+    </>
+  );
+}
+
+/**
+ * The line from the name of the skill to one socket. The horizontal part is at the middle of the first text line: the top
+ * padding (20 px, or 8 px from 640 px) and half of the 20 px line height. The space between the sockets is padding, so the
+ * vertical part has no gap. At the last socket, the vertical part ends at the horizontal part.
+ */
+const branch =
+  "relative pt-5 pl-8 before:absolute before:top-0 before:left-2 before:w-px before:bg-muted-foreground not-last:before:bottom-0 last:before:h-[30px] after:absolute after:top-[29px] after:left-2 after:h-px after:w-4 after:bg-muted-foreground sm:pt-2 sm:last:before:h-[18px] sm:after:top-[17px]";
+
+/** The lines beside "or" are decoration. They fade at the outer ends. */
+const orDivider =
+  "flex w-16 shrink-0 items-center gap-2 text-sm font-semibold text-muted-foreground before:h-px before:flex-1 before:bg-linear-to-r before:from-transparent before:to-muted-foreground after:h-px after:flex-1 after:bg-linear-to-l after:from-transparent after:to-muted-foreground";
+
+/** Only a screen reader gets the label. The order shows which support is the first choice. */
+function Support({ label, support }: { label: string; support: SampleSupport }) {
+  return (
+    <p className="min-w-0">
+      <span className="sr-only">{label}</span>{" "}
+      <SampleName name={support.name} content={<SupportInfoContent support={support} />} />
+    </p>
   );
 }
 
 /** The badges beside the name of a skill are larger than the other badges of the page. */
-const titleBadge = "min-h-[26px] font-sans text-[15px]";
-
-function Support({ label, support: { name, gains, costs, howItWorks } }: { label: string; support: SampleSupport }) {
-  return (
-    <div className="min-w-0 space-y-2">
-      <p>
-        <span className="block text-[13px] text-muted-foreground">{label}</span>
-        <span className="font-semibold text-foreground">{name}</span>
-      </p>
-      <dl className="space-y-2 text-[13px]">
-        {gains.length > 0 && <Lines name="Gains" lines={gains} />}
-        <Lines name="Costs" lines={costs.length > 0 ? costs : ["No cost in the game text."]} />
-        {howItWorks.length > 0 && <Lines name="How it works" lines={howItWorks} />}
-      </dl>
-    </div>
-  );
-}
-
-/** The lines beside "or" are decoration. They fade at the outer ends. They are horizontal when the supports are above each other. */
-const orDivider =
-  "flex items-center gap-3 text-sm font-semibold text-muted-foreground before:h-px before:flex-1 before:bg-linear-to-r before:from-transparent before:to-muted-foreground after:h-px after:flex-1 after:bg-linear-to-l after:from-transparent after:to-muted-foreground sm:flex-col sm:gap-2 sm:before:h-auto sm:before:w-px sm:before:bg-linear-to-b sm:after:h-auto sm:after:w-px sm:after:bg-linear-to-t";
+const titleBadge = "min-h-[26px] text-[15px]";
 
 function Skill({ skill }: { skill: SampleSkill }) {
-  const sockets = skill.supports.length;
   return (
-    <Disclosure open className="bg-card shadow-card">
-      <summary className={disclosureHeader}>
-        {/* The margin puts the arrow in the middle of the first line of the name, also when the row wraps. */}
-        <ChevronDown
-          className="mt-1.5 size-4 shrink-0 -rotate-90 self-start text-muted-foreground group-open:rotate-0"
-          aria-hidden="true"
-        />
-        <h3 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 font-display text-[22px] leading-7">{skill.name}</span>
-          <Badge tone="accent" className={titleBadge}>
-            {skill.role === "main" ? "Main skill" : "Second skill"}
-          </Badge>
-          {skill.temporary !== null && <Badge className={titleBadge}>Temporary</Badge>}
-          <span className="font-sans text-[15px] font-normal text-muted-foreground">Gem level {skill.gemLevel} or higher</span>
+    <div className="space-y-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="min-w-0">
+          <SampleName
+            name={skill.name}
+            content={<SampleSkillInfoContent skill={skill} />}
+            className="text-[22px] leading-7"
+          />
         </h3>
-      </summary>
-      {/* The space at the top keeps the focus outline of the title row off the text. */}
-      <div className="space-y-4 pb-5 pt-3">
-        {skill.descriptions.map((text) => (
-          <p key={text} className="text-sm text-foreground-soft">
-            {text}
-          </p>
-        ))}
-        <p className="text-sm">
-          This skill has {sockets} support sockets. Use one support in each socket.
-        </p>
-        <ul aria-label={`Supports of ${skill.name}`} className="space-y-3">
-          {skill.supports.map(({ first, alternative }, index) => (
-            <li key={first.id} className="space-y-3 rounded-md bg-muted p-4">
-              <h4 className="font-semibold">Support socket {index + 1}</h4>
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-4">
-                <Support label="First choice" support={first} />
-                <p className={orDivider}>or</p>
-                <Support label="Alternative" support={alternative} />
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Badge tone="accent" className={titleBadge}>
+          {skill.role === "main" ? "Main skill" : "Second skill"}
+        </Badge>
+        {skill.temporary !== null && <Badge className={titleBadge}>Temporary</Badge>}
+        <span className="text-[15px] text-muted-foreground">{gemLevelText(skill)}</span>
       </div>
-    </Disclosure>
+      {/* From 640 px, the sockets share three columns, so each "or" is in one line. The longest name sets the width of a column. */}
+      <ul
+        aria-label={`Supports of ${skill.name}`}
+        className="sm:grid sm:grid-cols-[auto_4rem_auto] sm:justify-start sm:gap-x-9"
+      >
+        {skill.supports.map(({ first, alternative }, index) => (
+          <li key={first.id} className={`grid items-start gap-y-1 sm:col-span-full sm:grid-cols-subgrid ${branch}`}>
+            <p className="sr-only">Socket {index + 1}</p>
+            <Support label="First choice" support={first} />
+            <p className={orDivider}>or</p>
+            <Support label="Alternative" support={alternative} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -173,20 +186,28 @@ function CheckRow({ check: { rule, state, text } }: { check: SampleCheck }) {
   );
 }
 
-function Setup({ act }: { act: SampleAct }) {
+function Skills({ act }: { act: SampleAct }) {
+  return (
+    <>
+      <p className="text-sm text-foreground-soft">
+        The setup near the end of Act {act.act}. Each line is one support socket: use the first choice, or the alternative
+        after it. Select a name to see its details.
+      </p>
+      {/* More space between the skills than inside a skill. */}
+      <div className="space-y-8 pt-2">
+        {act.skills.map((skill) => (
+          <Skill key={skill.id} skill={skill} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** The parts below the first card. */
+function SetupDetails({ act }: { act: SampleAct }) {
   const temporary = act.skills.flatMap((skill) => (skill.temporary === null ? [] : [{ name: skill.name, text: skill.temporary }]));
   return (
     <>
-      <section aria-label={`Skills of Act ${act.act}`} className="space-y-4">
-        <p className="text-sm text-foreground-soft">
-          The first choice is a start. The alternative can change how the skill plays. These choices do not come from a
-          damage calculation.
-        </p>
-        {act.skills.map((skill) => (
-          // The key has the act, so that each part is open at the start.
-          <Skill key={`${act.act} ${skill.id}`} skill={skill} />
-        ))}
-      </section>
       <Part title="How the skills work together">
         <p>{act.together.text}</p>
         {act.together.quotes.map(({ skill, text }) => (
@@ -204,7 +225,7 @@ function Setup({ act }: { act: SampleAct }) {
       <Part title="Checks">
         <p>
           These rules were checked for each combination of the choices. A &quot;Yes&quot; does not say that the build is
-          strong.
+          strong. The choices do not come from a damage calculation.
         </p>
         <ul className="space-y-3">
           {act.checks.map((check) => (
@@ -218,12 +239,13 @@ function Setup({ act }: { act: SampleAct }) {
 
 /**
  * The sample guide. The build of the page data made and checked its texts.
- * It has no information box, because the box uses the choices of the player.
+ * Its names open the information box with the texts of the sample. The box does not use the choices of the player.
  */
 export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
   const { samples, sampleId, tab, change } = guide;
   const sample = samples.find(({ id }) => id === sampleId) ?? samples[0]!;
   const act = sample.acts.find((one) => one.act === guide.act) ?? sample.acts[0]!;
+  useCloseInfoBox(`${sample.id} ${act.act} ${tab}`);
   return (
     <section aria-labelledby={VIEW_HEADING_ID} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="font-display text-2xl font-semibold">
@@ -251,23 +273,15 @@ export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
           </div>
         </dl>
         <Selection name="Part of the guide" value={tab} options={TABS} onChange={(value) => change({ tab: value })} />
-        <div className="space-y-2">
-          <Selection
-            name="Act"
-            value={act.act}
-            options={sample.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
-            onChange={(value) => change({ act: value })}
-          />
-          <p className="text-[13px] text-muted-foreground">Each act shows the setup near the end of that act.</p>
-        </div>
+        <Selection
+          name="Act"
+          value={act.act}
+          options={sample.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
+          onChange={(value) => change({ act: value })}
+        />
+        {tab === "tree" ? <p className="text-sm">The passive tree is not available yet.</p> : <Skills act={act} />}
       </Card>
-      {tab === "tree" ? (
-        <Card>
-          <p className="text-sm">The passive tree is not available yet.</p>
-        </Card>
-      ) : (
-        <Setup act={act} />
-      )}
+      {tab === "setup" && <SetupDetails act={act} />}
     </section>
   );
 }

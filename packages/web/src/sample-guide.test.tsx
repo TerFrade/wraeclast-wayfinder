@@ -2,9 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { App } from "./app.js";
 import { initialChoices } from "./form.js";
+import { InfoContent } from "./info-box.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import { initialState, type GuideState, type PlannerState } from "./planner-actions.js";
-import { SampleGuideView } from "./sample-guide.js";
+import { SampleGuideView, SampleSkillInfoContent, SupportInfoContent } from "./sample-guide.js";
+import type { Planner } from "./use-planner.js";
 
 const data = loadLocalPreviewData();
 const samples = data.sampleGuides!;
@@ -32,12 +34,18 @@ const text = (markup: string) =>
     .replace(/\s+/g, " ");
 const contentOf = (markup: string) => markup.match(/<section aria-labelledby="view-heading".*?(?=<aside)/s)![0];
 const pressed = (markup: string) => [...markup.matchAll(/<button[^>]*aria-pressed="true"[^>]*><svg.*?<\/button>/gs)].map(([button]) => text(button).trim());
-/** The skills of the page: the text of the header, and the text of each support row. */
+const buttonsOf = (markup: string) => [...markup.matchAll(/<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/gs)].map((match) => text(match[1]!).trim());
+/** The first card of the page. */
+const cardOf = (markup: string) => markup.slice(markup.indexOf('aria-label="Sample"'), markup.indexOf(">How the skills work together<"));
+/** The skills in the first card: the text of the title row, and the text of each socket line. */
 const skillsOf = (markup: string) =>
-  [...markup.matchAll(/<details[^>]*open="".*?<\/details>/gs)].map(([skill]) => ({
-    header: text(skill.match(/<summary.*?<\/summary>/s)![0]).trim(),
+  [...cardOf(markup).matchAll(/<h3.*?<\/ul>/gs)].map(([skill]) => ({
+    markup: skill,
+    title: text(skill.slice(0, skill.indexOf("<ul"))).trim(),
     rows: [...skill.matchAll(/<li.*?<\/li>/gs)].map(([row]) => text(row).trim()),
   }));
+const acts = samples.flatMap((sample) => sample.acts.map((act) => ({ sampleId: sample.id, act: act.act, record: act })));
+const allSupports = [...new Map(acts.flatMap(({ record }) => record.skills.flatMap(({ supports }) => supports.flatMap(({ first, alternative }) => [first, alternative]))).map((support) => [support.id, support])).values()];
 const every = samples.flatMap(({ id, acts }) => acts.flatMap(({ act }) => (["setup", "tree"] as const).map((tab) => ({ sampleId: id, act, tab }))));
 
 describe("the sample guide", () => {
@@ -71,7 +79,7 @@ describe("the sample guide", () => {
   it("shows the class, the weapon, the skills and both supports of each row", () => {
     const names = (sampleId: string, act: number) => {
       const skills = skillsOf(view({ sampleId, act }));
-      return skills.map(({ header, rows }) => [header, ...rows.map((row) => [row.match(/^Support socket \d First choice (.*?) (?:Gains|Costs)/)![1], row.match(/ or Alternative (.*?) (?:Gains|Costs)/)![1]].join(" / "))]);
+      return skills.map(({ title, rows }) => [title, ...rows.map((row) => row.match(/^Socket \d First choice (.*) or Alternative (.*)$/)!.slice(1).join(" / "))]);
     };
     expect(names("spark", 1)).toEqual([
       ["Spark Main skill Gem level 1 or higher", "Arcane Surge / Unleash", "Controlled Destruction / Chain I"],
@@ -93,30 +101,97 @@ describe("the sample guide", () => {
     expect(text(view({ sampleId: "cyclone" }))).toContain("Class Duelist Weapon Two Hand Sword");
   });
 
-  it("shows the gains, the costs and how a support works in its row", () => {
-    const [spark, wall] = skillsOf(view());
-    expect(spark!.rows[0]).toBe(
-      "Support socket 1 First choice Arcane Surge Gains Gain Arcane Surge after Spending a total of 40% of your Maximum Mana on Supported Skills Costs No cost in the game text. or " +
-        "Alternative Unleash Gains Supported Skills Repeat 1 time per Seal broken Costs Supported Skills deal 50% less Damage when Repeating Cost multiplier: 150% " +
-        "How it works Supported Skills have a maximum of 2 Seals Supported Spells gain a Seal every 200% of cast time",
-    );
-    // Fortress I has no gain, so the row has no heading for it.
-    expect(wall!.rows[1]).toMatch(/Alternative Fortress I Costs Supported Skills deal 40% less damage with Hits How it works Walls from/);
+  it("shows both skills and all eight supports in the first card, without a dropdown", () => {
+    for (const { sampleId, act, record } of acts) {
+      const markup = view({ sampleId, act });
+      expect(markup).not.toMatch(/<details|<summary/);
+      const skills = skillsOf(markup);
+      expect(skills).toHaveLength(2);
+      const names = record.skills.flatMap((skill) => [skill.name, ...skill.supports.flatMap(({ first, alternative }) => [first.name, alternative.name])]);
+      expect(names).toHaveLength(10);
+      // Each name is a button that opens the box, and the page has no other such button.
+      expect(buttonsOf(cardOf(markup))).toEqual(names);
+      expect(buttonsOf(markup)).toEqual(names);
+      expect(text(cardOf(markup))).toContain(
+        `The setup near the end of Act ${act}. Each line is one support socket: use the first choice, or the alternative after it. Select a name to see its details.`,
+      );
+      expect(text(markup)).not.toMatch(/Each act shows|The first choice is a start|support sockets/);
+    }
   });
 
-  it("shows each pair of supports as one socket, and says one time what the choices are", () => {
-    for (const { sampleId, act, tab } of every) {
-      if (tab === "tree") continue;
-      const markup = view({ sampleId, act });
-      const skills = [...markup.matchAll(/<details.*?<\/details>/gs)].map(([skill]) => skill);
-      expect(skills).toHaveLength(2);
-      for (const skill of skills) {
-        expect([...skill.matchAll(/<h4[^>]*>(.*?)<\/h4>/gs)].map((match) => text(match[1]!))).toEqual([1, 2].map((socket) => `Support socket ${socket}`));
-        expect(text(skill)).toContain("This skill has 2 support sockets. Use one support in each socket. Support socket 1 First choice");
-        // The lines beside "or" are only CSS.
-        expect(skill.match(/<p[^>]*>or<\/p>/g)).toHaveLength(2);
+  it("gives each support its socket and its label at each width", () => {
+    for (const { sampleId, act } of acts) {
+      for (const { markup, rows } of skillsOf(view({ sampleId, act }))) {
+        expect(rows.map((row) => row.match(/^Socket \d/)![0])).toEqual(["Socket 1", "Socket 2"]);
+        // The branch lines replace the visible name of the socket. A screen reader still gets it.
+        expect([...markup.matchAll(/<p class="sr-only">(.*?)<\/p>/g)].map((match) => match[1])).toEqual(["Socket 1", "Socket 2"]);
+        // The order shows which support is the first choice. Only a screen reader gets the labels.
+        expect([...markup.matchAll(/<span class="sr-only">(.*?)<\/span>/g)].map((match) => match[1])).toEqual(["First choice", "Alternative", "First choice", "Alternative"]);
+        expect(text(markup.replaceAll(/<(p|span) class="sr-only">.*?<\/\1>/g, ""))).not.toMatch(/Socket|First choice|Alternative/);
+        // The sockets share the columns of the list, so each "or" is in one line.
+        expect(markup).toMatch(/<ul [^>]*class="[^"]*sm:grid-cols-\[auto_4rem_auto\]/);
+        expect(markup.match(/<li class="[^"]*sm:grid-cols-subgrid/g)).toHaveLength(2);
+        // The lines beside "or" are only CSS, and they are horizontal at each width.
+        const dividers = [...markup.matchAll(/<p class="([^"]*)">or<\/p>/g)].map((match) => match[1]!);
+        expect(dividers).toHaveLength(2);
+        for (const divider of dividers) expect(divider).not.toContain("sm:");
       }
-      expect(text(markup).split("The first choice is a start. The alternative can change how the skill plays. These choices do not come from a damage calculation.")).toHaveLength(2);
+    }
+  });
+
+  it("draws the branch lines only with CSS, for each number of sockets", () => {
+    const [sample] = samples;
+    const [act] = sample!.acts;
+    const [main] = act!.skills;
+    for (const count of [1, 2, 3, 5]) {
+      const supports = Array.from({ length: count }, (_, index) => {
+        const { first, alternative } = main!.supports[index % 2]!;
+        return { first: { ...first, id: `${first.id} ${index}` }, alternative };
+      });
+      const changed = [{ ...sample!, acts: [{ ...act!, skills: [{ ...main!, supports }] }] }];
+      const [skill] = skillsOf(view({ samples: changed } as Partial<GuideState>));
+      expect(skill!.rows.map((row) => row.match(/^Socket \d/)![0])).toEqual(supports.map((_, index) => `Socket ${index + 1}`));
+      const lines = [...skill!.markup.matchAll(/<li class="([^"]*)">(.*?)<\/li>/gs)];
+      expect(lines).toHaveLength(count);
+      // The same rule applies to each socket, and CSS finds the last one.
+      expect(new Set(lines.map((match) => match[1])).size).toBe(1);
+      expect(lines[0]![1]).toMatch(/not-last:before:bottom-0 last:before:h-/);
+      expect(lines[0]![1]).toMatch(/after:h-px after:w-4 after:bg-/);
+      // No element for a line: a socket has only its name, the two supports and "or".
+      for (const line of lines) expect(line[2]!.match(/<(?!\/|span|button)\w+/g)).toEqual(["<p", "<p", "<p", "<p"]);
+    }
+  });
+
+  it("does not skip a heading level", () => {
+    for (const guide of every) {
+      const levels = [...view(guide).matchAll(/<h(\d)/g)].map((match) => Number(match[1]));
+      expect(levels[0]).toBe(2);
+      levels.slice(1).forEach((level, index) => expect(level - levels[index]!).toBeLessThanOrEqual(1));
+    }
+  });
+
+  it("shows each gain, cost and explanation of all supports in the box", () => {
+    expect(allSupports).toHaveLength(27);
+    for (const support of allSupports) {
+      const box = renderToStaticMarkup(<SupportInfoContent support={support} />);
+      const { name, gains, costs, howItWorks } = support;
+      const parts = [
+        ...(gains.length > 0 ? ["Gains", ...gains] : []),
+        "Costs",
+        ...(costs.length > 0 ? costs : ["No cost in the game text."]),
+        ...(howItWorks.length > 0 ? ["How it works", ...howItWorks] : []),
+      ];
+      expect(text(box).trim(), name).toBe([name, ...parts].join(" ").replace(/\s+/g, " "));
+    }
+    // The data has each case: no gain, no cost and no explanation.
+    for (const key of ["gains", "costs", "howItWorks"] as const) expect(allSupports.some((support) => support[key].length === 0), key).toBe(true);
+  });
+
+  it("shows the gem level and each description of a skill in the box", () => {
+    for (const skill of acts.flatMap(({ record }) => record.skills)) {
+      expect(skill.descriptions.length, skill.name).toBeGreaterThan(0);
+      const box = renderToStaticMarkup(<SampleSkillInfoContent skill={skill} />);
+      expect(text(box).trim()).toBe([skill.name, `Gem level ${skill.gemLevel} or higher`, "Description", ...skill.descriptions].join(" ").replace(/\s+/g, " "));
     }
   });
 
@@ -128,7 +203,7 @@ describe("the sample guide", () => {
       expect(checks).toHaveLength(8);
       expect(checks.filter((row) => / Yes /.test(row))).toHaveLength(7);
       expect(checks.filter((row) => / Not known /.test(row))).toEqual([expect.stringMatching(/Attribute requirement Not known The first choices need \d+/)]);
-      expect(text(content)).toContain('for each combination of the choices. A "Yes" does not say that the build is strong.');
+      expect(text(content)).toContain('for each combination of the choices. A "Yes" does not say that the build is strong. The choices do not come from a damage calculation.');
       expect(text(content)).toContain("How the skills work together");
       expect(text(content)).toContain("The game text of");
     }
@@ -148,18 +223,22 @@ describe("the sample guide", () => {
   it("shows only the notice of the tree in the tab Tree", () => {
     const markup = view({ tab: "tree" });
     expect(text(markup)).toContain("The passive tree is not available yet.");
-    expect(skillsOf(markup)).toEqual([]);
+    expect(buttonsOf(markup)).toEqual([]);
+    expect(text(markup)).not.toContain("First choice");
     expect(text(markup)).not.toContain("Checks");
   });
 
-  it("does not use the choices of the player, and has no name that opens the information box", () => {
+  it("does not use the choices of the player, on the page and in the box", () => {
     const other = { mainSkill: "Ice Strike", weapon: "Quarterstaves", characterClass: "Monk" };
-    for (const guide of every) {
-      const content = view(guide);
-      // The only buttons are the selections.
-      expect(content.match(/<button/g)).toHaveLength(6);
-      expect(content.match(/<button[^>]*aria-pressed/g)).toHaveLength(6);
-    }
+    // The box of a sample name must not read the information about the build of the player.
+    const info = new Proxy({} as Planner["info"], {
+      get: () => {
+        throw new Error("The box used the build of the player.");
+      },
+    });
+    const box = <SupportInfoContent support={allSupports[0]!} />;
+    expect(renderToStaticMarkup(<InfoContent target={{ kind: "sample", content: box }} info={info} />)).toBe(renderToStaticMarkup(box));
+    expect(() => renderToStaticMarkup(<InfoContent target={{ kind: "skill", id: "any" }} info={info} />)).toThrow("used the build of the player");
     // The page gives the view only its samples and selections, so one page with other choices is sufficient.
     const guide = { sampleId: "cyclone", act: 2 };
     const markup = page(guide, other);

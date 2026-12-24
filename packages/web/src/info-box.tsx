@@ -7,7 +7,11 @@ import { causeText, NO_DEFINITION, NO_DESCRIPTION } from "./skill-info.js";
 import { Badge, Chip } from "./ui.js";
 import type { Planner } from "./use-planner.js";
 
-type InfoTarget = { kind: "skill"; id: string } | { kind: "mechanic"; name: string };
+/** For "sample", the name itself gives the content. The other two get it from the build of the player. */
+type InfoTarget =
+  | { kind: "skill"; id: string }
+  | { kind: "mechanic"; name: string }
+  | { kind: "sample"; content: ReactNode };
 
 interface InfoPayload {
   target: InfoTarget;
@@ -49,6 +53,13 @@ export function SkillName({ id, name, className }: { id: string | null; name: st
 /** The name of a mechanic. It opens the information box. */
 export const MechanicName = ({ name }: { name: string }) => (
   <InfoName target={{ kind: "mechanic", name }}>{name}</InfoName>
+);
+
+/** A name in the sample guide. The box shows only the given content, so it does not use the choices of the player. */
+export const SampleName = ({ name, content, className }: { name: string; content: ReactNode; className?: string }) => (
+  <InfoName target={{ kind: "sample", content }} className={className ?? ""}>
+    {name}
+  </InfoName>
 );
 
 /**
@@ -107,7 +118,8 @@ export function MechanicChip({
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+/** A part of the box with a title. */
+export function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1">
       <h4 className="font-sans text-[13px] font-semibold text-foreground">{title}</h4>
@@ -118,7 +130,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 const CAUSED = new Intl.ListFormat("en-GB");
 
-const titleClass = "font-display text-base font-bold text-foreground [overflow-wrap:anywhere]";
+export const titleClass = "font-display text-base font-bold text-foreground [overflow-wrap:anywhere]";
 
 export function SkillInfoContent({ info }: { info: NonNullable<ReturnType<Planner["info"]["skill"]>> }) {
   const alone = info.causes.filter(({ conditions }) => conditions.length === 0);
@@ -255,7 +267,8 @@ export function MechanicInfoContent({ info }: { info: NonNullable<ReturnType<Pla
   );
 }
 
-function InfoContent({ target, info }: { target: InfoTarget; info: Planner["info"] }) {
+export function InfoContent({ target, info }: { target: InfoTarget; info: Planner["info"] }) {
+  if (target.kind === "sample") return target.content;
   if (target.kind === "skill") {
     const skill = info.skill(target.id);
     return skill && <SkillInfoContent info={skill} />;
@@ -264,11 +277,16 @@ function InfoContent({ target, info }: { target: InfoTarget; info: Planner["info
   return mechanic && <MechanicInfoContent info={mechanic} />;
 }
 
-/** The information box. A change of the view closes it, because the name that opened it goes away. */
-export function InfoBox({ info, view }: { info: Planner["info"]; view: View }) {
+/** Closes the box when the shown part of the page changes. The name that opened it can go away, or stay with other content. */
+export function useCloseInfoBox(shown: string) {
   useEffect(() => {
     if (infoHandle.isOpen) infoHandle.close();
-  }, [view]);
+  }, [shown]);
+}
+
+/** The information box. */
+export function InfoBox({ info, view }: { info: Planner["info"]; view: View }) {
+  useCloseInfoBox(view);
   return (
     <Popover.Root
       handle={infoHandle}

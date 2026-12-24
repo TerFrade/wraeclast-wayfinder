@@ -733,13 +733,14 @@ describe("a skill with no listed weapon requirement", () => {
       expect(reasonIn(fieldsOf(page), NOT_CHECKED), name).toContain("text-warning");
       expect(panelOf(page), name).toContain(NOT_CHECKED);
       expect(text(page), name).not.toContain("Requires: ");
-      const rowOf = (choices: Partial<BuildChoices>, skill: string) => rowsOf(listPage({ ...base, ...choices }, all)).find((row) => row.name === skill)!.text;
-      expect(rowOf(equipment, name), name).toContain(UNKNOWN);
-      expect(rowOf(equipment, name), name).not.toContain("Requires: ");
+      const rows = rowsOf(listPage({ ...base, ...equipment }, all));
+      const rowOf = (skill: string) => rows.find((row) => row.name === skill)!.text;
+      expect(rowOf(name), name).toContain(UNKNOWN);
+      expect(rowOf(name), name).not.toContain("Requires: ");
       expect(planner(stateWith({ ...base, ...equipment, mainSkill: name })).list!.mainSkill!.weapon, name).toEqual({ ok: false, text: UNKNOWN });
       expect(boxOf(equipment, name), name).toContain("Needs Requires: Armoured Shield");
       // It is not known if a "Shield" is a Thrown Shield.
-      expect(rowOf(equipment, "Shield Throw"), name).toContain("Requires: Bucklers, ");
+      expect(rowOf("Shield Throw"), name).toContain("Requires: Bucklers, ");
     }
     // A Buckler does not meet the need.
     const buckler = planner(stateWith({ ...base, weapon: "Two Hand Maces", offHand: "Buckler", mainSkill: "Shield Wall" }));
