@@ -311,6 +311,16 @@ export interface SkillList {
   hasTextMatch: boolean;
 }
 
+/** The ascendancy rule of the list. An added skill always stays. */
+export const withoutOtherAscendancies = (skills: readonly ListedSkill[], { otherAscendancies }: Pick<ListFilters, "otherAscendancies">): ListedSkill[] =>
+  skills.filter((skill) => otherAscendancies || !isOther(skill));
+const isOther = ({ added, needs }: ListedSkill) => needs.length > 0 && !added;
+
+const appliedRequirements = ({ requirements }: PreviewResult["ranking"]) => requirements.filter(({ applied }) => applied);
+/** The page shows a list only when a choice makes one and the choices leave a skill. */
+export const makesList = ({ ranking }: PreviewResult): boolean =>
+  (usedPreferences(ranking).length > 0 || appliedRequirements(ranking).length > 0) && ranking.rows.length > 0;
+
 const NO_FILTER_RESULT = "No skill matches these filters. Change a filter.";
 const ONLY_OTHER_ASCENDANCIES = "Each skill that is left needs a different ascendancy.";
 
@@ -323,18 +333,17 @@ export function makeSkillList(
   const { ranking, blueprint } = result;
   const used = usedPreferences(ranking);
   const filters = currentFilters(chosen, ranking);
-  const must = ranking.requirements.filter(({ applied }) => applied).map(({ requestedName }) => requestedName);
+  const must = appliedRequirements(ranking).map(({ requestedName }) => requestedName);
   const matches = ({ row }: ListedSkill, name: string) => row.matches.some(({ preference }) => preference === name);
   const passes = (skill: ListedSkill) =>
     filters.mechanics.every((name) => matches(skill, name)) &&
     (filters.source === "all" || skill.source === filters.source);
-  const isOther = ({ added, needs }: ListedSkill) => needs.length > 0 && !added;
 
   // The ascendancy rule comes first. The numbers on the filter buttons count the skills that it leaves.
-  const allowed = skills.filter((skill) => filters.otherAscendancies || !isOther(skill));
+  const allowed = withoutOtherAscendancies(skills, filters);
   const groups = skillGroups(allowed.filter(passes), ranking, must);
   const total = groups.reduce((sum, group) => sum + group.skills.length, 0);
-  const hasList = (used.length > 0 || must.length > 0) && skills.length > 0;
+  const hasList = makesList(result);
   const hasFullMatch = allowed.some(({ row }) => row.matches.length === used.length);
   return {
     hasList,

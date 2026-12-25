@@ -5,7 +5,7 @@ import type { MappedIntent } from "../intent/map.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { DECISION_ENTRIES } from "../tags/decisions.js";
 import type { makeFilters } from "./filters.js";
-import { byText, scopedTarget, type Target } from "./rules.js";
+import { buildMatchSource, byText, scopedTarget, type Target } from "./rules.js";
 
 /** The snapshot for which the reasons in DECISION_ENTRIES were reviewed. */
 const REVIEWED_SNAPSHOT = "repoe-poe2@a81cb43314612d1f577f0ad08f413cc8a6f92f64";
@@ -41,12 +41,12 @@ export interface RuleProblem {
   kind: SkillRule["kind"];
   mechanic: string;
   /**
-   * How the data shows the mechanic. "tag", "decision" and "text" mean that the skill has it.
+   * How the data shows the mechanic. "tag", "build", "decision" and "text" mean that the skill has it. "build" is a build tag from a value of the data. A build tag from the skill text is "text".
    * For "Never use", "uses", "mention" and "unsure" mean that the skill stays in a list with a warning.
    * For "Must", "uses" means that the skill uses the mechanic but does not have it as its own mechanic,
    * "unsure" means that the data does not show it for certain, and "none" means that the skill does not have it.
    */
-  evidence: "tag" | "decision" | "text" | "uses" | "mention" | "unsure" | "none";
+  evidence: "tag" | "build" | "decision" | "text" | "uses" | "mention" | "unsure" | "none";
   /** The reviewed reason of a tag decision. null when there is none for this snapshot. */
   reason: string | null;
   /** The player must change a choice before the preview can give a result. */
@@ -57,7 +57,7 @@ export interface RuleProblem {
 export function ruleProblems(
   { skill, label, role }: { skill: SkillObject; label: string; role: SkillRole },
   rules: readonly SkillRule[],
-  filters: Pick<ReturnType<typeof makeFilters>, "excluded" | "warned" | "meets" | "hasTag" | "decision">,
+  filters: Pick<ReturnType<typeof makeFilters>, "excluded" | "warned" | "meets" | "hasTag" | "decision" | "buildTagFact">,
   snapshotId: string,
 ): RuleProblem[] {
   return rules.flatMap(({ kind, mechanic, target }): RuleProblem[] => {
@@ -72,7 +72,8 @@ export function ruleProblems(
       const decision = filters.decision(skill, target);
       return problem(decision === "unsure" || decision === "uses" ? decision : "none");
     }
-    if (filters.excluded(skill, target)) return problem(filters.hasTag(skill, target) ? "tag" : byText(target) ? "text" : "decision", role === "main" || role === "required");
+    const fact = filters.buildTagFact(skill, target);
+    if (filters.excluded(skill, target)) return problem(filters.hasTag(skill, target) ? "tag" : fact !== null && buildMatchSource(fact) === "data" ? "build" : fact !== null || byText(target) ? "text" : "decision", role === "main" || role === "required");
     if (filters.decision(skill, target) === "unsure") return problem("unsure");
     if (filters.warned(skill, target)) return problem(filters.decision(skill, target) === "uses" ? "uses" : "mention");
     return [];

@@ -399,7 +399,7 @@ describe("output", () => {
       execFileSync(process.execPath, ["--import", "tsx", join(here, "blueprint-cli.ts"), "--file", join(fixtures, "lightning-bow.json"), "--allow-unverified", ...args], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const json = run("--json");
     expect(run("--json")).toBe(json);
-    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.3");
+    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.4");
     expect(run()).toContain('Weapon: "Bow" (must use) -> Bows [ID Bow] [used]');
     expect(() => run("--tpo")).toThrow(/Unknown option: --tpo/);
   }, 120_000);

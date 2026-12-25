@@ -197,8 +197,11 @@ describe("build preview transport", () => {
     const { weaponTexts: _weaponTexts, ...noTexts } = wire;
     expect(() => readPreviewData(noTexts)).toThrow(/no weapon texts/);
     expect(readPreviewData({ ...noTexts, schemaVersion: "3.1" }).weaponTexts.size).toBe(0);
+    const { buildTags: _buildTags, ...noBuildTags } = wire;
+    expect(() => readPreviewData(noBuildTags)).toThrow(/no build tags/);
+    expect(readPreviewData({ ...noBuildTags, schemaVersion: "3.1" }).rules.buildTags).toBeUndefined();
     const { sampleGuides: _sampleGuides, ...noGuides } = wire;
-    expect(wire.schemaVersion).toBe("3.9");
+    expect(wire.schemaVersion).toBe("3.10");
     expect(() => readPreviewData(noGuides)).toThrow(/no sample guides/);
     expect(readPreviewData({ ...noGuides, schemaVersion: "3.1" }).sampleGuides).toBeUndefined();
     const { campaign: _campaign, ...noCampaign } = wire;

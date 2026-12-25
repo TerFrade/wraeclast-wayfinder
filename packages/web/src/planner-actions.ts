@@ -12,6 +12,7 @@ import {
   mapChoices,
   mechanicKey,
   reconcileSkillChoices,
+  knownName,
   ruleName,
   sameMechanic,
   sameSkill,
@@ -239,9 +240,9 @@ export function addPreference(
   data: PreviewData | undefined,
 ): Patch {
   const { preferences } = state.choices;
-  const mechanic = name.trim();
-  if (!mechanic) return { draftError: "Choose a mechanic first." };
+  if (!name.trim()) return { draftError: "Choose a mechanic first." };
   if (data === undefined) return {};
+  const mechanic = knownName(name, data);
   const key = mechanicKey(mechanic, data);
   const never = state.choices.neverUse.find((item) => sameMechanic(mechanicKey(item, data), key));
   if (never !== undefined) return { draftError: `${never} is in “Never use”.` };

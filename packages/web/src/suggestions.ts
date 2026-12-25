@@ -1,9 +1,15 @@
 import { mapIntent, type Mapped } from "../../data/src/intent/map.js";
 import { isMechanicTagName, type Blueprint } from "../../data/src/blueprint/blueprint.js";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { BUILD_TAGS, buildTagName } from "../../data/src/build-tags/definitions.js";
+import type { BuildMatchSource } from "../../data/src/build-tags/facts.js";
+import { isGeneralWord } from "../../data/src/build-tags/general-words.js";
+import { EMPTY_FIELD_KEYWORDS, groupOf, groupPlace, type BuildTagGroupName } from "../../data/src/build-tags/groups.js";
+import { searchWordsOf } from "../../data/src/build-tags/search-words.js";
 import { AILMENTS } from "../../data/src/mechanics/ailments.js";
 import {
   ailmentOf,
+  buildMatchSource,
   byText,
   canBeRule,
   mechanicTagIds,
@@ -16,10 +22,11 @@ import {
 import { reviewedDecisionReason } from "../../data/src/blueprint/skill-rules.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
+import { compareNames } from "../../data/src/name-order.js";
 import { offeredEffects, tagsInName } from "../../data/src/preview/effect-names.js";
 import { skillOptionLabels } from "../../data/src/preview/skill-labels.js";
 import { offeredSkills } from "../../data/src/preview/skill-visibility.js";
-import { EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
+import { BUILD_SOURCE_LABEL, EVIDENCE_LABEL, type Ranking, type RankRow } from "../../data/src/rank/rank.js";
 import { additionalSkillDescriptions, ascendancyNote, compareOptions, type SkillOption } from "./additional-skills.js";
 import { initialChoices, toBuildIntent, type BuildChoices, type SkillSelection } from "./form.js";
 
@@ -235,13 +242,25 @@ function mappedKey(match: Mapped, data: PreviewData): string[] {
 }
 
 /**
+ * The name that the page saves for a typed name. A different word for a known name (decision 3 of D-126), or a build tag in
+ * other capital letters, gives the name of the search. Each other text stays as the player typed it.
+ */
+export function knownName(name: string, data: PreviewData): string {
+  const typed = name.trim();
+  const match = typed === "" ? undefined : mapMechanics([typed], data)[0];
+  if (match?.status !== "resolved" || (match.rule !== "synonym" && match.rule !== "build-tag")) return typed;
+  return mechanicSearch(data).search.find(({ key }) => key[0] === `id:${match.resolvedId}`)?.name ?? typed;
+}
+
+/**
  * The name of a mechanic in a "Must" or a "Never use". null when the engine cannot check the mechanic for each skill.
  * A mechanic with one skill tag gets the name of that tag, so that "projectiles" shows as "Projectile".
  */
 export function ruleName(name: string, data: PreviewData): string | null {
   const match = name.trim() === "" ? undefined : mapMechanics([name], data)[0];
   if (match === undefined || !canBeRule(match, data.objects)) return null;
-  const { tagIds } = targetOf(match, data.objects);
+  const { tagIds, buildTagId } = targetOf(match, data.objects);
+  if (buildTagId !== undefined) return buildTagName(buildTagId);
   const tag = tagIds.length === 1 ? data.objects.tags.find(({ id }) => id === tagIds[0]) : undefined;
   return tag?.display ?? name.trim();
 }
@@ -265,8 +284,8 @@ export interface MechanicCheck {
   isModifier: boolean;
   /** The name can be a "Must" or a "Never use". */
   canBeRule: boolean;
-  /** Some skills match the tag by a decision on their text, not by the tag. */
-  someByText: boolean;
+  /** The skills that match by their text: for a tag by a decision on the text, for a build tag by a word or a reviewed text. */
+  byText: "none" | "some" | "all";
   /** The skills in the menus that match by the rule of the ranking. */
   skills: number;
   /** The tags, the keyword or the modifier that the name means. */
@@ -279,7 +298,7 @@ export interface MechanicCheck {
 
 /** What each mechanic name does to the score. The target and the match come from the ranking rules (blueprint/rules.ts). */
 export function checkMechanics(names: readonly string[], data: PreviewData): MechanicCheck[] {
-  const { listed, matchOf, effectProblem } = makeFilters(data.objects, data.rules);
+  const { listed, matchOf, buildTagFact, effectProblem } = makeFilters(data.objects, data.rules);
   const { refusal } = offeredSkills(data.objects.skills, data);
   // Only a skill that names the keyword can match by text. This keeps the check of many names fast.
   const skillsByKeyword = new Map<string, typeof listed>();
@@ -293,9 +312,12 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
     const name = names[index]!;
     const target = targetOf(match, data.objects);
     const isModifier = match.rule === "modifier";
-    const kind: Evidence = isModifier ? "effect" : ailmentOf(target) !== null ? "causes" : byText(target) ? "text" : "tag";
+    const kind: Evidence = isModifier ? "effect" : target.buildTagId !== undefined ? "build" : ailmentOf(target) !== null ? "causes" : byText(target) ? "text" : "tag";
     const skills = kind === "text" ? (skillsByKeyword.get(target.keywordId!) ?? []) : listed;
     const matching = skills.filter((skill) => matchOf(skill, kind, target) !== null);
+    const isByText = (skill: (typeof listed)[number]): boolean =>
+      kind === "build" ? buildMatchSource(buildTagFact(skill, target)!) === "text" : kind === "tag" && matchOf(skill, kind, target) !== "tag";
+    const byTextCount = matching.filter(isByText).length;
     const known = match.status === "resolved" || isMechanicTagName(name, data.objects);
     return {
       name,
@@ -303,7 +325,7 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
       key: mappedKey(match, data),
       canBeRule: canBeRule(match, data.objects),
       evidence: matching.length > 0 ? kind : null,
-      someByText: kind === "tag" && matching.some((skill) => matchOf(skill, kind, target) !== "tag"),
+      byText: byTextCount === 0 ? "none" : byTextCount === matching.length ? "all" : "some",
       known,
       skills: matching.filter((skill) => refusal(skill) === null).length,
       target,
@@ -318,8 +340,34 @@ export function checkMechanics(names: readonly string[], data: PreviewData): Mec
   });
 }
 
-/** The names that the mechanic search offers. Each one can score. menu holds the mechanic tags, for the empty field. */
-export function mechanicSearch(data: PreviewData): { menu: MechanicCheck[]; search: MechanicCheck[] } {
+export const BUILD_AROUND_GROUP: BuildTagGroupName = "What you build around";
+/** The limit of the group (D-126, decision 8). */
+export const BUILD_AROUND_TEXT = "Few skills grow with these. The passive tree and gear are not checked yet.";
+/** The texts below the names of the groups in the menu. */
+export const GROUP_TEXTS: ReadonlyMap<string, string> = new Map([[BUILD_AROUND_GROUP, BUILD_AROUND_TEXT]]);
+
+interface MechanicSearch {
+  menu: MechanicCheck[];
+  emptyField: MechanicCheck[];
+  search: MechanicCheck[];
+}
+
+/** The names depend only on the data. The suggestions need them after each change of a skill, so the page keeps them. */
+const searches = new WeakMap<PreviewData, MechanicSearch>();
+
+/**
+ * The names that the mechanic search offers, in the order of the groups (build-tags/groups.ts). Each one can score.
+ * menu holds the mechanic tags and the build tags. emptyField also has the main keywords of "Weaken enemies" (D-127).
+ */
+export function mechanicSearch(data: PreviewData): MechanicSearch {
+  const known = searches.get(data);
+  if (known !== undefined) return known;
+  const found = findMechanics(data);
+  searches.set(data, found);
+  return found;
+}
+
+function findMechanics(data: PreviewData): MechanicSearch {
   const { tags, keywords } = data.objects;
   const mechanicTags = tags.filter((tag) => tag.class === "mechanic");
   const tagNames = mechanicTags.flatMap((tag) => tag.display ?? []).sort();
@@ -337,16 +385,33 @@ export function mechanicSearch(data: PreviewData): { menu: MechanicCheck[]; sear
   )
     .map(({ name }) => name)
     .sort();
+  // The first name of a target stays. So a tag comes before a keyword, and both before the names of the other kinds.
+  const buildNames = BUILD_TAGS.map(({ name }) => name);
   const seen = new Set<string>();
-  const search = checkMechanics([...new Set([...tagNames, ...keywordNames, ...modifierNames])], data).filter(
-    ({ evidence, key }) => {
+  const search = checkMechanics([...new Set([...tagNames, ...keywordNames, ...buildNames, ...modifierNames])], data)
+    .filter(({ evidence, key }) => {
       if (evidence === null || key.some((item) => seen.has(item))) return false;
       for (const item of key) seen.add(item);
       return true;
-    },
-  );
-  const menuNames = new Set(tagNames);
-  return { menu: search.filter(({ name }) => menuNames.has(name)), search };
+    })
+    .sort((a, b) => groupPlace(a.name) - groupPlace(b.name));
+  const menuNames = new Set<string>([...tagNames, ...buildNames]);
+  const emptyFieldNames = new Set<string>([...menuNames, ...EMPTY_FIELD_KEYWORDS]);
+  return {
+    menu: search.filter(({ name }) => menuNames.has(name)),
+    emptyField: search.filter(({ name }) => emptyFieldNames.has(name)),
+    search,
+  };
+}
+
+/** The group of each name of the search, and the other words that find it. */
+export function mechanicMenuInfo(items: readonly MechanicCheck[]) {
+  return {
+    groups: new Map(items.flatMap(({ name }) => (groupOf(name) === undefined ? [] : [[name, groupOf(name)!]]))) as ReadonlyMap<string, BuildTagGroupName>,
+    searchWords: new Map(
+      items.map(({ name, target }) => [name, searchWordsOf(name, target.buildTagId ?? target.keywordId)]),
+    ) as ReadonlyMap<string, readonly string[]>,
+  };
 }
 
 /** The reviewed reason for a match, or null when the snapshot or the match has none. */
@@ -361,10 +426,13 @@ export function reviewedReason(
   return reviewedDecisionReason(skillId, tags, decision, snapshot.snapshotId);
 }
 
-export const evidenceLabel = (evidence: Evidence): string =>
+/** source is the source of a build tag match. The other matches have none. */
+export const evidenceLabel = (evidence: Evidence, source?: BuildMatchSource): string =>
   evidence === "tag"
     ? "matches a skill tag"
-    : evidence === "effect"
+    : source !== undefined
+      ? `matches, ${BUILD_SOURCE_LABEL[source]}`
+      : evidence === "effect"
       ? `matches, because ${EVIDENCE_LABEL[evidence]}`
       : EVIDENCE_LABEL[evidence];
 
@@ -372,13 +440,20 @@ export const evidenceLabel = (evidence: Evidence): string =>
 export const EFFECT_MEANING =
   "An effect matches the skills that give or change it. It does not mean that a skill becomes stronger with it.";
 
+const BUILD_MATCH_TEXT: Readonly<Record<MechanicCheck["byText"], string>> = {
+  none: "From a value in the game data",
+  some: "From the game data, some by text *",
+  all: "From the skill text *",
+};
+
 /** The text that the search shows after a name. */
-export function mechanicMatchText({ evidence, someByText, skills }: MechanicCheck): string {
+export function mechanicMatchText({ evidence, byText, skills }: MechanicCheck): string {
   if (evidence === null) return "";
   if (evidence === "effect")
     return `Effect · ${skills} ${skills === 1 ? "skill changes" : "skills change"} it`;
   if (evidence === "causes") return `Ailment · ${skills} skills can cause it or use it`;
-  if (evidence === "tag") return someByText ? "Skill tag, some by text *" : "Skill tag";
+  if (evidence === "tag") return byText === "none" ? "Skill tag" : "Skill tag, some by text *";
+  if (evidence === "build") return BUILD_MATCH_TEXT[byText];
   return `${evidenceLabel(evidence)}. The conditions are not confirmed.`;
 }
 
@@ -419,30 +494,31 @@ export function ailmentSuggestions(matches: readonly Mapped[], data: PreviewData
   return AILMENTS.filter((ailment) => selected.some((ids) => ids.every((id) => facts.get(id)?.causes.includes(ailment))));
 }
 
+/** The game text of a skill that counts for a suggestion. The quality text does not. */
+const SUGGESTION_PLACES: readonly string[] = ["description", "stat-text"];
+
+/**
+ * The names that the selected skills have: their tags, the keywords of their texts and their build tags (D-126, decision 5).
+ * A name counts only when each record that the skill can be has it. The name with the fewest skills is first.
+ * The ailments have their own list (ailmentSuggestions). General words stay out (build-tags/general-words.ts).
+ */
 export function skillSuggestions(matches: readonly Mapped[], data: PreviewData): string[] {
   const byId = new Map(data.objects.skills.map((skill) => [skill.id, skill]));
-  const tags = new Set<string>();
-  for (const match of matches) {
-    const ids = possibleIds(match);
-    const first = ids[0] === undefined ? undefined : byId.get(ids[0]);
-    for (const tag of first?.tags ?? []) {
-      if (ids.every((id) => byId.get(id)?.tags.includes(tag))) tags.add(tag);
-    }
-  }
-  const shared = data.objects.tags.flatMap(({ id, class: tagClass, display }) =>
-    tagClass === "mechanic" && display !== null && tags.has(id) ? [{ id, display }] : [],
-  );
-  if (shared.length === 0) return [];
-  const mapped = mapMechanics(shared.map(({ display }) => display), data);
-  const names = shared
-    .filter(({ id }, index) => {
-      const { status, resolvedId } = mapped[index]!;
-      return status === "resolved" && resolvedId !== null && mechanicTagIds(resolvedId, data.objects).includes(id);
-    })
-    .map(({ display }) => display)
-    .sort();
-  const duplicates = duplicatePreferences(names, data);
-  return names.filter((_, index) => !duplicates.has(index));
+  const selected = matches.map(possibleIds).filter((ids) => ids.length > 0);
+  if (selected.length === 0) return [];
+  const { matchOf } = makeFilters(data.objects, data.rules);
+  const hasName = (id: string, { evidence, target }: MechanicCheck): boolean => {
+    const skill = byId.get(id);
+    if (skill === undefined) return false;
+    const match = evidence === "tag" || evidence === "text" || evidence === "build" ? matchOf(skill, evidence, target) : null;
+    if (match === "tag" || match === "build") return true;
+    if (match !== "text" && match !== "added") return false;
+    return skill.keywords.some(({ id: keyword, found }) => keyword === target.keywordId && found.some((place) => SUGGESTION_PLACES.includes(place)));
+  };
+  return mechanicSearch(data)
+    .search.filter((item) => !isGeneralWord(item.name) && selected.some((ids) => ids.every((id) => hasName(id, item))))
+    .sort((a, b) => a.skills - b.skills || compareNames(a.name, b.name))
+    .map(({ name }) => name);
 }
 
 /** An open group shows this number of skills first, and adds this number with each "Show more". */

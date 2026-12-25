@@ -12,6 +12,7 @@ import {
   scoreAdditionalSkills,
 } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
+import type { RankMatch } from "../../data/src/rank/rank.js";
 import { checkEquipmentPair } from "../../data/src/rank/weapon-pairs.js";
 import { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { initialChoices, type BuildChoices } from "./form.js";
@@ -221,6 +222,13 @@ describe("additional skill menu with the local snapshot", () => {
       "conditions not confirmed",
     );
     expect(describePreferenceMatch({ preference: "Cold", points: 2, evidence: "tag" })).toContain("skill tag");
+  });
+
+  it("names the source of a build tag, and marks only the text", () => {
+    const [value, words] = (["data", "text"] as const).map((source) => ({ preference: "Dash", points: 4, evidence: "build" as const, source })) as [RankMatch, RankMatch];
+    expect([describePreferenceMatch(value), isTextMatch(value)]).toEqual(["Dash +4 (from a value in the game data)", false]);
+    expect([describePreferenceMatch(words), isTextMatch(words)]).toEqual(["Dash +4 (from the skill text *)", true]);
+    expect(preferenceMatchLabels([value, words]).map(({ shortLabel }) => shortLabel)).toEqual(["Dash · High", "Dash* · High"]);
   });
 
   it("shows the game text of an effect as the reason, also a line that gives no points", () => {

@@ -6,7 +6,7 @@ import { previewSkills, requirementTextOf, weaponTextOf, withoutLinkMarks, type 
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { isTriggeredSkill } from "../../data/src/rank/needs.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
-import { effectText, EVIDENCE_LABEL, type RankMatch } from "../../data/src/rank/rank.js";
+import { BUILD_SOURCE_LABEL, effectText, EVIDENCE_LABEL, type RankMatch } from "../../data/src/rank/rank.js";
 import { requirementOf } from "../../data/src/rank/weapons.js";
 import { LEVEL_POINTS } from "../../data/src/blueprint/rules.js";
 import { initialChoices, MUST, toBuildIntent, type BuildChoices } from "./form.js";
@@ -178,13 +178,15 @@ export function describePreferenceMatch(match: RankMatch): string {
         ? (match.lines ?? []).map(effectText).join("; ")
         : match.evidence === "causes"
           ? EVIDENCE_LABEL.causes
-          : "text-based match; conditions not confirmed";
+          : match.source !== undefined
+            ? BUILD_SOURCE_LABEL[match.source]
+            : "text-based match; conditions not confirmed";
   return `${match.preference} +${match.points} (${evidence})`;
 }
 
-/** The match comes from the skill text. The page marks it with "*". That a skill can cause an ailment is a fact of the game data. */
-export const isTextMatch = ({ evidence }: Pick<RankMatch, "evidence">): boolean =>
-  evidence !== "tag" && evidence !== "effect" && evidence !== "causes";
+/** The match comes from the skill text. The page marks it with "*". That a skill can cause an ailment is a fact of the game data. A build tag names its source. */
+export const isTextMatch = ({ evidence, source }: Pick<RankMatch, "evidence" | "source">): boolean =>
+  evidence === "build" ? source === "text" : evidence !== "tag" && evidence !== "effect" && evidence !== "causes";
 export const TEXT_MATCH_NOTE = "* means a text match with unconfirmed conditions.";
 
 /** Present the existing points without changing the ranking calculation. */

@@ -1,5 +1,6 @@
 // The game data that the three command-line tools (intent, blueprint and rank) use.
-import { loadSkillAilments } from "../mechanics/load.js";
+import { buildTagsFromData } from "../build-tags/facts.js";
+import { loadSkillAilments, readSkillEntries } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
 import { loadSkillEffects } from "../objects/skill-effects.js";
@@ -25,6 +26,7 @@ export function loadToolData(options: { allowUnverified: boolean }) {
     tagDecisions: loadTagDecisions(set, objects),
     skillEffects: loadSkillEffects(set, objects, modifiers),
     skillAilments: loadSkillAilments(set, objects.skills),
+    buildTags: buildTagsFromData(readSkillEntries(set), objects.skills),
     weaponRequirements: loadWeaponRequirements(set),
     weaponLists: loadWeaponLists(set),
     itemGrants,

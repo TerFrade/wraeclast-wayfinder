@@ -39,6 +39,8 @@ function fixedIntents(): Record<string, unknown> {
     modifierWithTwoTags: { ...base, preferences: [{ mechanic: "Spell Lightning Damage", weight: "high" }], exclusions: [rule("Bleeding")] },
     lockedConflict: { ...base, preferences, weapon: must("Dagger"), target: { mainSkill: must("Cyclone") } },
     lockedCommunityFact: { ...base, preferences, weapon: must("Dagger"), target: { mainSkill: must("Spinning Inferno") } },
+    // The names of the build tags (D-126), with a "Must", a "Never use" and a "not known" answer.
+    buildTags: { ...base, preferences: [["Dash", "high"], ["Faster than your weapon", "medium"], ["Power Charge", "medium"], ["Grows with Life", "low"]].map(([mechanic, weight]) => ({ mechanic, weight })), hardRequirements: [rule("Attack")], exclusions: [rule("Teleport"), rule("Explode")] },
   };
 }
 
@@ -93,6 +95,9 @@ describe("ranking version history", () => {
     // The tags in the name of a modifier give no points.
     expect(results.modifierWithTwoTags!.preferences[0]).toMatchObject({ used: false, tagIds: [], reason: "The tool found no skill that changes Spell Lightning Damage." });
     expect(results.modifierWithTwoTags!.exclusions[0]!.removed).toBeGreaterThan(0);
+    expect(results.buildTags!.preferences.map(({ evidence }) => evidence)).toEqual(["build", "build", "build", "build"]);
+    expect(results.buildTags!.exclusions.every(({ removed }) => removed > 0)).toBe(true);
+    expect(results.buildTags!.exclusions[1]!.keptWithWarning).toBeGreaterThan(0);
     expect(results.lockedConflict!.locked).toMatchObject({ name: "Cyclone", weapon: "not-usable" });
     expect(results.lockedCommunityFact!.locked).toMatchObject({ name: "Spinning Inferno", weapon: "unknown" });
   });

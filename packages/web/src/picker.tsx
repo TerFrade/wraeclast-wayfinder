@@ -1,11 +1,11 @@
-﻿import { memo, useMemo, useState } from "react";
+﻿import { memo, useId, useMemo, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useEffect, useRef } from "react";
 import { Ban, ChevronDownIcon, Pin } from "lucide-react";
 import { Input } from "./ui.js";
 import { ChoiceSelect, menuItemClass, menuPopupClass } from "./select-controls.js";
-import { FIRST_ROWS, isNearEnd, pickerValueAfterInputEvent, ROWS_AHEAD, rowsAfterMore, visibleDividers } from "./picker-state.js";
+import { FIRST_ROWS, isNearEnd, menuGroups, pickerValueAfterInputEvent, type MenuGroup, ROWS_AHEAD, rowsAfterMore, visibleDividers } from "./picker-state.js";
 import { NO_DESCRIPTION } from "./skill-info.js";
 
 const HOVER_DELAY = 250;
@@ -234,7 +234,7 @@ const OptionRow = memo(function OptionRow({
 
 /**
  * The choices that the open menu shows. searchOptions are the names that only a typed text can find.
- * firstOptions replace the full list until the player types.
+ * firstOptions replace the full list until the player types. searchWords are other words for a choice, in lower case.
  */
 export function pickerMatches(
   options: string[],
@@ -242,11 +242,30 @@ export function pickerMatches(
   text: string,
   showAll: boolean,
   firstOptions?: string[],
+  searchWords?: ReadonlyMap<string, readonly string[]>,
 ): string[] {
   const query = text.trim().toLowerCase();
+  const isFound = (option: string) =>
+    option.toLowerCase().includes(query) || (searchWords?.get(option)?.some((word) => word.startsWith(query)) ?? false);
   return showAll || !query
     ? (firstOptions ?? options)
-    : (searchOptions ?? options).filter((option) => option.toLowerCase().includes(query));
+    : (searchOptions ?? options).filter(isFound);
+}
+
+/** One group of the menu. A screen reader gets the name and the text of the group from the attributes of the group. */
+export function OptionGroup({ group, text, children }: { group: MenuGroup; text: string | undefined; children: (option: string) => React.ReactNode }) {
+  const textId = useId();
+  return (
+    <Combobox.Group items={group.items} aria-describedby={text === undefined ? undefined : textId}>
+      <Combobox.GroupLabel className="px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">{group.name}</Combobox.GroupLabel>
+      {text !== undefined && (
+        <p id={textId} aria-hidden="true" className="px-3 pb-1 text-[13px] text-muted-foreground">
+          {text}
+        </p>
+      )}
+      <Combobox.Collection>{children}</Combobox.Collection>
+    </Combobox.Group>
+  );
 }
 
 export function Picker({
@@ -270,6 +289,9 @@ export function Picker({
   unavailable,
   matchDetails,
   note,
+  groups,
+  groupTexts,
+  searchWords,
 }: {
   id: string;
   value: string;
@@ -295,6 +317,12 @@ export function Picker({
   /** The open list shows this text above the choices, because it can cover the text below the field. */
   note?: string | undefined;
   matchDetails?: ReadonlyMap<string, MatchDetail>;
+  /** The group of each choice. The choices must be in the order of the groups. */
+  groups?: ReadonlyMap<string, string>;
+  /** The text below the name of a group. */
+  groupTexts?: ReadonlyMap<string, string>;
+  /** Other words that find a choice (pickerMatches). */
+  searchWords?: ReadonlyMap<string, readonly string[]>;
 }) {
   const [showAll, setShowAll] = useState(false);
   // Not a state: a state would draw the menu again each time the pointer moves to a different row.
@@ -302,10 +330,15 @@ export function Picker({
   const [rowCount, setRowCount] = useState(FIRST_ROWS);
   const popup = useRef<HTMLDivElement>(null);
   const matches = useMemo(
-    () => pickerMatches(options, searchOptions, value, showAll, firstOptions),
-    [options, searchOptions, showAll, value, firstOptions],
+    () => pickerMatches(options, searchOptions, value, showAll, firstOptions, searchWords),
+    [options, searchOptions, showAll, value, firstOptions, searchWords],
   );
   const rows = useMemo(() => matches.slice(0, rowCount), [matches, rowCount]);
+  // The combobox needs the same kind of list for all choices and for the visible ones.
+  const all = searchOptions ?? options;
+  const items = useMemo(() => (groups === undefined ? all : menuGroups(all, groups)), [all, groups]);
+  const filteredItems = useMemo(() => (groups === undefined ? rows : menuGroups(rows, groups)), [rows, groups]);
+  const places = useMemo(() => new Map(matches.map((option, index) => [option, index])), [matches]);
   const showMore = () => setRowCount((count) => rowsAfterMore(count, matches.length));
   const dividers = useMemo(() => {
     const starts = typeof dividerBefore === "string" ? [dividerBefore] : (dividerBefore ?? []);
@@ -325,11 +358,24 @@ export function Picker({
       />
     );
 
+  const row = (option: string) => (
+    <OptionRow
+      key={option}
+      option={option}
+      index={places.get(option) ?? 0}
+      total={matches.length}
+      divider={dividers.has(option)}
+      unavailable={unavailable?.has(option) ?? false}
+      description={descriptions?.get(option)}
+      texts={skillTexts?.get(option)}
+      detail={matchDetails?.get(option)}
+    />
+  );
   return (
     <Tooltip.Provider>
       <Combobox.Root<string>
-        items={searchOptions ?? options}
-        filteredItems={rows}
+        items={items}
+        filteredItems={filteredItems}
         value={null}
         inputValue={value}
         disabled={disabled}
@@ -405,19 +451,13 @@ export function Picker({
                 <span className="block px-3 py-2 text-sm text-muted-foreground">No matching choices.</span>
               </Combobox.Empty>
               <Combobox.List>
-                {(option: string, index: number) => (
-                  <OptionRow
-                    key={option}
-                    option={option}
-                    index={index}
-                    total={matches.length}
-                    divider={dividers.has(option)}
-                    unavailable={unavailable?.has(option) ?? false}
-                    description={descriptions?.get(option)}
-                    texts={skillTexts?.get(option)}
-                    detail={matchDetails?.get(option)}
-                  />
-                )}
+                {groups === undefined
+                  ? row
+                  : (group: MenuGroup) => (
+                      <OptionGroup key={group.name} group={group} text={groupTexts?.get(group.name)}>
+                        {row}
+                      </OptionGroup>
+                    )}
               </Combobox.List>
             </Combobox.Popup>
           </Combobox.Positioner>
