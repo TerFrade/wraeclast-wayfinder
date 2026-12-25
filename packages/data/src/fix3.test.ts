@@ -372,16 +372,16 @@ describe("5. records and seen folders must be plain", () => {
 });
 
 describe("6. the patch rule (D-035)", () => {
-  it("matches the label and one numeric tail segment only", () => {
-    for (const p of ["1.0.0", "1.0.0.4", "1.0.0.0", "1.0.0.10"]) expect(patchMatchesLabel("1.0.0", p), p).toBe(true);
-    for (const p of ["1.0.0.4.5", "1.0.0.04", "1.0.0.00", "1.0.0.", "1.0.0.x", "1.0.1", "1.0.00", "1.0.0.4 ", "1.0.0.4\n", "1.0.0.４"]) {
+  it("matches the label and one or two numeric tail segments only", () => {
+    for (const p of ["1.0.0", "1.0.0.4", "1.0.0.0", "1.0.0.10", "1.0.0.4.5"]) expect(patchMatchesLabel("1.0.0", p), p).toBe(true);
+    for (const p of ["1.0.0.4.5.6", "1.0.0.04", "1.0.0.00", "1.0.0.", "1.0.0.x", "1.0.1", "1.0.00", "1.0.0.4 ", "1.0.0.4\n", "1.0.0.４"]) {
       expect(patchMatchesLabel("1.0.0", p), JSON.stringify(p)).toBe(false);
     }
   });
-  it("refuses a record or manifest patch with more than one tail segment", () => {
+  it("refuses a record or manifest patch with more than two tail segments", () => {
     makeAll(null);
-    makeRecord("repoe-poe2", "1.0.0.4.5");
-    expect(() => load(config(), true)).toThrow(/record patch "1.0.0.4.5"/);
+    makeRecord("repoe-poe2", "1.0.0.4.5.6");
+    expect(() => load(config(), true)).toThrow(/record patch "1.0.0.4.5.6"/);
   });
   it("the set file label has digits and single dots only", () => {
     for (const bad of ["", "1.0.", ".1", "1..0", "v1.0.0", "1.0.0 ", "1.0.x", "1.0.0\n"]) {

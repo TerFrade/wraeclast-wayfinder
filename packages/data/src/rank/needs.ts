@@ -2,7 +2,7 @@
 
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import { weaponName } from "./weapon-pairs.js";
-import { hasWeaponList, isSupportPart, partTypes, WEAPON_SOURCE_LABEL, weaponAnswer, type ItemGrants, type WeaponData, type WeaponLists } from "./weapons.js";
+import { hasWeaponList, isSupportPart, partTypes, statedNeeds, WEAPON_SOURCE_LABEL, weaponAnswer, type ItemGrants, type Requirement, type WeaponData, type WeaponLists } from "./weapons.js";
 
 /** Skill ID to the names of the ascendancies whose passive nodes grant the skill, sorted. */
 export type AscendancyLinks = ReadonlyMap<string, readonly string[]>;
@@ -49,6 +49,30 @@ function weaponList(ids: readonly string[]): string {
 export interface NeedsData extends WeaponData {
   links: AscendancyLinks;
   sources: ItemSources;
+}
+
+/** The weapon need that PoB, poe2db or both state in words. */
+export interface StatedNeedText {
+  /** Two needs only when the two texts have a different meaning. */
+  needs: readonly Requirement[];
+  text: string;
+}
+
+const sameNeed = (a: Requirement, b: Requirement): boolean => {
+  const key = (need: Requirement): string => JSON.stringify(need.kind === "weapons" ? { ...need, ids: [...need.ids].sort() } : need);
+  return key(a) === key(b);
+};
+
+/**
+ * The one place that makes the text of a stated need. A poe2db text always shows its label. When PoB and poe2db have a
+ * different meaning, the text shows both with their sources. When they have the same meaning, it shows only the PoB text.
+ */
+export function statedNeedText(skillId: string, data: Pick<WeaponData, "requirements" | "poe2db">): StatedNeedText | undefined {
+  const { pob, community } = statedNeeds(skillId, data);
+  const poe2dbText = community === undefined ? "" : `${community.text} (${WEAPON_SOURCE_LABEL.poe2db})`;
+  if (pob === undefined) return community === undefined ? undefined : { needs: [community.need], text: poe2dbText };
+  if (community === undefined || sameNeed(pob.need, community.need)) return { needs: [pob.need], text: pob.text };
+  return { needs: [pob.need, community.need], text: `${pob.text} (Path of Building); ${poe2dbText}` };
 }
 
 /** Hand use that an active skill type states. */
@@ -127,10 +151,8 @@ function forPart(s: SkillObject, lists: WeaponLists): string {
  */
 function weaponNeed(s: SkillObject, data: NeedsData): string | null {
   const { requirements, lists, weaponTypeIds } = data;
-  const text = requirements.get(s.id);
-  if (text !== undefined) return text;
-  const fact = data.poe2db.get(s.id);
-  const stated = fact === undefined ? null : `${fact} (${WEAPON_SOURCE_LABEL.poe2db})`;
+  const stated = statedNeedText(s.id, data)?.text ?? null;
+  if (stated !== null && requirements.has(s.id)) return stated;
   const answers = [...weaponTypeIds].sort().map((id) => ({ id, ...weaponAnswer(s, id, data) }));
   if (hasWeaponList(s, lists)) {
     const usable = answers.filter((a) => a.state === "usable" && a.source === "pob").map((a) => a.id);

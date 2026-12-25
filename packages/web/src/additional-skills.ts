@@ -2,7 +2,7 @@ import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { SkillRule } from "../../data/src/blueprint/skill-rules.js";
 import { compareNames, compareSkills } from "../../data/src/name-order.js";
 import type { EquipmentPairCheck } from "../../data/src/rank/weapon-pairs.js";
-import { previewSkills, weaponTextOf, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
+import { previewSkills, requirementTextOf, weaponTextOf, withoutLinkMarks, type PreviewData } from "../../data/src/preview/browser.js";
 import type { checkSkillAscendancies } from "../../data/src/preview/character.js";
 import { isTriggeredSkill } from "../../data/src/rank/needs.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
@@ -146,10 +146,11 @@ export function additionalWeaponCheck(
   const requirement = data.rules.weaponRequirements.get(skill.id);
   if (weaponId !== "Unarmed" && answer?.state === "not-usable" && requirement) {
     const parsed = requirementOf(requirement);
+    const needText = requirementTextOf(skill.id, data.rules);
     const reason =
       parsed.kind === "weapons" && parsed.equipment === undefined
-        ? `Requires weapon change: ${requirement}`
-        : `Selected equipment cannot use this skill. Requires: ${requirement}`;
+        ? `Requires weapon change: ${needText}`
+        : `Selected equipment cannot use this skill. Requires: ${needText}`;
     return { unavailable: true, reason };
   }
   if (answer?.state === "unknown" || answer?.state === "not-usable") {

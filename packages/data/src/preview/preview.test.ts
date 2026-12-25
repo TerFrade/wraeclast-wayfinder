@@ -41,6 +41,11 @@ function preview(input: unknown, top = 10_000, options?: PreviewOptions) {
 }
 
 describe("build preview transport", () => {
+  it("names the Uncut Spirit Gem of Alchemist's Boon for the pinned patch", () => {
+    // The source is bound to one patch label (prepare.ts). A new patch removes it until a person looks at it again.
+    expect(wire.uncutGemSources).toEqual([["Metadata/Items/Gem/SkillGemAlchemistsBoon", "Uncut Spirit Gem (Level 4)"]]);
+  });
+
   it("reads the older preview file with class-level source labels", () => {
     const { uncutGemSources: _uncutGemSources, ...legacy } = wire;
     const old = readPreviewData({

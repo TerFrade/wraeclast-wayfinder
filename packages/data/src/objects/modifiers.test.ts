@@ -1011,8 +1011,8 @@ describe("modifier objects: real pinned data", () => {
   it("parses both stat_descriptions.json files as strict JSON", () => {
     expect(set.summary.strictJson.length).toBe(2);
     for (const j of set.summary.strictJson) expect(j.parses).toBe(true);
-    // The repoe file has no English text in any entry.
-    expect(set.summary.strictJson.find((j) => j.sourceId === "repoe-poe2")!.entriesWithEnglish).toBe(0);
+    // The repoe file has English text from commit a81cb433 on. It had none before.
+    expect(set.summary.strictJson.find((j) => j.sourceId === "repoe-poe2")!.entriesWithEnglish).toBe(11409);
   });
   it("sorts the objects and the stat IDs, and gives every stat a source", () => {
     const ids = set.modifiers.map((m) => m.id);

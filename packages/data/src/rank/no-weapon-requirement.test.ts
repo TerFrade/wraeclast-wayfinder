@@ -5,7 +5,7 @@ import { loadToolData } from "./load-tool-data.js";
 import { noWeaponRequirementIds } from "./needs.js";
 import { POE2DB_NO_WEAPON_NAMES } from "./poe2db-no-weapon-names.js";
 import { POE2DB_REQUIREMENT_LINES } from "./poe2db-requirements.js";
-import type { WeaponData } from "./weapons.js";
+import { weaponAnswer, type WeaponData } from "./weapons.js";
 
 /** The approved skills of C35 (D-104). A changed snapshot or rule must not change them without a review. */
 const APPROVED = `
@@ -34,9 +34,12 @@ Verisium Manifestations; Virtuous Barrier; Voltaic Mark; War Banner; Warmth; Wer
 Whispers of the Damned; Wild Protector; Wildwood's Gifts; Withering Presence; Wolf Pack
 `.trim().split(/;\s+/);
 
-/** The records that the two extensions add (D-105). */
+/**
+ * The records that the two extensions add (D-105). Queen's Procession is not here from patch 1.0.1 on. Its type "NonWeaponAttack" and its text
+ * "which is not based on your Weapon's damage" are gone, so the data does not show that it needs no weapon.
+ */
 const ADDED = [
-  "Gem/SkillGemAscendancyLeylines", "Gem/SkillGemAscendancyQueensProcession", "Gem/SkillGemAscendancyRemnantsOfKalguur",
+  "Gem/SkillGemAscendancyLeylines", "Gem/SkillGemAscendancyRemnantsOfKalguur",
   "Gem/SkillGemExplodingPoisonToad", "Gems/SkillGemAscendancyConductiveRunes", "Gems/SkillGemByrnabasTornadoCold",
   "Gems/SkillGemByrnabasTornadoLightning", "Gems/SkillGemConductiveRunes", "Gems/SkillGemLeylines", "Gems/SkillGemMountainsWake",
   "Gems/SkillGemRemnantsOfKalguur", "Gems/SkillGemSkeletalSniper", "Gems/SkillGemSkeletalWarrior",
@@ -54,16 +57,22 @@ describe("no weapon requirement listed (C35, C38)", () => {
     const menu = objects.skills.filter((skill) => offered.refusal(skill) === null);
     expect(menu).toHaveLength(626);
     expect(APPROVED).toHaveLength(145);
-    expect(ADDED).toHaveLength(18);
+    expect(ADDED).toHaveLength(17);
     const found = menu.filter(({ id }) => ids.has(id));
-    expect(found).toHaveLength(163);
-    expect(ids.size).toBe(163);
+    expect(found).toHaveLength(162);
+    expect(ids.size).toBe(162);
     const added = new Set(ADDED);
     expect(found.filter(({ id }) => added.has(id)).map(({ id }) => id).sort()).toEqual(ADDED);
     const others = found.filter(({ id }) => !added.has(id));
     expect(others.map(({ displayName }) => displayName).sort()).toEqual([...APPROVED].sort());
     // Two unique records have the same name as the normal gem of C35.
     expect(others.find(({ displayName }) => displayName === "Withering Presence")!.isUnique).toBe(false);
+  });
+
+  it("does not apply to Queen's Procession, which can now use the damage of the weapon", () => {
+    const [queen] = named("Queen's Procession");
+    expect(ids.has(queen!.id)).toBe(false);
+    expect(weaponAnswer(queen!, "Warstaff", weaponData)).toEqual({ state: "unknown", source: null });
   });
 
   it.each([

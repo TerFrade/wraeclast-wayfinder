@@ -1,0 +1,26 @@
+{
+  "sourceId": "ggg-skilltree",
+  "commit": "1a72b08b75823aae3110523a81f164a99511e7e7",
+  "recordVersion": 1,
+  "patch": null,
+  "patchSource": null,
+  "validation": {
+    "checkedAt": "2026-12-25T11:01:00.286Z",
+    "checkerVersion": "1.0.0",
+    "summary": {
+      "ok": 1,
+      "fail": 0,
+      "quarantined": 0,
+      "noSchema": 41
+    },
+    "files": [
+      {
+        "path": "data.json",
+        "status": "ok",
+        "issueCount": 0
+      }
+    ]
+  },
+  "reviewer": null,
+  "notes": ""
+}

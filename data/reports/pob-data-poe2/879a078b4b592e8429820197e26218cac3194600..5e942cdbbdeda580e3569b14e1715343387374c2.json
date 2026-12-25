@@ -1,0 +1,286 @@
+{
+  "reportVersion": 1,
+  "sourceId": "pob-data-poe2",
+  "name": "PoB data for PoE2 (repoe-fork/pob-data)",
+  "repoUrl": "https://github.com/repoe-fork/pob-data",
+  "includedPath": "pob-data/poe2/",
+  "generatedAt": "2026-12-25T11:00:54.452Z",
+  "old": {
+    "commitSha": "879a078b4b592e8429820197e26218cac3194600",
+    "commitDate": "2026-12-21T06:41:43Z",
+    "files": 1185,
+    "bytes": 32165624
+  },
+  "new": {
+    "commitSha": "5e942cdbbdeda580e3569b14e1715343387374c2",
+    "commitDate": "2026-12-25T07:15:27Z",
+    "files": 1192,
+    "bytes": 32586122
+  },
+  "added": [
+    {
+      "path": "pob-data/poe2/KeywordPopups.json",
+      "bytes": 309972
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/detonate.json",
+      "bytes": 628
+    },
+    {
+      "path": "pob-data/poe2/Uniques/buckler.json",
+      "bytes": 9943
+    },
+    {
+      "path": "pob-data/poe2/Uniques/crestshield.json",
+      "bytes": 4207
+    },
+    {
+      "path": "pob-data/poe2/Uniques/quarterstaff.json",
+      "bytes": 12420
+    },
+    {
+      "path": "pob-data/poe2/Uniques/targe.json",
+      "bytes": 2547
+    },
+    {
+      "path": "pob-data/poe2/Uniques/towershield.json",
+      "bytes": 5307
+    }
+  ],
+  "removed": [],
+  "changed": [
+    {
+      "path": "pob-data/poe2/Affinities.json",
+      "oldBytes": 31374,
+      "newBytes": 31390,
+      "oldSha256": "7dbdf5736ff27a69e763413c5c189d768589deef0947eb4c90fbd2c364755863",
+      "newSha256": "16588414a518782188675724b6f038010305eaeb100e4f1f13f16bf6806cb31c"
+    },
+    {
+      "path": "pob-data/poe2/CharacterSkillDisplayMods.json",
+      "oldBytes": 975,
+      "newBytes": 1512,
+      "oldSha256": "a3fb615e452d4a6014cb8b6cdf23e1524bc03f1d3d9ba1c99524c509ee0462f4",
+      "newSha256": "56189b18f4294d6bac411f48565b0b3a10fa534328522064b8eb436378d87f62"
+    },
+    {
+      "path": "pob-data/poe2/CurrencyNames.json",
+      "oldBytes": 37143,
+      "newBytes": 37316,
+      "oldSha256": "3d0204fd3f0e605ebb29cd8670dc4658b278023a995c2bc6361d972494f5fdb5",
+      "newSha256": "af856d8ac48f620de983451394ad45b0e29d346544e74991426c3e1eaa9985b2"
+    },
+    {
+      "path": "pob-data/poe2/Gems.json",
+      "oldBytes": 733207,
+      "newBytes": 733821,
+      "oldSha256": "0295076b12106e222e4293cc855553a3e8f59d527c48ac2de60dd7e86dc3032c",
+      "newSha256": "0fbf34bc823e4199e03cae02c5662c288c7fcbeb3bdac69c1e6a0a495096cbcc"
+    },
+    {
+      "path": "pob-data/poe2/Misc.json",
+      "oldBytes": 26855,
+      "newBytes": 26990,
+      "oldSha256": "423142fda84d0b0983962c37c4e7fdd08714ffb20f4bd0484b583fd59c04b7f3",
+      "newSha256": "b24e8f0aeb9af48064710291c2e8f6fedb4ff540654914fcc315b42a8f148c22"
+    },
+    {
+      "path": "pob-data/poe2/ModAssassinCoin.json",
+      "oldBytes": 133177,
+      "newBytes": 135874,
+      "oldSha256": "498a36da65aa883a1fcd43049b86fa3c95afbfb887ff830924b59511eb17334d",
+      "newSha256": "42f5581e7d7046426eb8e1c7236350970ed7ca94c423453ebbccc3c9116544ac"
+    },
+    {
+      "path": "pob-data/poe2/ModBloodmarked.json",
+      "oldBytes": 30359,
+      "newBytes": 32609,
+      "oldSha256": "0f2524aa1e38024d468d94ad4b658594d2856ac274d74d97a824c4cc2f2bb5b8",
+      "newSha256": "3bc204c023d0869cd594078bd6828cfe2ca91466cd820a9a086b1442195caec5"
+    },
+    {
+      "path": "pob-data/poe2/ModCache.json",
+      "oldBytes": 2997385,
+      "newBytes": 3009307,
+      "oldSha256": "03c18bc0f863b8ed8c40addfaa7ced7f85c5ae5af68e3a5985b41a026d6f7105",
+      "newSha256": "ba1fcef57fb247ebacb6f467e7c86cdc74d42e9706445b86159df3b044be6e0f"
+    },
+    {
+      "path": "pob-data/poe2/ModCorrupted.json",
+      "oldBytes": 52010,
+      "newBytes": 52010,
+      "oldSha256": "941b52dbc06fac897c15ba4ad82501c407dfba7d0507f585e50470486bfc730d",
+      "newSha256": "725ad2b9f7f95e689797636a6ccca2a492d871d5077065f5845e9b4085a54725"
+    },
+    {
+      "path": "pob-data/poe2/ModItem.json",
+      "oldBytes": 1211379,
+      "newBytes": 1212438,
+      "oldSha256": "3d5701de707d8f108ddf2e097861bde5ded06d2eff5e83f2c948b099c96f5309",
+      "newSha256": "b531e85bb0b00a30d1e492c7239a94836b865efcea45bdf1db6c17514e30e1b5"
+    },
+    {
+      "path": "pob-data/poe2/ModItemExclusive.json",
+      "oldBytes": 2414553,
+      "newBytes": 2427103,
+      "oldSha256": "b6bbc00c7ae728e66e896e919b20f79d96fd7acfdddb40900edd7f498ffe3117",
+      "newSha256": "91006cb4881f1ca7980ec085e031173ef8ae645f668b454f3e1651f6c0cc806a"
+    },
+    {
+      "path": "pob-data/poe2/ModJewel.json",
+      "oldBytes": 174194,
+      "newBytes": 174194,
+      "oldSha256": "2a349eead5916a3ee8f8daa14e4a35914784128f634576e559ce4dd77da17656",
+      "newSha256": "022efe55e428c4f061ab6f16cad7ffbc2ad998685e740bbac304ca6b32513803"
+    },
+    {
+      "path": "pob-data/poe2/ModRunes.json",
+      "oldBytes": 361674,
+      "newBytes": 370390,
+      "oldSha256": "576103b5e218b666d2762678bd23eee80c6c6d0890facce3f8e4fcba90c0db1e",
+      "newSha256": "72163e19fcbb35f27c31fc94305e6497b5aebb552ca42ba5cbaf7101127f937c"
+    },
+    {
+      "path": "pob-data/poe2/ModScalability.json",
+      "oldBytes": 1483337,
+      "newBytes": 1486404,
+      "oldSha256": "996655544963ff2d75303178f5b3ff9817b27279855bbf31c9c242d0fb5cedbc",
+      "newSha256": "3c3ee8d10eb905fee957480938a91d30b84712f05e5085474e296d930ece0c8b"
+    },
+    {
+      "path": "pob-data/poe2/ModVeiled.json",
+      "oldBytes": 223637,
+      "newBytes": 224987,
+      "oldSha256": "d446ae65803f57ce2fa2de278f05bbf2cf7e85e99e7898442bc8016a287f5dfd",
+      "newSha256": "064038b884b012f43df059337ff425cf7e623020a7babd6f31aac4a08aafc500"
+    },
+    {
+      "path": "pob-data/poe2/QueryMods.json",
+      "oldBytes": 886720,
+      "newBytes": 889890,
+      "oldSha256": "ec98e02c93c5a7588ffd67203d255242fea41c05aeee999115166fafa53f38c0",
+      "newSha256": "49197668c6b636cce777eafbf6b3b63762472a1e898774c23b7dc683815a0009"
+    },
+    {
+      "path": "pob-data/poe2/Rares.json",
+      "oldBytes": 24381,
+      "newBytes": 24166,
+      "oldSha256": "eee53e927258f5e11483050608cde89e859b195d9f907b107b8b66d1923490eb",
+      "newSha256": "d7e6a30ae6f3f6a72db68f8c492f68346f4d8ecdb8473e9d67be3ac613c51cd3"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/concussive_trap_statset_0.json",
+      "oldBytes": 1268,
+      "newBytes": 1260,
+      "oldSha256": "762e83cec6f518371ada12ac2704aa1b4ad355a840c8f67a2b7eeb16897f0407",
+      "newSha256": "8c9fef726a38e86b73045886e0c1cbfaca1757e18ae96dc9371f10cf4e06d824"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/concussive_trap_statset_2.json",
+      "oldBytes": 1382,
+      "newBytes": 1412,
+      "oldSha256": "5464f72ef753d63aede9116a9726227f8ffe1da3d6c021f6eae71ce6c42f8e05",
+      "newSha256": "efa2c6d1bfae270da2b02afb818cabf9a07fa6058972bcd792781c7095594676"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/contagion.json",
+      "oldBytes": 1190,
+      "newBytes": 1567,
+      "oldSha256": "07209d3900fc6ed3e49063cffc6b90d85adc095d3c30a7d72946c3420b24b2be",
+      "newSha256": "903ef9f46d229faa6defc08c4ff73b93e06e4c78e77a9a648292c02f421b481c"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/create_shadow_illusion.json",
+      "oldBytes": 1629,
+      "newBytes": 2027,
+      "oldSha256": "b4771e9d87ec1e0ffcc8e9067494567bd540aa835c5e355e24ca58cae29ef049",
+      "newSha256": "4ff8a55c4aa237fef3b756b4f93ade24e946087f3639048e82c40688ca9a4f18"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/herald_of_plague.json",
+      "oldBytes": 683,
+      "newBytes": 1557,
+      "oldSha256": "1df71e0cb1714f44a6b95a6f8c9f032ef1cde2089d89680198c981bc0dd53934",
+      "newSha256": "77e6d3f92bb3e606ff2e8b88eacabed3fcc7be3b405fdf7ad604b3c8eeb1a1b1"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/Specific_Skill_Stat_Descriptions/raise_husk.json",
+      "oldBytes": 1104,
+      "newBytes": 1100,
+      "oldSha256": "466ebb9d03d4c195b79a4d714c19040092111a4d8baed8e71c6c762913186daf",
+      "newSha256": "5131833f92c7005b9451b8a7b005fb152aa018cfd4a4cca83e7bbb2c60f4ba8f"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/gem_stat_descriptions.json",
+      "oldBytes": 566709,
+      "newBytes": 568324,
+      "oldSha256": "11955bc09e7284871fe85527b5e06b255e3e03853c8798b76385178176f41a58",
+      "newSha256": "999f897cb873795aeee6ad44b7e58738c4b85402d35b0dfda86770c45330ef98"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/monster_stat_descriptions.json",
+      "oldBytes": 7126,
+      "newBytes": 7297,
+      "oldSha256": "b2283ce823c265e51368ea90a25e74b18732f04e78c77b01ccb489ae623300b8",
+      "newSha256": "73fc2fc52c22fd7269e446d33cb869893fed360716951c564bf97f8bca6e585d"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/passive_skill_stat_descriptions.json",
+      "oldBytes": 87584,
+      "newBytes": 87816,
+      "oldSha256": "1da8d61d58536682e4c0ee64adec79a088e807106f68c12841272b7bd5b594dd",
+      "newSha256": "e4b98d84a2094021dfa5587bc6a5f748c6a1732de69d19286613288c297176ad"
+    },
+    {
+      "path": "pob-data/poe2/StatDescriptions/stat_descriptions.json",
+      "oldBytes": 3741666,
+      "newBytes": 3750730,
+      "oldSha256": "ae86900642ec58d6b08635010502fd5105754d1d43c203667904f77487a87043",
+      "newSha256": "bf9ddc77a4f2587667b4dde8b62939a19f3373961c44294369a7e62bb54f8c34"
+    },
+    {
+      "path": "pob-data/poe2/TimelessJewelData/LegionPassives.json",
+      "oldBytes": 234138,
+      "newBytes": 234137,
+      "oldSha256": "daaba2d0e05100fb97b165badbe4377deb3ee25fe968d4af2d739554fa3164f7",
+      "newSha256": "b1a342cfde1fa33f30a26861b2b8ff8b4699d174d88e0225b524b323a329dc18"
+    },
+    {
+      "path": "pob-data/poe2/TradeSiteStats.json",
+      "oldBytes": 1296136,
+      "newBytes": 1319271,
+      "oldSha256": "c28567b79f8f50198de055cd5c385dbbb53f970c62ec0a89aa4d97a6f17536db",
+      "newSha256": "f4c9a011439c700f4c029e5037ad4968ae5b8dbbdcf435506013a0652d016c9c"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/dagger.json",
+      "oldBytes": 2292,
+      "newBytes": 2321,
+      "oldSha256": "e76e71064475feeb97131104776a7c8d1fdd002518f076bdff2cb938932fd962",
+      "newSha256": "ebb1394b2db17a23391b64eec422831084f427ccab974043c10503d017553f1e"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/flask.json",
+      "oldBytes": 6951,
+      "newBytes": 7005,
+      "oldSha256": "06ce90fb283f537b319e2b927c2c02c8d28591a0bb701d5776b2100f245aea86",
+      "newSha256": "6c8490d34896a1f442718b84ab4dabad658187b76fa373771dd2faa9769fd052"
+    },
+    {
+      "path": "pob-data/poe2/Uniques/staff.json",
+      "oldBytes": 21408,
+      "newBytes": 8989,
+      "oldSha256": "c483fb8403529cb4c03469bc3af5999d2ecf725ef31adaeb5c2c5155c33f449c",
+      "newSha256": "7465cc5c001b7e95eb415d66991c1163345ebc9c3ab337bc078b1ed74c74d58e"
+    },
+    {
+      "path": "pob-data/poe2/VerisiumCrafts.json",
+      "oldBytes": 120062,
+      "newBytes": 123948,
+      "oldSha256": "ced9ae8f9a84b6ade7a7d374a3b045d0840d03bebb1c24f7388a4459fb08af57",
+      "newSha256": "58866b92e3fc0b7129b14a8304143cd18f34e28f6d694442b5f0cb7b8c9b6e7e"
+    }
+  ],
+  "unchangedCount": 1152,
+  "bytesDelta": 420498
+}

@@ -44,7 +44,7 @@ export function campaignPage(campaign: Campaign, { patch, community, readOn }: C
       totals: totalRows(endOfAct(campaign, act), campaign.acts.map(({ resistancePenalty }) => resistancePenalty)),
     })),
     facts: {
-      gameData: `The names and the fixed values of the rewards and the names of the options and the areas come from the game data of patch ${patch} (RePoE).`,
+      gameData: `The names of the rewards, the options and the areas, and the values of the fixed rewards, come from the game data of patch ${patch} (RePoE). The values of the options come from the official passive tree, which also has the same reward names and the same values for the fixed rewards, but no names for the options or the areas.`,
       community: community.map(({ facts, sources }) => ({ name: facts, text: list.format(sources.map(({ name }) => name)) })),
       readOn,
     },

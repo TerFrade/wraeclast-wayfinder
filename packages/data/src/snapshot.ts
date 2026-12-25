@@ -57,6 +57,8 @@ export interface Manifest {
   commitDate: string;
   retrievedAt: string;
   includedPath: string | null;
+  /** Repository paths that the tool did not download and did not store. Not set means nothing was excluded. */
+  excludedPaths?: string[];
   toolVersion: string;
   license: string;
   patch: string | null;
@@ -134,6 +136,32 @@ export function normaliseInclude(p: string | null): string | null {
   return p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
+/**
+ * The excluded paths in one fixed form: "/" separators, no slash at the start or end, sorted, no duplicates.
+ * Not set gives an empty list. A path with a character that has a meaning in a Git pattern is an error.
+ */
+export function normaliseExcluded(paths: readonly string[] | undefined): string[] {
+  const out = (paths ?? []).map((raw) => {
+    const p = normaliseInclude(raw)!;
+    if (p.split("/").some((x) => x === "" || x === "." || x === "..") || /[*?[\]\r\n]/.test(p) || p !== p.trim()) {
+      throw new Error(`Excluded path is not allowed: "${raw}"`);
+    }
+    return p;
+  });
+  return [...new Set(out)].sort(compareCodeUnits);
+}
+
+/** true when both lists exclude the same paths. The order has no meaning. Not set means nothing is excluded. */
+export function sameExcluded(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return JSON.stringify(normaliseExcluded(a)) === JSON.stringify(normaliseExcluded(b));
+}
+
+/** The excludedPaths field for a manifest, a report or a seen note. Nothing excluded gives no field. */
+export function excludedField(paths: readonly string[] | undefined): { excludedPaths?: string[] } {
+  const list = normaliseExcluded(paths);
+  return list.length === 0 ? {} : { excludedPaths: list };
+}
+
 export function buildManifest(
   source: SourceConfig,
   commitSha: string,
@@ -152,6 +180,7 @@ export function buildManifest(
     commitDate,
     retrievedAt,
     includedPath: source.includePath,
+    ...excludedField(source.excludedPaths),
     toolVersion: TOOL_VERSION,
     license: "not stated upstream",
     patch: null,
@@ -346,6 +375,7 @@ export const manifestSchema = z.object({
   commitDate: isoDate,
   retrievedAt: isoDate,
   includedPath: z.string().nullable(),
+  excludedPaths: z.array(safeRelPath).optional(),
   toolVersion: z.string(),
   license: z.string(),
   patch: z.string().nullable(),
@@ -465,9 +495,13 @@ interface Checkout {
   commitDate: string;
 }
 
+const noFileLeftMessage = (sourceId: string, sha: string): string =>
+  `${sourceId}: the excluded paths leave no file of commit ${sha}. Nothing was stored. Check the excluded paths of the source.`;
+
 /** Fetch one commit into <tmp>/clone and check it out. The caller removes tmp. */
 function checkoutCommit(source: SourceConfig, sha: string, tmp: string, log: (m: string) => void): Checkout {
   const include = normaliseInclude(source.includePath);
+  const excluded = normaliseExcluded(source.excludedPaths);
   const work = join(tmp, "clone");
   mkdirSync(work);
   git(["init", "--quiet"], work);
@@ -475,7 +509,12 @@ function checkoutCommit(source: SourceConfig, sha: string, tmp: string, log: (m:
   git(["config", "core.symlinks", "false"], work);
   git(["remote", "add", "origin", source.repoUrl], work);
   const fetchArgs = ["fetch", "--quiet", "--depth", "1"];
-  if (include !== null) {
+  if (excluded.length > 0) {
+    // Cone mode cannot exclude a folder. With the blob filter, Git downloads only the files that the patterns select.
+    const patterns = [include === null ? "/*" : `/${include}`, ...excluded.map((p) => `!/${p}`)];
+    git(["sparse-checkout", "set", "--no-cone", ...patterns], work);
+    fetchArgs.push("--filter=blob:none");
+  } else if (include !== null) {
     git(["sparse-checkout", "set", "--cone", include], work);
     fetchArgs.push("--filter=blob:none");
   }
@@ -486,7 +525,13 @@ function checkoutCommit(source: SourceConfig, sha: string, tmp: string, log: (m:
   const head = git(["rev-parse", "HEAD"], work);
   if (head !== sha) throw new Error(`Fetched commit ${head} differs from requested ${sha}`);
   const commitDate = git(["show", "-s", "--format=%cI", "HEAD"], work);
+  /** The commit has a file or a folder with this path. This reads only the tree and downloads no file. */
+  const isInCommit = (path: string): boolean => git(["ls-tree", "--name-only", "HEAD", "--", path], work) !== "";
+  for (const path of excluded) {
+    if (!isInCommit(path)) log(`${source.id}: WARNING: the excluded path "${path}" matches no file of commit ${sha}. Check the excluded paths of the source.`);
+  }
   const sourceDir = include === null ? work : join(work, ...include.split("/"));
+  if (!existsSync(sourceDir) && include !== null && excluded.length > 0 && isInCommit(include)) throw new Error(noFileLeftMessage(source.id, sha));
   if (!existsSync(sourceDir)) throw new Error(`Included path "${include}" does not exist at commit ${sha}`);
   return { sourceDir, include, prefix: include === null ? "" : `${include}/`, commitDate };
 }
@@ -529,7 +574,11 @@ export function pullSource(source: SourceConfig, opts: PullOptions = {}): PullRe
   try {
     const { sourceDir, include, prefix, commitDate } = checkoutCommit(source, sha, tmp, log);
 
-    const rels = listFiles(sourceDir, include === null);
+    const excluded = normaliseExcluded(source.excludedPaths);
+    const rels = listFiles(sourceDir, include === null).filter(
+      (rel) => !excluded.some((x) => prefix + rel === x || (prefix + rel).startsWith(`${x}/`)),
+    );
+    if (excluded.length > 0 && rels.length === 0) throw new Error(noFileLeftMessage(source.id, sha));
 
     // Hash all files first. Read one file at a time.
     const entries: ManifestFile[] = rels.map((rel) => {
@@ -548,6 +597,7 @@ export function pullSource(source: SourceConfig, opts: PullOptions = {}): PullRe
           matchedSnapshot: newest.commitSha,
           date: now().toISOString(),
           includedPath: normaliseInclude(source.includePath),
+          ...excludedField(source.excludedPaths),
         });
       } catch (e) {
         log(`${source.id}: seen note not written: ${(e as Error).message}`);
@@ -702,8 +752,12 @@ export function repairBlob(
 
   const tmp = mkdtempSync(join(tmpdir(), "wayfinder-repair-"));
   try {
-    // Fetch with the included path of the manifest, not the one in the current source config.
-    const fetchSource: SourceConfig = { ...source, includePath: manifest.includedPath };
+    // Fetch with the included and excluded paths of the manifest, not the ones in the current source config.
+    const fetchSource: SourceConfig = {
+      ...source,
+      includePath: manifest.includedPath,
+      excludedPaths: manifest.excludedPaths ?? [],
+    };
     const { sourceDir, prefix } = checkoutCommit(fetchSource, manifest.commitSha, tmp, log);
     const rel = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path;
     const abs = join(sourceDir, ...rel.split("/"));

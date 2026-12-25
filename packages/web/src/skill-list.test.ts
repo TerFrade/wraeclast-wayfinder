@@ -185,7 +185,7 @@ describe("the Arc example with the local snapshot", () => {
     expect(sizes(cases.three.list())).toEqual({ full: 5, strong: 14, partial: 68, none: 238 });
     expect(sizes(cases.three.list({ otherAscendancies: true }))).toEqual({ full: 5, strong: 17, partial: 79, none: 304 });
     expect(sizes(cases.seven.list())).toEqual({ full: 1, strong: 39, partial: 221, none: 64 });
-    expect(sizes(cases.seven.list({ otherAscendancies: true }))).toEqual({ full: 1, strong: 45, partial: 274, none: 85 });
+    expect(sizes(cases.seven.list({ otherAscendancies: true }))).toEqual({ full: 1, strong: 46, partial: 273, none: 85 });
     for (const { list } of Object.values(cases)) {
       expect(list()).toMatchObject({ total: 325, otherAscendancies: 80, noFullMatch: undefined, message: undefined, unscored: [] });
       expect(list({ otherAscendancies: true })).toMatchObject({ total: 405, otherAscendancies: 80 });

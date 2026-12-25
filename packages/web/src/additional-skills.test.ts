@@ -141,7 +141,7 @@ describe("additional skill menu with the local snapshot", () => {
     // With no weapon there is nothing to check, and for a Mace the data gives an answer.
     expect(check("Infernal Cry", null)).toEqual(NOTHING);
     expect(check("Infernal Cry", "One Hand Mace")).toEqual(NOTHING);
-    for (const name of ["Elemental Expression", "Parry · Source unknown (1)", "Savage Fury"]) expect(check(name, "Warstaff"), name).toEqual(NOT_CHECKED);
+    for (const name of ["Elemental Expression", "Parry · Source unknown", "Savage Fury"]) expect(check(name, "Warstaff"), name).toEqual(NOT_CHECKED);
     for (const name of ["Leylines · Infiltrator skill", "Leylines · Source unknown", "Blood Nova"]) expect(check(name, "Warstaff"), name).toEqual(NEUTRAL);
     // Incomplete equipment, then equipment in conflict.
     expect(check("Infernal Cry", "Warstaff", null, true)).toEqual(NOT_CHECKED);
@@ -161,7 +161,7 @@ describe("additional skill menu with the local snapshot", () => {
     const NOTHING = { state: "usable", unavailable: false, reason: undefined };
     expect(check("Purity of Fire", "Warstaff")).toEqual({ state: "unknown", unavailable: false, reason: "Comes from: Sceptre, item modifier" });
     expect(check("Chaos Bolt", "Warstaff")).toEqual({ state: "not-usable", unavailable: false, reason: "Comes from: Wand" });
-    expect(check("Shield Throw", "Unarmed", "Shield")).toMatchObject({ state: "unknown", reason: expect.stringMatching(/^Requires: Bucklers, .*unconfirmed datamine\)$/) });
+    expect(check("Shield Throw", "Unarmed", "Shield")).toMatchObject({ state: "unknown", reason: "Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)" });
     expect(check("Purity of Fire", "Sceptre")).toEqual(NOTHING);
     expect(check("Shield Wall", "One Hand Mace", "Shield")).toEqual(NOTHING);
     expect(check("Shield Wall", null)).toEqual({ state: undefined, unavailable: false, reason: undefined });
@@ -171,6 +171,15 @@ describe("additional skill menu with the local snapshot", () => {
       unavailable: true,
       reason: "Selected equipment cannot use this skill. Requires: Armoured Shield",
     });
+    // Two sources with a different need: the refusal names both.
+    expect(check("Shield Throw", "Dagger", "Focus")).toEqual({
+      state: "not-usable",
+      unavailable: true,
+      reason: "Selected equipment cannot use this skill. Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)",
+    });
+    // The real Parry with each shield.
+    for (const offHand of ["Buckler", "Targe"]) expect(check("Parry · Buckler, Targe", "One Hand Mace", offHand), offHand).toEqual(NOTHING);
+    for (const offHand of ["Shield", "TowerShield"]) expect(check("Parry · Buckler, Targe", "One Hand Mace", offHand), offHand).toEqual({ state: "unknown", unavailable: false, reason: "Requires: Buckler, Targe" });
     // The off-hand item meets the need, so the unknown answer has a different cause: the grant of the shield, or Giant's Blood.
     const NOT_CHECKED = { state: "unknown", unavailable: false, reason: "Weapon compatibility not checked" };
     for (const offHand of ["Shield", "TowerShield", "Targe"]) expect(check("Raise Shield", "One Hand Mace", offHand), offHand).toEqual(NOT_CHECKED);
@@ -178,7 +187,7 @@ describe("additional skill menu with the local snapshot", () => {
     expect(check("Shield Throw", "Two Hand Mace", "Buckler")).toEqual(NOT_CHECKED);
     // The item does not meet the need, or it is not known.
     expect(check("Shield Wall", "Two Hand Mace", "Buckler").reason).toBe("Requires: Armoured Shield");
-    expect(check("Shield Throw", "Two Hand Mace", "Shield").reason).toMatch(/^Requires: Bucklers, /);
+    expect(check("Shield Throw", "Two Hand Mace", "Shield").reason).toBe("Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)");
     // The off-hand item is a weapon that grants the skill.
     expect(check("Bone Blast", "One Hand Mace", "Wand")).toEqual(NOT_CHECKED);
     expect(check("Purity of Fire", "Two Hand Mace", "Sceptre")).toEqual(NOT_CHECKED);

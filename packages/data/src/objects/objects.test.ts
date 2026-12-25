@@ -20,7 +20,7 @@ describe("objects: loading", () => {
   }, 30_000);
   it("carries the schema version, the patch label and the source commits", () => {
     expect(objs.schemaVersion).toBe(OBJECTS_SCHEMA_VERSION);
-    expect(objs.patch).toBe("1.0.0");
+    expect(objs.patch).toBe("1.0.1");
     expect(objs.hasUnverifiedPatch).toBe(true);
     expect(objs.sources.map((s) => s.sourceId)).toEqual(["ggg-skilltree", "pob-data-poe2", "repoe-poe2"]);
     for (const s of objs.sources) expect(s.commit).toMatch(/^[0-9a-f]{40}$/);
@@ -42,13 +42,13 @@ describe("objects: schema and counts", () => {
     expect(c.ascendancies).toBe(27);
     expect(excludedAsc).toBe(10);
     expect(c.skills + c.supports + excludedGems).toBe(s.gems);
-    expect(s.gems).toBe(1492);
+    expect(s.gems).toBe(1494);
     expect(s.gemsActive).toBe(697);
-    expect(s.gemsSupport).toBe(739);
+    expect(s.gemsSupport).toBe(741);
     expect(s.gemsSpirit).toBe(56);
     expect(c.skillsSpirit).toBe(49);
     expect(c.skillsActive).toBe(596);
-    expect(c.supports).toBe(708);
+    expect(c.supports).toBe(710);
     // 45 Coming Soon gems and 94 DNT gems (72 skills, 22 supports).
     expect(excludedGems).toBe(139);
     expect(objs.excluded.filter((e) => e.reason.startsWith("Coming Soon"))).toHaveLength(45);
@@ -96,12 +96,13 @@ describe("objects: classes, ascendancies, weapon types", () => {
     expect(dnt.filter((e) => e.type === "support")).toHaveLength(22);
     expect([...objs.skills, ...objs.supports].some((g) => g.displayName.startsWith("[DNT"))).toBe(false);
   });
-  it("reports a kept skill that recommends a DNT gem", () => {
+  it("reports each kept skill that recommends a DNT gem", () => {
     const g = objs.gaps.filter((x) => x.kind === "recommended-support-is-dnt");
-    expect(g).toHaveLength(1);
-    expect(g[0]!.id).toBe("Metadata/Items/Gem/SkillGemMountedCharge");
-    expect(g[0]!.reason).toContain("SupportGemSurpriseAttack");
-    expect(objs.excluded.some((e) => e.id === "Metadata/Items/Gem/SupportGemSurpriseAttack")).toBe(true);
+    expect(g.map((x) => x.id)).toEqual(["Metadata/Items/Gem/SkillGemMountedCharge", "Metadata/Items/Gems/SkillGemEternalScreams"]);
+    for (const [index, id] of ["Metadata/Items/Gem/SupportGemSurpriseAttack", "Metadata/Items/Gems/SkillGemExecute"].entries()) {
+      expect(g[index]!.reason).toContain(id);
+      expect(objs.excluded.some((e) => e.id === id), id).toBe(true);
+    }
   });
   it("reports the classes without an ascendancy, with no playable flag", () => {
     const g = objs.gaps.filter((x) => x.kind === "class-without-ascendancy");

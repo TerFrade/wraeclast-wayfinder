@@ -98,17 +98,21 @@ const POE2DB = { name: "poe2db", at: "https://poe2db.tw/us/Quest" };
 const pathOfBuilding = (at: string): FactGroup["sources"][number] => ({ name: "Path of Building", at: `PathOfBuilding-PoE2, ${at}` });
 
 export const CAMPAIGN_LIST: CampaignList = {
-  patch: "1.0.0",
+  patch: "1.0.1",
+  // The review for 1.0.1 found no change: the quest nodes, the options and the areas of the list are equal in the data of 1.0.0 and 1.0.1, and the patch notes name no reward.
+  // The date stays, because no person read the community sources again.
   readOn: "2026-12-24",
   community: [
     { facts: "Places of the rewards, and the enemies there", evidence: "COMMUNITY EVIDENCE", sources: [POE2DB, MAXROLL] },
-    { facts: "Values of the options", evidence: "COMMUNITY EVIDENCE", sources: [pathOfBuilding("src/TreeData/1_0/tree.json at cce19dded"), POE2DB, MAXROLL] },
     { facts: "Names and places of the passive points", evidence: "COMMUNITY EVIDENCE", sources: [MAXROLL] },
     { facts: "Number of passive points", evidence: "COMMUNITY EVIDENCE", sources: [MAXROLL, pathOfBuilding("commit a88756563")] },
     { facts: "Points for each level", evidence: "COMMUNITY EVIDENCE", sources: [pathOfBuilding("Build.lua at cce19dded")] },
     { facts: "Resistance penalty", evidence: "COMMUNITY EVIDENCE", sources: [pathOfBuilding("ConfigOptions.lua at cce19dded")] },
   ],
-  // VERIFIED DATA (repoe-poe2 at 70f3cab9): the names, the hashes and the stats. The places and the values of the options are in the groups above.
+  // VERIFIED DATA (repoe-poe2 at a81cb433): the names, the hashes and the stats. The places are in the groups above.
+  // VERIFIED DATA (ggg-skilltree at 1a72b08b, the official tree): the names, the hashes and the lines of the 12 fixed rewards, and the hashes and the lines of
+  // the 15 options (field variantEffects of the choice nodes; the order of the lines can be different). It has no names for the options or the areas.
+  // Second check for the values of the options, COMMUNITY EVIDENCE: Path of Building (src/TreeData/1_0/tree.json at cce19dded), poe2db and Maxroll.
   rewards: [
     fixed(1, place("G1_2", "Clearfell", "Beira"), "Head of the Winter Wolf", 34570, { "base_cold_damage_resistance_%": 10 }, "+10% to Cold Resistance"),
     fixed(1, place("G1_12", "Freythorn", "King in the Mists"), "Gembloom Skull", 46213, { base_spirit: 30 }, "+30 to Spirit"),

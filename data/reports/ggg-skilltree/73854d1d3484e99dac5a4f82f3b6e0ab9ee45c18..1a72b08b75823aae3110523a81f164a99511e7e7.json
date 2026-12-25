@@ -1,0 +1,82 @@
+{
+  "reportVersion": 1,
+  "sourceId": "ggg-skilltree",
+  "name": "GGG PoE2 passive skill tree export",
+  "repoUrl": "https://github.com/grindinggear/poe2-skilltree-export",
+  "includedPath": null,
+  "generatedAt": "2026-12-25T10:59:42.246Z",
+  "old": {
+    "commitSha": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+    "commitDate": "2026-12-11T13:09:41+13:00",
+    "files": 42,
+    "bytes": 13750931
+  },
+  "new": {
+    "commitSha": "1a72b08b75823aae3110523a81f164a99511e7e7",
+    "commitDate": "2026-12-24T10:32:56+13:00",
+    "files": 42,
+    "bytes": 13795116
+  },
+  "added": [],
+  "removed": [],
+  "changed": [
+    {
+      "path": "assets/background-mercenary.webp",
+      "oldBytes": 361630,
+      "newBytes": 383758,
+      "oldSha256": "b7bf229ba6a2c30cb522c2967799f48ed6bc6d834fca26b3acfcf8c893dce113",
+      "newSha256": "3134fa40d08870deff5fbab688f40507ac385a70498ae90ce7b77a36c6194dd1"
+    },
+    {
+      "path": "assets/frame.json",
+      "oldBytes": 8030,
+      "newBytes": 6214,
+      "oldSha256": "3f1cab7ce7eb41ccbcdb7f136243e86a0eeedd1c4cebc80853e4edda7351c8f3",
+      "newSha256": "2031e8d52c6c5e720076dc4bbdb46c21e5c7f5a47ca769b809277d6d1c5f619a"
+    },
+    {
+      "path": "assets/frame.webp",
+      "oldBytes": 92112,
+      "newBytes": 76508,
+      "oldSha256": "30cd2b70f2e98a72169a4621e2faf9794bc0d6bed2d36bddb64ed5fc749d3332",
+      "newSha256": "b63a9da4e6b627c17f6c18079e102449e835131233af2beb42f1839689aee80a"
+    },
+    {
+      "path": "assets/skills-disabled.json",
+      "oldBytes": 193935,
+      "newBytes": 193678,
+      "oldSha256": "047cc3c2eaa1331232f726fed7dc06810fe24acd83f5fe5c07c3f4e2a691cd69",
+      "newSha256": "6a39516f7942f656ad453e7a4670f90bb8c93aa2c6b93fc4814a3405cc4d04a6"
+    },
+    {
+      "path": "assets/skills-disabled.webp",
+      "oldBytes": 350804,
+      "newBytes": 347742,
+      "oldSha256": "956193a05ea890aa977395abd1fbb1d34c7300eed8757e21e28fbbd045ba69f0",
+      "newSha256": "e9a7df53cb4c0b8c6d9f836bc10cde55373075eb39a60d3863db154c99bcf4f7"
+    },
+    {
+      "path": "assets/skills.json",
+      "oldBytes": 192294,
+      "newBytes": 192039,
+      "oldSha256": "2b574f280e3dbf6090392ea3e615e96524fd4f32e0893cd7354a58ab5b97e2ac",
+      "newSha256": "e2f36f45afd12bcefa03d509383f036727411fea579a9f7c0eedde049e130f9c"
+    },
+    {
+      "path": "assets/skills.webp",
+      "oldBytes": 531698,
+      "newBytes": 540162,
+      "oldSha256": "776d36e936e8b4fc2583b6a35376d24aeed3abc2dcc8b2c0dd7321b1d00d0e06",
+      "newSha256": "cc97371e9a6f3897dd6f4a8d150b825932f07f7db71960a640144b00cfd68015"
+    },
+    {
+      "path": "data.json",
+      "oldBytes": 5332408,
+      "newBytes": 5366995,
+      "oldSha256": "765bcfa6f95d7361d8f0dbd820a38b32fe0a02ecf616bfbac75eba4b8e0f5966",
+      "newSha256": "568b170cc9eccdefd9a83aef051d8e047eafca1badd6016e0e77e22a839e4e9b"
+    }
+  ],
+  "unchangedCount": 34,
+  "bytesDelta": 44185
+}

@@ -8,7 +8,7 @@ import type { makeFilters } from "./filters.js";
 import { byText, scopedTarget, type Target } from "./rules.js";
 
 /** The snapshot for which the reasons in DECISION_ENTRIES were reviewed. */
-const REVIEWED_SNAPSHOT = "repoe-poe2@70f3cab9de23ffec9f1f514741074f02380405ab";
+const REVIEWED_SNAPSHOT = "repoe-poe2@a81cb43314612d1f577f0ad08f413cc8a6f92f64";
 
 /** The reviewed reason of a tag decision for one skill, or null when the snapshot or the skill has none. */
 export function reviewedDecisionReason(skillId: string, tagIds: readonly string[], decision: "add" | "uses", snapshotId: string): string | null {

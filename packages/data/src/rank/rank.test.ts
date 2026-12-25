@@ -679,8 +679,8 @@ describe("requirements over all skills", () => {
     expect(() => requirementOf("Any Wand")).toThrow(/has no meaning/);
     const skills = new Set(real.skills.map((s) => s.id));
     expect([...data.requirements.keys()].filter((id) => !skills.has(id))).toEqual([]);
-    // 172 texts of PoB commit 275a1631, and 77 new texts in 879a078b.
-    expect(data.requirements.size).toBe(249);
+    // 172 texts of PoB commit 275a1631, 77 new texts in 879a078b, and Parry and Shield Throw in 5e942cdb.
+    expect(data.requirements.size).toBe(251);
   });
 
   it("gives unknown for a text that is not a weapon, for each weapon", () => {
@@ -801,7 +801,9 @@ describe("requirements over all skills", () => {
       else if (data.poe2db.has(s.id)) expect(first, s.displayName).toContain("(poe2db, unconfirmed datamine)");
       else if (!data.grants.has(s.id)) expect(first, s.displayName).toMatch(isTriggerMeta(s) ? /^any weapon \(owner statement, not checked in game\)$/ : /^weapon: not stated( \(inferred: .+\))?$/);
       const text = data.requirements.get(s.id);
-      if (text !== undefined) expect(first, s.displayName).toBe(text);
+      // Shield Throw is the one skill whose PoB text and poe2db line have a different meaning.
+      const both = s.displayName === "Shield Throw" ? "Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)" : undefined;
+      if (text !== undefined) expect(first, s.displayName).toBe(both ?? text);
     }
   });
 });
@@ -869,11 +871,11 @@ describe("phase 2F weapon answers", () => {
     expect(skillNeeds(named("Reflection"), data)[0]).toBe("One Hand Sword, Two Hand Sword");
   });
 
-  it("has a poe2db fact only for a skill with no PoB text", () => {
-    expect([...data.poe2db.keys()].filter((id) => data.requirements.has(id))).toEqual([]);
+  it("has a poe2db fact and a PoB text together only for Shield Throw", () => {
+    expect([...data.poe2db.keys()].filter((id) => data.requirements.has(id))).toEqual([named("Shield Throw").id]);
     expect(data.poe2db.size).toBe(16);
-    // Each line has a record with no PoB text. A name with two or more normal gems gives no fact.
-    for (const [name] of POE2DB_REQUIREMENT_LINES) expect(real.skills.some((s) => s.displayName === name && !data.requirements.has(s.id)), name).toBe(true);
+    // Each other line has a record with no PoB text. A name with two or more normal gems gives no fact.
+    for (const [name] of POE2DB_REQUIREMENT_LINES.filter(([line]) => line !== "Shield Throw")) expect(real.skills.some((s) => s.displayName === name && !data.requirements.has(s.id)), name).toBe(true);
   });
 
   it("keeps a PoB answer for a locked main skill and makes a poe2db answer unknown", () => {
@@ -889,14 +891,30 @@ describe("phase 2F weapon answers", () => {
     expect(locked("Redirection", "Dagger")).toEqual({ state: "not-usable", source: "gem-text" });
   });
 
-  it("puts the PoB text, the base item grant and the PoB list over poe2db", () => {
+  it("puts the base item grant and the PoB list over poe2db, and needs both sources when PoB has a text", () => {
     const wrong = new Map(real.skills.map((s) => [s.id, "Wands"]));
     for (const s of real.skills) {
       for (const w of ids) {
         const before = weaponAnswer(s, w, { ...data, poe2db: new Map() });
-        if (before.source === "gem-text" || before.source === "base-item" || before.source === "pob") expect(weaponAnswer(s, w, { ...data, poe2db: wrong }), `${s.displayName} ${w}`).toEqual(before);
+        const after = weaponAnswer(s, w, { ...data, poe2db: wrong });
+        // The poe2db text allows only a Wand (D-122).
+        if (data.requirements.has(s.id)) expect(after, `${s.displayName} ${w}`).toEqual(before.state === (w === "Wand" ? "usable" : "not-usable") ? before : { state: "unknown", source: null });
+        else if (before.source === "base-item" || before.source === "pob") expect(after, `${s.displayName} ${w}`).toEqual(before);
       }
     }
+  });
+
+  it("gives unknown for a weapon that only the PoB text or only the poe2db text allows (D-122)", () => {
+    const both = (text: string, line: string, weapon: string) =>
+      weaponAnswer(skill("Made", []), weapon, { ...data, lists: new Map(), requirements: new Map([["Made", text]]), poe2db: new Map([["Made", line]]) });
+    expect(both("Dagger", "Claws", "Dagger")).toEqual({ state: "unknown", source: null });
+    expect(both("Dagger", "Claws", "Claw")).toEqual({ state: "unknown", source: null });
+    expect(both("Dagger", "Claws", "Spear")).toEqual({ state: "not-usable", source: "gem-text" });
+    // The two sources agree.
+    expect(both("Any Martial Weapon, Unarmed", "Any Martial Weapon, Unarmed", "Unarmed")).toEqual({ state: "usable", source: "gem-text" });
+    expect(both("Any Martial Weapon, Unarmed", "Any Martial Weapon, Unarmed", "Wand")).toEqual({ state: "not-usable", source: "gem-text" });
+    // One source does not decide, so the answer is unknown.
+    expect(both("Buckler, Targe", "Claws", "Spear")).toEqual({ state: "unknown", source: null });
   });
 
   it("reads an Any Martial Weapon text with the D-041 list, when no PoB list exists", () => {

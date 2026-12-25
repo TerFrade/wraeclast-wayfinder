@@ -176,21 +176,21 @@ describe("tags", () => {
 
 describe("keywords", () => {
   it("makes one object per key and has unique ids", () => {
-    expect(objs.keywords).toHaveLength(1171);
-    expect(objs.summary.sourceCounts.keywords).toBe(1171);
-    expect(new Set(objs.keywords.map((k) => k.id)).size).toBe(1171);
+    expect(objs.keywords).toHaveLength(1179);
+    expect(objs.summary.sourceCounts.keywords).toBe(1179);
+    expect(new Set(objs.keywords.map((k) => k.id)).size).toBe(1179);
   });
   it("keeps every keyword and counts every class", () => {
     const n = (c: string) => objs.keywords.filter((k) => k.class === c).length;
-    expect(n("mechanic") + n("non-mechanic") + n("empty")).toBe(1171);
+    expect(n("mechanic") + n("non-mechanic") + n("empty")).toBe(1179);
     expect(objs.summary.keywordClasses).toEqual([
       { value: "empty", count: n("empty") },
       { value: "mechanic", count: n("mechanic") },
       { value: "non-mechanic", count: n("non-mechanic") },
     ]);
-    expect(n("empty")).toBe(251);
+    expect(n("empty")).toBe(255);
     expect(objs.keywords.filter((k) => k.class === "empty").every((k) => k.term === "" && k.definition === "")).toBe(true);
-    expect(objs.gaps.filter((g) => g.kind === "keyword-empty")).toHaveLength(251);
+    expect(objs.gaps.filter((g) => g.kind === "keyword-empty")).toHaveLength(255);
   });
   it("uses an exact, case-sensitive id", () => {
     expect(objs.keywords.find((k) => k.id === "Strike")!.term).toBe("Strike");
@@ -325,18 +325,16 @@ describe("unresolved marks and the gap report", () => {
   it("resolves marks by rule and does not count them as gaps", () => {
     const r = objs.summary.resolvedMarks;
     const row = (mark: string) => r.filter((x) => x.mark === mark);
-    expect(row("Elementaldamage")).toEqual([{ rule: "case-insensitive", mark: "Elementaldamage", place: "support-text", key: "ElementalDamage", count: 3 }]);
-    expect(row("Debuffs")[0]).toMatchObject({ rule: "plural-s", key: "Debuff" });
-    expect(row("Triggers")[0]).toMatchObject({ rule: "plural-s", key: "Trigger" });
+    // Patch 1.0.1 has the correct mark in place of Elementaldamage, Debuffs, Triggers and EngulfInDarkness.
+    for (const mark of ["Elementaldamage", "Debuffs", "Triggers", "EngulfInDarkness"]) expect(row(mark), mark).toEqual([]);
     expect(row("Hits")[0]).toMatchObject({ rule: "plural-s", key: "Hit", place: "keyword-definition" });
     expect(row("Blinded")[0]).toMatchObject({ rule: "alias", key: "Blind" });
-    expect(row("EngulfInDarkness")[0]).toMatchObject({ rule: "alias", key: "EngulfedInDarkness" });
     expect(row("passive_keystone_mind_over_matter")[0]).toMatchObject({ rule: "passive", key: "node 45918 Mind Over Matter" });
-    expect(r.reduce((a, b) => a + b.count, 0)).toBe(9);
+    expect(r.reduce((a, b) => a + b.count, 0)).toBe(3);
     expect(objs.summary.resolvedByRule).toEqual([
-      { value: "case-insensitive", count: 3 },
-      { value: "plural-s", count: 3 },
-      { value: "alias", count: 2 },
+      { value: "case-insensitive", count: 0 },
+      { value: "plural-s", count: 1 },
+      { value: "alias", count: 1 },
       { value: "passive", count: 1 },
     ]);
     // None of them is an unresolved link mark or a gap.
@@ -344,8 +342,8 @@ describe("unresolved marks and the gap report", () => {
       expect(objs.summary.unresolvedMarks.some((u) => u.key === x.mark)).toBe(false);
       expect(objs.gaps.some((g) => g.kind === "unresolved-link-mark" && g.id === x.mark)).toBe(false);
     }
-    // Every mark that is still unresolved is a DNT link mark.
-    for (const u of objs.summary.unresolvedMarks) expect(u.key.startsWith("DNT")).toBe(true);
+    // Each other mark that is still unresolved is a DNT link mark. No source tells which keyword HitDamage (Contagion) means, so it has no alias.
+    expect(objs.summary.unresolvedMarks.filter((u) => !u.key.startsWith("DNT"))).toEqual([{ key: "HitDamage", place: "description", count: 1 }]);
   });
   it("makes no false match: every rule 2 to 4 result is a keyword, and the mark is a close variant", () => {
     const ids = new Set(objs.keywords.map((k) => k.id));
@@ -374,11 +372,11 @@ describe("unresolved marks and the gap report", () => {
     const dnt = um.filter((u) => u.key.startsWith("DNT")).reduce((a, b) => a + b.count, 0);
     const all = um.reduce((a, b) => a + b.count, 0);
     expect(dnt).toBe(22);
-    expect(all).toBe(22);
+    expect(all).toBe(23);
     const text = formatReport(objs);
-    expect(text).toContain("DNT marks (developer notes, key starts with DNT): 22. Other marks: 0.");
+    expect(text).toContain("DNT marks (developer notes, key starts with DNT): 22. Other marks: 1.");
     const real = realGaps(objs);
-    expect(real.length).toBe(objs.gaps.length - 251 - 284 - 708);
+    expect(real.length).toBe(objs.gaps.length - 255 - 285 - 710);
     expect(real.some((g) => NOISE_GAP_KINDS.includes(g.kind))).toBe(false);
     expect(text.indexOf("Real gaps: " + real.length)).toBeGreaterThan(-1);
     expect(text.indexOf("Real gaps:")).toBeLessThan(text.indexOf("Counts per type"));

@@ -1,7 +1,7 @@
 import type { RuleProblem } from "../../data/src/blueprint/skill-rules.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
 import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
-import { previewSkills } from "../../data/src/preview/browser.js";
+import { previewSkills, requirementTextOf } from "../../data/src/preview/browser.js";
 import { toBuildIntent, type BuildChoices } from "./form.js";
 import type { IntentError } from "../../data/src/intent/schema.js";
 
@@ -140,7 +140,7 @@ export function liveBlockers(choices: BuildChoices, data: PreviewData, editingMa
     if (!result.ok) return { messages: [], problems: [], sourceNeeded: false, refused: undefined };
     const { status, refused, reason } = result.mapped.hard.mainSkill;
     return {
-      messages: otherBlockers(result, mainSkillIssue(result, data.rules.weaponRequirements)),
+      messages: otherBlockers(result, mainSkillIssue(result, data.rules)),
       problems: result.ruleProblems,
       sourceNeeded: status === "ambiguous",
       refused: refused ? (reason ?? undefined) : undefined,
@@ -183,7 +183,7 @@ export const alreadyAdditionalMessage = (name: string): string =>
 
 export function mainSkillIssue(
   { mapped, ranking, labelsById }: PreviewResult,
-  weaponRequirements?: ReadonlyMap<string, string>,
+  rules?: PreviewData["rules"],
 ): string | undefined {
   const choice = mapped.hard.mainSkill;
   if (ranking.lockedProblem !== null) {
@@ -194,7 +194,7 @@ export function mainSkillIssue(
   const locked = ranking.locked;
   if (locked?.weapon !== "not-usable") return undefined;
   const name = labelsById.get(locked.id)?.label ?? locked.name;
-  const requirement = locked.weaponSource === "gem-text" ? weaponRequirements?.get(locked.id) : undefined;
+  const requirement = rules && locked.weaponSource === "gem-text" ? requirementTextOf(locked.id, rules) : undefined;
   return requirement === undefined
     ? `${name} can’t be used with the selected equipment. Choose different equipment or change the Main Skill.`
     : `${name} can’t be used with the selected equipment. Its weapon requirement is ${requirement}.`;
@@ -204,11 +204,11 @@ export function mainSkillIssue(
 export function issueFor(
   submission: Submission,
   path: string,
-  weaponRequirements?: ReadonlyMap<string, string>,
+  rules?: PreviewData["rules"],
 ): string | undefined {
   if (submission.status === "invalid") return submission.errors.find((error) => error.path === path)?.message;
   if (submission.status !== "ready") return undefined;
-  if (path === "target.mainSkill.requestedName") return mainSkillIssue(submission.result, weaponRequirements);
+  if (path === "target.mainSkill.requestedName") return mainSkillIssue(submission.result, rules);
   const { mapped } = submission.result;
   const entry = mapped.report.find((item) => item.blocking && item.path === path);
   if (entry !== undefined) return entry.reason ?? entry.note ?? "Review this choice.";

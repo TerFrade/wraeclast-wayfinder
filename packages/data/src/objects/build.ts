@@ -52,7 +52,8 @@ const POB_SKILL_FILES = ["act_dex", "act_int", "act_str", "glove", "minion", "ot
  * The weapon types, picked by hand from item_classes.json (D-036, T1 finding).
  * Each entry is a key in item_classes.json. "Warstaff" is the item class of Quarterstaves. "Staff" is Staves.
  * "Unarmed" is a key in item_classes.json, but its name is an empty string. The object has name null and a gap names it.
- * There is NO reliable field that links a skill to a weapon type. skills.json weapon_restrictions is empty.
+ * This layer links no skill to a weapon type. skills.json weapon_restrictions has values from patch 1.0.1 on, but some of its
+ * lists are too wide, so no code uses it before a person compares it with the other sources (C58).
  * The gem field crafting_types has an unknown meaning. This layer keeps it raw and derives no rule from it.
  */
 export const WEAPON_TYPE_IDS: readonly string[] = [

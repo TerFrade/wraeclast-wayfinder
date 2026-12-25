@@ -1,6 +1,6 @@
 // Schemas for the GGG passive tree export (source id: ggg-skilltree).
 // Only data.json has a schema. The files in assets/ are art data. Later phases do not need them.
-// Verified against commit 73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18.
+// Verified against commit 1a72b08b75823aae3110523a81f164a99511e7e7.
 
 import { z } from "zod";
 import { bool, dict, num, str, strArray, type SchemaRule } from "./types.js";
@@ -52,6 +52,9 @@ const node = z.looseObject({
   isMultipleChoice: bool.optional(),
   isMultipleChoiceOption: bool.optional(),
   multipleChoiceParent: num.optional(),
+  isMultipleChoiceVariant: bool.optional(),
+  // The options of a choice node. "effect" is the hash of the option.
+  variantEffects: z.array(z.looseObject({ effect: num, stats: strArray })).optional(),
   grantedStrength: num.optional(),
   grantedDexterity: num.optional(),
   grantedIntelligence: num.optional(),

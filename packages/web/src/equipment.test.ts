@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
+import { previewSkills } from "../../data/src/preview/browser.js";
 import { checkEquipment } from "./equipment.js";
-import { initialChoices, type BuildChoices } from "./form.js";
+import { mainSkillIssue } from "./feedback.js";
+import { initialChoices, toBuildIntent, type BuildChoices } from "./form.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
 import { mapChoices, skillMenus } from "./suggestions.js";
 
@@ -51,7 +53,7 @@ describe("equipment of the main skill", () => {
     const GENERAL = /^Skill compatibility is uncertain with this equipment\./;
     for (const name of ["Infernal Cry", "Bursting Fen Toad"]) expect(noticeOf(name), name).toBeUndefined();
     expect(noticeOf("Shield Wall")).toBe("Requires: Armoured Shield");
-    expect(noticeOf("Shield Throw")).toBe("Requires: Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)");
+    expect(noticeOf("Shield Throw")).toBe("Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)");
     expect(noticeOf("Purity of Fire")).toBe("Comes from: Sceptre, item modifier");
     expect(noticeOf("Rhoa Mount")).toBe('The skill text says: "while you\'re wielding a Bow or Spear"');
     expect(noticeOf("Elemental Expression")).toMatch(GENERAL);
@@ -66,7 +68,7 @@ describe("equipment of the main skill", () => {
   it("keeps the general notice when the off-hand item meets the shield need or grants the skill", () => {
     const noticeOf = (mainSkill: string, weapon: string, offHand: string) => check({ mainSkill, weapon, offHand }).notice;
     expect(noticeOf("Raise Shield", "One Hand Maces", "Shield")).toMatch(/^Skill compatibility is uncertain with this equipment\./);
-    expect(noticeOf("Shield Throw", "One Hand Maces", "Shield")).toMatch(/^Requires: Bucklers, /);
+    expect(noticeOf("Shield Throw", "One Hand Maces", "Shield")).toBe("Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)");
     // The warning about the pair has priority. Each pair with a granting weapon and an unknown answer has one.
     expect(check({ mainSkill: "Purity of Fire", weapon: "Two Hand Maces", offHand: "Sceptres" }).notice).toMatch(/Giant's Blood/);
     for (const offHand of ["Shield", "Buckler"]) expect(noticeOf("Shield Wall", "Two Hand Maces", offHand), offHand).toMatch(/Giant's Blood/);
@@ -87,6 +89,15 @@ describe("equipment of the main skill", () => {
     expect(check({ mainSkill: "Ice Strike", weapon: "Daggers" }).conflict).toMatch(
       /^Equipment conflict\. Ice Strike cannot use /,
     );
+  });
+
+  it("names both sources in a conflict when Path of Building and poe2db state a different need", () => {
+    const both = "Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)";
+    const choices = { mainSkill: "Shield Throw", weapon: "Daggers", offHand: "Focus" };
+    expect(check(choices).conflict).toContain(` Requires ${both}.`);
+    const result = previewSkills(toBuildIntent({ ...initialChoices, ...choices }), data);
+    if (!result.ok) throw new Error("Expected a preview result");
+    expect(mainSkillIssue(result, data.rules)).toContain(`Its weapon requirement is ${both}.`);
   });
 
   it("shows the requirement and puts the usable weapons first when there is no weapon", () => {

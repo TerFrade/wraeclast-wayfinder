@@ -3,7 +3,7 @@
 // Files with no schema: Art/, Metadata/ (terrain and abstract item data), audio, buff_visuals,
 // keywords, mods_by_base, stat_translations/ (except gem_stat_descriptions),
 // stats_by_file, tag_details, default_monster_stats, flavour, passive_skill_trees/ (except Default.json).
-// Verified against commit 70f3cab9de23ffec9f1f514741074f02380405ab.
+// Verified against commit a81cb43314612d1f577f0ad08f413cc8a6f92f64.
 
 import { z } from "zod";
 import { bool, dict, num, str, strArray, type SchemaRule } from "./types.js";

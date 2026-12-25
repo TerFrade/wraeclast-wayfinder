@@ -3,10 +3,12 @@ import { makeFilters } from "../blueprint/filters.js";
 import type { SkillObject } from "../objects/schemas.js";
 import { withoutLinkMarks } from "../preview/browser.js";
 import { loadToolData } from "./load-tool-data.js";
-import { noWeaponRequirementIds } from "./needs.js";
+import { noWeaponRequirementIds, skillNeeds } from "./needs.js";
 import { POE2DB_NO_WEAPON_NAMES } from "./poe2db-no-weapon-names.js";
+import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "./weapon-pairs.js";
 import { WEAPON_QUOTES } from "./weapon-quotes.js";
 import { hasNamedItem, weaponTexts } from "./weapon-texts.js";
+import { loadoutWeaponAnswer } from "./weapons.js";
 
 const { objects, rules, offered } = loadToolData({ allowUnverified: true });
 const { weaponData, answerOf } = makeFilters(objects, rules);
@@ -27,30 +29,30 @@ const withText = (start: string, skills: readonly SkillObject[] = menu) =>
 
 describe("the weapon texts (C38)", () => {
   it("has one text for each skill of the four groups, and none for a skill with no listed requirement", () => {
-    expect(withText("Requires: ")).toEqual(["Fortifying Cry", "Magma Barrier", "Raise Shield", "Resonating Shield", "Shield Charge", "Shield Throw", "Shield Wall", "Soaring Midnight"]);
+    expect(withText("Requires: ")).toEqual(["Fortifying Cry", "Magma Barrier", "Parry", "Raise Shield", "Resonating Shield", "Shield Charge", "Shield Throw", "Shield Wall", "Soaring Midnight"]);
     expect(withText("Comes from: ")).toEqual(menu.filter(({ id }) => rules.itemGrants.has(id)).map(({ displayName }) => displayName).sort());
     // 41 skills: 11 with the answer "unknown" for a Quarterstaff, and 30 with "not usable".
     expect(withText("Comes from: ")).toHaveLength(41);
     expect(withText("The normal version requires: ")).toEqual(["Herald of Ash", "Herald of Ice", "Herald of Thunder", "Rending Dash"]);
     expect(withText("The skill text says: ")).toEqual(["Arcane Parry", "Keeper of the Flame", "Punch", "Rhoa Mount", "Scrap Collector"]);
-    expect(texts.size).toBe(58);
+    expect(texts.size).toBe(59);
     expect([...texts.keys()].filter((id) => noRequirement.has(id))).toEqual([]);
   });
 
   it("leaves these skills with an unknown answer for a Quarterstaff without a text", () => {
     const unknown = menu.filter((skill) => answerOf(skill, "Warstaff", null, null)!.state === "unknown" && !noRequirement.has(skill.id));
-    expect(unknown).toHaveLength(52);
+    expect(unknown).toHaveLength(53);
     expect(unknown.filter(({ id }) => !texts.has(id)).map(({ displayName }) => displayName).sort()).toEqual([
       "Chaotic Surge", "Companion: {0}", "Crater", "Dart Traps", "Detonate Minion", "Elemental Expression", "Elemental Surge", "Flesh Chunks",
       "Fragments Of The Past", "Gemini Surge", "Ice Fragments", "Ice Fragments", "Impaling Blade", "Liberator's Chariot", "Molten Shower",
-      "Moonbeams", "Parry", "Parry", "Sand of the Dunes", "Savage Fury", "Soul Crystal: {0}", "Spectre: {0}", "Summon Companion", "Toxic Pustules",
+      "Moonbeams", "Parry", "Queen's Procession", "Sand of the Dunes", "Savage Fury", "Soul Crystal: {0}", "Spectre: {0}", "Summon Companion", "Toxic Pustules",
     ]);
   });
 
   it.each([
     ["Shield Wall", false, "Requires: Armoured Shield"],
     ["Magma Barrier", false, "Requires: Any Shield"],
-    ["Shield Throw", false, "Requires: Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)"],
+    ["Shield Throw", false, "Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)"],
     ["Purity of Fire", false, "Comes from: Sceptre, item modifier"],
     ["Heart of Ice", false, "Comes from: Sceptre, Staff, unique item, item modifier"],
     ["Exsanguinate", false, "Comes from: Wand, Blood Mage"],
@@ -81,6 +83,32 @@ describe("the weapon texts (C38)", () => {
     ["Rhoa Mount", "Bow", false],
   ])("%s with %s in the off-hand has the item that the text names: %s", (name, offHandId, has) => {
     expect(hasNamedItem(oneOf(name).id, { weaponId: "Two Hand Mace", offHandId }, weaponData)).toBe(has);
+  });
+
+  it("shows both texts only when they have a different meaning, in the text and in the need", () => {
+    const thrown = oneOf("Shield Throw");
+    const shown = (text: string, line: string) => {
+      const both = { requirements: new Map([[thrown.id, text]]), poe2db: new Map([[thrown.id, line]]) };
+      return [textsWith([thrown], both).get(thrown.id), skillNeeds(thrown, { ...needsData, ...both })[0]];
+    };
+    const two = "Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)";
+    expect(shown("Buckler, Targe", "Bucklers, Thrown Shield, Targes")).toEqual([`Requires: ${two}`, two]);
+    expect(shown("Buckler, Targe", "Bucklers, Targes")).toEqual(["Requires: Buckler, Targe", "Buckler, Targe"]);
+    // The same weapon in different words. A need that is not a shield has no text.
+    expect(shown("Spear", "Spears")).toEqual([undefined, "Spear"]);
+    const weapons = "Dagger (Path of Building); Claws (poe2db, unconfirmed datamine)";
+    expect(shown("Dagger", "Claws")).toEqual([`Requires: ${weapons}`, weapons]);
+  });
+
+  it("has the named item only when the weapon answer agrees, for each skill with one or two shield texts", () => {
+    const thrown = oneOf("Shield Throw");
+    const sources = [weaponData, { ...weaponData, poe2db: new Map([[thrown.id, "Bucklers, Targes"]]) }, { ...weaponData, requirements: new Map([[thrown.id, "Any Shield"]]) }];
+    for (const [index, data] of sources.entries()) for (const offHandId of OFF_HAND_ITEM_IDS) {
+      const { state } = loadoutWeaponAnswer(thrown, "Dagger", offHandId, checkEquipmentPair("Dagger", offHandId), data);
+      expect(hasNamedItem(thrown.id, { weaponId: "Dagger", offHandId }, data), `${index} ${offHandId}`).toBe(state === "usable" && offHandId !== "Quiver");
+    }
+    // The PoB text allows a Tower Shield, and poe2db does not name it. The text shows, because the answer is unknown.
+    expect(hasNamedItem(thrown.id, { weaponId: "Dagger", offHandId: "TowerShield" }, sources[2]!)).toBe(false);
   });
 
   it("reads the granting weapon in each hand, and a shield only in the off-hand", () => {

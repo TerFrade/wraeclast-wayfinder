@@ -1,6 +1,6 @@
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import type { MappedIntent } from "../../data/src/intent/map.js";
-import { weaponTextOf, type PreviewData } from "../../data/src/preview/browser.js";
+import { requirementTextOf, weaponTextOf, type PreviewData } from "../../data/src/preview/browser.js";
 import { OFF_HAND_ITEM_IDS } from "../../data/src/rank/weapon-pairs.js";
 
 type Filters = ReturnType<typeof makeFilters>;
@@ -14,7 +14,7 @@ export function checkEquipment(
   labels: ReadonlyMap<string, string>,
 ) {
   const mainSkill = mapped && filters?.lockedSkill(mapped.hard.mainSkill);
-  const requirement = mainSkill && data?.rules.weaponRequirements.get(mainSkill.id);
+  const requirement = mainSkill && data && requirementTextOf(mainSkill.id, data.rules);
   const pair = mapped?.hard.equipmentPair ?? null;
   const weaponId = mapped?.hard.weapon.resolvedId ?? null;
   const offHandId = mapped?.hard.offHand?.resolvedId ?? null;

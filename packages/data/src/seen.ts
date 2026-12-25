@@ -23,6 +23,8 @@ export const seenSchema = z
           date: z.string().min(1),
           /** The included path of the source config at the time of the fetch (null: whole repository). Old notes have none. */
           includedPath: z.string().nullable().optional(),
+          /** The excluded paths of the source config at the time of the fetch. Not set means nothing was excluded. */
+          excludedPaths: z.array(z.string()).optional(),
         })
         .strict(),
     ),
@@ -59,13 +61,15 @@ export function readSeen(snapshotsDir: string, sourceId: string): SeenNote {
 }
 
 /**
- * Add one commit. An entry with the same commit and the same includedPath is not added again.
- * An entry with the same commit and another includedPath is replaced.
+ * Add one commit. An entry with the same commit and the same included and excluded paths is not added again.
+ * An entry with the same commit and other paths is replaced.
  */
 export function addSeen(snapshotsDir: string, sourceId: string, entry: SeenEntry): void {
   const note = readSeen(snapshotsDir, sourceId);
   const old = note.entries.find((e) => e.commit === entry.commit);
-  if (old !== undefined && old.includedPath !== undefined && old.includedPath === entry.includedPath) return;
+  // The lists are in the fixed form of normaliseExcluded, so a text comparison is sufficient.
+  const sameExcluded = JSON.stringify(old?.excludedPaths ?? []) === JSON.stringify(entry.excludedPaths ?? []);
+  if (old !== undefined && old.includedPath !== undefined && old.includedPath === entry.includedPath && sameExcluded) return;
   note.entries = note.entries.filter((e) => e.commit !== entry.commit);
   note.entries.push(entry);
   const p = seenPath(snapshotsDir, sourceId);

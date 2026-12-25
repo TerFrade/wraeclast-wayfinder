@@ -6,11 +6,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultSnapshotsDir,
+  excludedField,
   listSnapshots,
   normaliseInclude,
   pullSource,
   repoRoot,
   resolveHead,
+  sameExcluded,
   type Manifest,
   type ManifestFile,
 } from "./snapshot.js";
@@ -51,6 +53,8 @@ export interface ChangeReport extends ManifestDiff {
   name: string;
   repoUrl: string;
   includedPath: string | null;
+  /** Paths that the tool did not download for the new snapshot. Not set means nothing was excluded. */
+  excludedPaths?: string[];
   generatedAt: string;
 }
 
@@ -115,6 +119,7 @@ export function buildReport(
     name: source.name,
     repoUrl: source.repoUrl,
     includedPath: source.includePath,
+    ...excludedField(source.excludedPaths),
     generatedAt,
     ...diffManifests(oldM, newM),
   };
@@ -129,6 +134,7 @@ export function reportToMarkdown(r: ChangeReport): string {
   lines.push(`- Source: ${r.name}`);
   lines.push(`- Repository: ${r.repoUrl}`);
   lines.push(`- Included path: ${r.includedPath ?? "whole repository"}`);
+  if (r.excludedPaths !== undefined) lines.push(`- Excluded paths: ${r.excludedPaths.join(", ")}`);
   lines.push(`- Generated at: ${r.generatedAt}`);
   lines.push(`- Old commit: ${r.old.commitSha} (${r.old.commitDate})`);
   lines.push(`- New commit: ${r.new.commitSha} (${r.new.commitDate})`);
@@ -231,10 +237,14 @@ export function refreshSource(source: SourceConfig, opts: RefreshOptions = {}): 
   } catch (e) {
     log(`${source.id}: seen note ignored: ${(e as Error).message}`);
   }
-  // An entry counts only when it has the same includedPath as the source config now.
+  // An entry counts only when it has the same included and excluded paths as the source config now.
   // An entry without includedPath (an old note) does not count. The code fetches again, which is safe.
   if (seen !== undefined && seen.includedPath !== normaliseInclude(source.includePath)) {
     log(`${source.id}: seen note entry ignored. Its included path differs from the source config.`);
+    seen = undefined;
+  }
+  if (seen !== undefined && !sameExcluded(seen.excludedPaths, source.excludedPaths)) {
+    log(`${source.id}: seen note entry ignored. Its excluded paths differ from the source config.`);
     seen = undefined;
   }
   if (seen !== undefined && seen.matchedSnapshot === newest.commitSha) {

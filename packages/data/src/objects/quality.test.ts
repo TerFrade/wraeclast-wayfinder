@@ -141,8 +141,8 @@ describe("quality: skills that spirit gems grant with the flag is_support", () =
 describe("quality: counts", () => {
   it("counts the states of skills and supports (pinned data)", () => {
     expect(objs.summary.qualityStates).toEqual({
-      skills: { known: 549, noneInSource: 0, unknown: 96 },
-      supports: { known: 0, noneInSource: 0, unknown: 708 },
+      skills: { known: 550, noneInSource: 0, unknown: 95 },
+      supports: { known: 0, noneInSource: 0, unknown: 710 },
     });
     const q = objs.summary.qualityStates;
     expect(q.skills.known + q.skills.noneInSource + q.skills.unknown).toBe(objs.skills.length);
@@ -158,13 +158,13 @@ describe("quality: counts", () => {
     expect(gaps.map((g) => g.id).sort()).toEqual(unknown.map((g) => g.id).sort());
     const unknownSupports = objs.supports.filter((g) => g.quality.state === "unknown");
     expect(objs.gaps.filter((g) => g.kind === "quality-missing-support").map((g) => g.id).sort()).toEqual(unknownSupports.map((g) => g.id).sort());
-    expect(objs.summary.gapCounts["quality-missing"]).toBe(96);
-    expect(objs.summary.gapCounts["quality-missing-support"]).toBe(708);
-    expect(objs.summary.gapCounts["quality-source-disagreement"]).toBe(78);
+    expect(objs.summary.gapCounts["quality-missing"]).toBe(95);
+    expect(objs.summary.gapCounts["quality-missing-support"]).toBe(710);
+    expect(objs.summary.gapCounts["quality-source-disagreement"]).toBe(80);
     const text = formatReport(objs);
-    expect(text).toContain("quality-missing (skills) 96, quality-missing-support 708");
-    expect(text).toContain("quality-source-disagreement 78");
-    expect(text).toContain("quality-source-disagreement: base lists 24, alternate lists 54");
+    expect(text).toContain("quality-missing (skills) 95, quality-missing-support 710");
+    expect(text).toContain("quality-source-disagreement 80");
+    expect(text).toContain("quality-source-disagreement: base lists 26, alternate lists 54");
   });
 });
 
@@ -180,9 +180,9 @@ describe("quality: sources disagree on stat IDs only", () => {
 
 describe("quality: alternate lists of the two sources", () => {
   const alt = (): { id: string; reason: string }[] => objs.gaps.filter((x) => x.kind === "quality-source-disagreement" && x.reason.includes(": alternate quality stat IDs"));
-  it("reports 54 alternate-list disagreements and 24 base-list disagreements", () => {
+  it("reports 54 alternate-list disagreements and 26 base-list disagreements", () => {
     expect(alt()).toHaveLength(54);
-    expect(objs.gaps.filter((x) => x.kind === "quality-source-disagreement")).toHaveLength(78);
+    expect(objs.gaps.filter((x) => x.kind === "quality-source-disagreement")).toHaveLength(80);
   });
   it("reports Whirling Slash with the two different stat IDs", () => {
     const w = alt().find((x) => x.id.endsWith("SkillGemWhirlingSlash"))!;
@@ -259,7 +259,7 @@ describe("quality: determinism", () => {
 
 describe("quality: supports", () => {
   it("has no quality entry in either source for any support gem", () => {
-    expect(objs.supports).toHaveLength(708);
+    expect(objs.supports).toHaveLength(710);
     for (const g of objs.supports) {
       for (const s of g.quality.statSets) {
         expect(s.base?.length ?? 0).toBe(0);
