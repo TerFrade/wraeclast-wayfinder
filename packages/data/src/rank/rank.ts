@@ -5,9 +5,11 @@
 // Order of the steps: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter, then scores.
 // The output is a pure function of the blueprint, the object set and the options. It has no timestamp.
 
+import { isBuildTagId } from "../build-tags/definitions.js";
+import type { BuildMatchSource } from "../build-tags/facts.js";
 import type { Blueprint, RuleEntry } from "../blueprint/blueprint.js";
 import { makeFilters, type GameData } from "../blueprint/filters.js";
-import { byText, DEVELOPER_PREFIX, type Evidence, type Target } from "../blueprint/rules.js";
+import { buildMatchSource, byText, DEVELOPER_PREFIX, hasAnswers, type Evidence, type Target } from "../blueprint/rules.js";
 import type { WeightLevel } from "../intent/schema.js";
 import { compareNames, compareSkills } from "../name-order.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
@@ -18,12 +20,15 @@ import { WEAPON_SOURCE_LABEL, type WeaponAnswer, type WeaponSource, type WeaponS
 export { LEVEL_POINTS, mechanicTagIds, type Evidence } from "../blueprint/rules.js";
 
 /** Version of the ranking output. Change it when a field or a rule changes, and add a record to RANKING_VERSION_HISTORY (version-history.ts). */
-export const RANKING_SCHEMA_VERSION = "4.1c.4";
+export const RANKING_SCHEMA_VERSION = "4.1c.5";
 export const DEFAULT_TOP = 15;
 export const TEXT_MATCH_LABEL = "text match (no tag exists), weaker evidence";
 export const EVIDENCE_LABEL: Readonly<Record<Exclude<Evidence, "tag">, string>> = {
-  text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)", effect: "the skill gives or changes it", causes: "can cause it",
+  text: TEXT_MATCH_LABEL, added: "added from skill text", uses: "uses it (from skill text)", effect: "the skill gives or changes it", causes: "can cause it", build: "from the game data or the skill text",
 };
+
+/** The words for the source of a build tag match. */
+export const BUILD_SOURCE_LABEL: Readonly<Record<BuildMatchSource, string>> = { data: "from a value in the game data", text: "from the skill text *" };
 
 /** The game text of one effect line with its line breaks, the gem levels that have it, and a note when the line gives no points. */
 export const effectText = ({ texts, helps }: EffectLine): string =>
@@ -47,7 +52,7 @@ export interface RankExclusion {
   applied: boolean;
   keywordId: string | null;
   tagIds: string[];
-  /** "tag": removes by tag. "text": the keyword has no mechanic tag, so it removes by skill text. null when not applied. */
+  /** "tag": removes by tag. "build": removes by build tag. "text": the keyword has no mechanic tag, so it removes by skill text. null when not applied. */
   evidence: Evidence | null;
   /** Skills that the exclusion removes. */
   removed: number;
@@ -76,6 +81,8 @@ export interface RankMatch {
   evidence: Evidence;
   /** The reason of an "effect" match: each game text of the skill for this modifier, also a text that gives no points. Absent for the others. */
   lines?: readonly EffectLine[];
+  /** The source of a "build" match. Absent for the others. */
+  source?: BuildMatchSource;
 }
 
 export interface RankWeapon {
@@ -160,7 +167,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
   if (!Number.isInteger(top) || top < 1) throw new Error("top must be a whole number of 1 or more.");
 
   const filters = makeFilters(objects, options);
-  const { hasTag, decision, isMechanic, textOnly, textEvidence, matchOf, effectLines, excluded, warned, meets, listed } = filters;
+  const { hasTag, decision, textOnly, textEvidence, matchOf, effectLines, buildTagFact, excluded, warned, meets, listed } = filters;
 
   const main = blueprint.mainSkill;
   const lockedSkill = filters.lockedSkill(main);
@@ -208,14 +215,14 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
   };
 
   const preferences = blueprint.preferences.items.map((p) => {
-    const t: Target = { keywordId: p.keywordId, tagIds: p.tagIds, ...(p.rule === "modifier" && p.resolvedId !== null ? { modifierId: p.resolvedId } : {}), reason: null };
+    const t: Target = { keywordId: p.keywordId, tagIds: p.tagIds, ...(p.rule === "modifier" && p.resolvedId !== null ? { modifierId: p.resolvedId } : {}), ...(isBuildTagId(p.resolvedId) ? { buildTagId: p.resolvedId } : {}), reason: null };
     const used = p.match !== null;
     return { requestedName: p.requestedName!, level: p.level, points: p.points, used, evidence: p.match, keywordId: p.keywordId, tagIds: p.tagIds, reason: p.matchReason, t };
   });
 
   const textWarnings = (s: SkillObject): string[] => [
-    ...excl.filter((x) => warned(s, x.t)).map((x) => (decision(s, x.t) === "uses" ? `WARNING: the skill uses excluded "${x.name}" (from skill text). The list keeps it. Check it.` : `WARNING: ${byText(x.t) ? "only the quality text" : "the text"} mentions excluded "${x.name}". The skill has no tag for it. Check it.`)),
-    ...new Set([...excl.flatMap((x) => unsureNote(s, x.t, x.name)), ...preferences.filter((w) => w.used).flatMap((w) => unsureNote(s, w.t, w.requestedName))]),
+    ...excl.filter((x) => warned(s, x.t)).map((x) => (x.t.buildTagId !== undefined ? `WARNING: the data does not show for certain if the skill has excluded "${x.name}". The list keeps it. Check it.` : decision(s, x.t) === "uses" ? `WARNING: the skill uses excluded "${x.name}" (from skill text). The list keeps it. Check it.` : `WARNING: ${byText(x.t) ? "only the quality text" : "the text"} mentions excluded "${x.name}". The skill has no tag for it. Check it.`)),
+    ...new Set([...excl.filter((x) => x.t.buildTagId === undefined).flatMap((x) => unsureNote(s, x.t, x.name)), ...preferences.filter((w) => w.used).flatMap((w) => unsureNote(s, w.t, w.requestedName))]),
     // A preference that has a keyword gets the mention note, also when no tag can score it.
     // A keyword that scores by text shows as a match, not as a warning. For an ailment, a reviewed fact is better than the text, so no note shows.
     ...[...new Set(preferences.filter((w) => decision(s, w.t) === null && textEvidence(s, w.t) && !preferences.some((o) => (o.evidence === "text" || o.evidence === "causes") && o.keywordId === w.keywordId)).map((w) => `text mention, not proof: ${w.requestedName}`))],
@@ -224,7 +231,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
   const scored = ranked.map((s): RankRow => {
     const hits = preferences.flatMap((w) => {
       const evidence = matchOf(s, w.evidence, w.t);
-      return evidence === null ? [] : [{ preference: w.requestedName, points: w.points, evidence, ...(evidence === "effect" ? { lines: effectLines(s, w.t) } : {}) }];
+      return evidence === null ? [] : [{ preference: w.requestedName, points: w.points, evidence, ...(evidence === "effect" ? { lines: effectLines(s, w.t) } : {}), ...(evidence === "build" ? { source: buildMatchSource(buildTagFact(s, w.t)!) } : {}) }];
     });
     return { id: s.id, name: s.displayName, kind: s.kind, score: hits.reduce((n, m) => n + m.points, 0), matches: hits, weapon: states.get(s)?.state ?? null, weaponSource: states.get(s)?.source ?? null, needs: [...pairNeed(states.get(s)), ...skillNeeds(s, needsData)], warnings: textWarnings(s) };
   });
@@ -238,8 +245,8 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     const lockedWeapon = answer?.state ?? null;
     const warnings = [
       ...(lockedWeapon === "not-usable" ? [`CONFLICT: the skill is not usable with ${equipmentPair === null ? `the weapon type "${weaponId}"` : "the selected equipment"} (source: ${WEAPON_SOURCE_LABEL[answer!.source!]}${answer!.pair === undefined ? "" : `, ${answer!.pair.rule.source}`}). The list keeps your main skill.${equipmentPair === null ? " Change one of the two." : ""}`] : []),
-      ...excl.filter((x) => excluded(lockedSkill, x.t)).map((x) => `CONFLICT: the skill ${byText(x.t) ? "text names" : hasTag(lockedSkill, x.t) ? "has the tag of" : "has, from its text,"} excluded "${x.name}". The list keeps your main skill. Change one of the two.`),
-      ...reqs.filter((r) => r.t.tagIds.length > 0 && !isMechanic(lockedSkill, r.t)).map((r) => `WARNING: the skill does not have the tag of required "${r.name}". The list keeps your main skill. Change one of the two.`),
+      ...excl.filter((x) => excluded(lockedSkill, x.t)).map((x) => `CONFLICT: the skill ${byText(x.t) ? "text names" : x.t.buildTagId !== undefined ? "has" : hasTag(lockedSkill, x.t) ? "has the tag of" : "has, from its text,"} excluded "${x.name}". The list keeps your main skill. Change one of the two.`),
+      ...reqs.filter((r) => !meets(lockedSkill, r.t)).map((r) => `WARNING: the skill does not have ${r.t.buildTagId === undefined ? "the tag of " : decision(lockedSkill, r.t) === "unsure" ? "for certain the " : "the "}required "${r.name}". The list keeps your main skill. Change one of the two.`),
       ...textWarnings(lockedSkill),
     ];
     locked = { id: lockedSkill.id, name: lockedSkill.displayName, kind: lockedSkill.kind, score: null, matches: [], weapon: lockedWeapon, weaponSource: answer?.source ?? null, needs: [...pairNeed(answer), ...skillNeeds(lockedSkill, needsData)], warnings };
@@ -261,7 +268,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
     preferences: preferences.map(({ t: _t, ...w }) => ({ ...w, tagIds: w.evidence === "tag" ? w.tagIds : [] })),
     exclusions: excl.map((x): RankExclusion => {
       const removed = pool.filter((s) => excluded(s, x.t));
-      const evidence: Evidence | null = x.t.tagIds.length > 0 ? "tag" : byText(x.t) ? "text" : null;
+      const evidence: Evidence | null = x.t.buildTagId !== undefined ? "build" : x.t.tagIds.length > 0 ? "tag" : byText(x.t) ? "text" : null;
       return {
         requestedName: x.name,
         applied: evidence !== null,
@@ -269,14 +276,14 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
         tagIds: x.t.tagIds,
         evidence,
         removed: removed.length,
-        removedNames: namesOf(removed.filter((s) => !hasTag(s, x.t))),
+        removedNames: namesOf(removed.filter((s) => (x.t.buildTagId === undefined ? !hasTag(s, x.t) : buildMatchSource(buildTagFact(s, x.t)!) === "text"))),
         keptWithWarning: ranked.filter((s) => warned(s, x.t)).length,
         reason: evidence === null ? x.t.reason : null,
       };
     }),
     requirements: reqs.map((r) => {
-      const out = r.t.tagIds.length === 0 ? [] : afterExclusions.filter((s) => !isMechanic(s, r.t));
-      return { requestedName: r.name, applied: r.t.tagIds.length > 0, keywordId: r.t.keywordId, tagIds: r.t.tagIds, dropped: out.length, droppedWithTextMention: out.filter((s) => textOnly(s, r.t) && decision(s, r.t) !== "no").length, reason: r.t.reason };
+      const out = afterExclusions.filter((s) => !meets(s, r.t));
+      return { requestedName: r.name, applied: hasAnswers(r.t), keywordId: r.t.keywordId, tagIds: r.t.tagIds, dropped: out.length, droppedWithTextMention: out.filter((s) => textOnly(s, r.t) && decision(s, r.t) !== "no").length, reason: r.t.reason };
     }),
     weapon,
     counts: {
@@ -285,7 +292,7 @@ export function rankSkills(blueprint: Blueprint, objects: ObjectSet, options: Ga
       removedByExclusions: pool.length - afterExclusions.length,
       keptWithExclusionWarning: ranked.filter((s) => excl.some((x) => warned(s, x.t))).length,
       droppedByRequirements: dropped.length,
-      droppedByRequirementsWithTextMention: dropped.filter((s) => reqs.some((r) => r.t.tagIds.length > 0 && !isMechanic(s, r.t) && textOnly(s, r.t) && decision(s, r.t) !== "no")).length,
+      droppedByRequirementsWithTextMention: dropped.filter((s) => reqs.some((r) => !meets(s, r.t) && textOnly(s, r.t) && decision(s, r.t) !== "no")).length,
       ranked: ranked.length,
       shown: rows.length,
       sameScoreNotShown: last === undefined ? 0 : scored.slice(rows.length).filter((r) => r.score === last.score).length,
@@ -310,17 +317,17 @@ export function formatRanking(r: Ranking): string {
 
   out.push("", "Preferences:");
   if (r.preferences.length === 0) out.push("  none");
-  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): applied, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : w.evidence === "effect" ? "skills that give or change it" : w.evidence === "causes" ? "skills that can cause it or use it" : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not applied. ${w.reason}`);
+  for (const w of r.preferences) out.push(w.used ? `  ${w.requestedName} (${w.level}, ${w.points}): applied, ${w.evidence === "tag" ? `tag ${w.tagIds.join(", ")}` : w.evidence === "effect" ? "skills that give or change it" : w.evidence === "causes" ? "skills that can cause it or use it" : w.evidence === "build" ? "build tag" : TEXT_MATCH_LABEL}` : `  ${w.requestedName} (${w.level}, ${w.points}): not applied. ${w.reason}`);
   if (!r.preferences.some((w) => w.used)) out.push("  THE LIST CANNOT APPLY A PREFERENCE. Each score is 0 and the order is by name only.");
 
   out.push("", "Exclusions:");
   if (r.exclusions.length === 0) out.push("  none");
-  for (const x of r.exclusions) out.push(x.evidence === "text" ? `  ${x.requestedName}: removed ${count(x.removed)} by skill text (no tag exists): ${x.removedNames.map((n) => `${n.name} (${n.count})`).join(", ") || "none"}. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "stays", "stay")} with a quality text warning.` : x.applied ? `  ${x.requestedName}: removed ${count(x.removed)} (tag ${x.tagIds.join(", ")})${x.removedNames.length === 0 ? "" : `, with these added from skill text: ${x.removedNames.map((n) => `${n.name} (${n.count})`).join(", ")}`}. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "stays", "stay")} with a warning.` : `  ${x.requestedName}: NOT APPLIED. ${x.reason} Skills with this mechanic can be in the list. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "has", "have")} a text mention warning.`);
+  for (const x of r.exclusions) out.push(x.evidence === "text" ? `  ${x.requestedName}: removed ${count(x.removed)} by skill text (no tag exists): ${x.removedNames.map((n) => `${n.name} (${n.count})`).join(", ") || "none"}. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "stays", "stay")} with a quality text warning.` : x.applied ? `  ${x.requestedName}: removed ${count(x.removed)} (${x.evidence === "build" ? "build tag" : `tag ${x.tagIds.join(", ")}`})${x.removedNames.length === 0 ? "" : `, with these ${x.evidence === "build" ? "" : "added "}from skill text: ${x.removedNames.map((n) => `${n.name} (${n.count})`).join(", ")}`}. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "stays", "stay")} with a warning.` : `  ${x.requestedName}: NOT APPLIED. ${x.reason} Skills with this mechanic can be in the list. ${count(x.keptWithWarning, "ranked skill")} ${verb(x.keptWithWarning, "has", "have")} a text mention warning.`);
   out.push(`  Total: ${r.counts.removedByExclusions} removed, ${r.counts.keptWithExclusionWarning} kept with a warning.`);
 
   out.push("", "Hard requirements:");
   if (r.requirements.length === 0) out.push("  none");
-  for (const q of r.requirements) out.push(q.applied ? `  ${q.requestedName}: dropped ${count(q.dropped)} with no ${q.tagIds.join(", ")} tag and no add decision. ${q.droppedWithTextMention} of them had a text mention only.` : `  ${q.requestedName}: NOT APPLIED. ${q.reason} The list does not check this requirement.`);
+  for (const q of r.requirements) out.push(q.applied ? `  ${q.requestedName}: dropped ${count(q.dropped)} ${q.tagIds.length === 0 ? "without this build tag." : `with no ${q.tagIds.join(", ")} tag and no add decision. ${q.droppedWithTextMention} of them had a text mention only.`}` : `  ${q.requestedName}: NOT APPLIED. ${q.reason} The list does not check this requirement.`);
 
   out.push("", "Weapon:");
   const v = r.weapon;
@@ -341,7 +348,7 @@ export function formatRanking(r: Ranking): string {
   };
   const row = (x: RankRow, head: string): void => {
     const same = r.rows.filter((o) => o.name === x.name).length > 1;
-    const matches = x.matches.length === 0 ? "no match" : x.matches.map((m) => `${m.preference} +${m.points}${m.evidence === "tag" ? "" : ` [${EVIDENCE_LABEL[m.evidence]}]`}`).join(", ");
+    const matches = x.matches.length === 0 ? "no match" : x.matches.map((m) => `${m.preference} +${m.points}${m.evidence === "tag" ? "" : ` [${m.source === undefined ? EVIDENCE_LABEL[m.evidence] : BUILD_SOURCE_LABEL[m.source]}]`}`).join(", ");
     out.push(`${head} ${x.name}${same ? ` [${x.id}]` : ""} (${x.kind})${x.score === null ? "" : ` score ${x.score}: ${matches}`} ${x.weapon === "unknown" ? "| weapon: unknown" : ""}${needsText(x.needs)}`);
     for (const m of x.matches) for (const line of m.lines ?? []) out.push(`      ${m.preference}: ${effectText(line).replaceAll("\n", "\n          ")}`);
     for (const w of x.warnings) out.push(`      ${w}`);

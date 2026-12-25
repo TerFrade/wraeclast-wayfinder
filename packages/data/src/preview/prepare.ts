@@ -1,8 +1,9 @@
 import { makeFilters } from "../blueprint/filters.js";
+import { buildTagsFromData } from "../build-tags/facts.js";
 import { buildCampaign, loadCampaignSources } from "../campaign/campaign.js";
 import { campaignPage } from "../campaign/page.js";
 import { buildSampleGuides, loadSampleGuideData } from "../guide/sample-guides.js";
-import { combinationSkills, loadAilmentFacts, skillAilmentsOf } from "../mechanics/load.js";
+import { combinationSkills, loadAilmentFacts, readSkillEntries, skillAilmentsOf } from "../mechanics/load.js";
 import { buildObjects } from "../objects/build.js";
 import { buildModifiers } from "../objects/modifiers.js";
 import { loadSkillEffects } from "../objects/skill-effects.js";
@@ -59,6 +60,8 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
     tagDecisions: Array.from(loadTagDecisions(set, objects), ([id, tags]) => [id, [...tags]]),
     skillEffects: Array.from(loadSkillEffects(set, objects, modifiers), ([id, effects]) => [id, Array.from(effects, ([modifierId, lines]) => [modifierId, [...lines]])]),
     skillAilments: Array.from(skillAilmentsOf(ailmentFacts), ([id, { causes, uses }]) => [id, { causes: [...causes], uses: [...uses] }]),
+    // Skills only. The page does not use the tags of a support yet (D-124).
+    buildTags: Array.from(buildTagsFromData(readSkillEntries(set), objects.skills), ([id, tags]) => [id, [...tags]]),
     combinationSkills: [...combinationSkills(objects.skills, ailmentFacts)],
     weaponRequirements: [...weaponRequirements],
     weaponLists: Array.from(weaponLists, ([id, names]) => [id, [...names]]),

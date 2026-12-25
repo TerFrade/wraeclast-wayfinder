@@ -25,6 +25,7 @@ import {
   issueFor,
   liveBlockers,
   NEVER_USE_POINTER,
+  mainSkillLacksText,
   offHandUnavailable,
   ruleProblemText,
   type DataState,
@@ -87,15 +88,19 @@ import {
   mainSkillCombinations,
   mainSkillStatus,
   makeSkillList,
+  makesList,
   skillNotes,
   ascendancySkills,
   worksWellLabel,
   worksWellText,
+  withoutOtherAscendancies,
   type GroupId,
   type SourceFilter,
 } from "./skill-list.js";
 import {
   ailmentSuggestions,
+  BUILD_AROUND_GROUP,
+  BUILD_AROUND_TEXT,
   blockedMainSkillNames,
   canBeRules,
   checkMechanics,
@@ -104,6 +109,7 @@ import {
   mapChoices,
   mechanicKeys,
   mechanicMatchText,
+  mechanicMenuInfo,
   mechanicSearch,
   ruleName,
   sameMechanic,
@@ -206,11 +212,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     () => (data && filters && mainSkillId !== null ? mainSkillCombinations(mainSkillId, data, filters) : undefined),
     [data, filters, mainSkillId],
   );
-  const mechanics = useMemo(() => (data === undefined ? { menu: [], search: [] } : mechanicSearch(data)), [data]);
+  const mechanics = useMemo(() => (data === undefined ? { menu: [], emptyField: [], search: [] } : mechanicSearch(data)), [data]);
   const mechanicDescriptions = useMemo(
     () => new Map(mechanics.search.map((item) => [item.name, mechanicMatchText(item)])),
     [mechanics],
   );
+  const mechanicMenu = useMemo(() => mechanicMenuInfo(mechanics.search), [mechanics]);
   const checks = useMemo(
     () =>
       data === undefined
@@ -261,7 +268,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       items.filter(({ key }) => !taken.some((keys) => sameMechanic(keys, key))).map(({ name }) => name);
     const byHand = selectedKeys.filter((_, index) => preferences[index]?.source !== "skill");
     return {
-      menu: available(mechanics.menu, [...byHand, ...neverKeys]),
+      emptyField: available(mechanics.emptyField, [...byHand, ...neverKeys]),
       search: available(mechanics.search, [...byHand, ...neverKeys]),
       neverUse: available(
         mechanics.search.filter((item) => item.canBeRule),
@@ -269,6 +276,17 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       ),
     };
   }, [mechanics, selectedKeys, preferences, neverKeys]);
+  const mainSkillRecord = data?.objects.skills.find(({ id }) => id === mainSkillId);
+  /** The main skill does not have a selected name that can score (D-126, decision 7). A "Must" has its own notice. */
+  const mainSkillNote = (index: number): string | undefined => {
+    const check = checks[index];
+    if (mainSkillRecord === undefined || filters === undefined || !check || check.evidence === null) return undefined;
+    if (preferences[index]?.weight === MUST || filters.matchOf(mainSkillRecord, check.evidence, check.target) !== null) return undefined;
+    const { evidence, target } = check;
+    const inList = disabledReason === undefined ? skillsInList()?.some((skill) => filters.matchOf(skill, evidence, target) !== null) : undefined;
+    return mainSkillLacksText(menus.labels.get(mainSkillRecord.id) ?? mainSkillRecord.displayName, inList);
+  };
+  const firstBuildAround = checks.findIndex(({ name }) => mechanicMenu.groups.get(name) === BUILD_AROUND_GROUP);
   const tagButtons = (check: (typeof checks)[number] | undefined) =>
     check === undefined ? [] : tagsToAdd(check, mechanics.menu, [...selectedKeys, ...neverKeys]);
   const scoring = useMemo(
@@ -356,6 +374,19 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       return made.status === "ready" ? made.result : undefined;
     };
   }, [choices, data]);
+  /** The skills in the list for the present choices. undefined when the choices make no list, or when a conflict stops it. */
+  const skillsInList = useMemo(() => {
+    let skills: PreviewData["objects"]["skills"] | undefined;
+    return () => {
+      const current = resultForBox();
+      if (current === undefined || data === undefined || !makesList(current) || blockingMessages(current).length > 0) return undefined;
+      if (skills === undefined) {
+        const ids = new Set(withoutOtherAscendancies(listedSkills(current, data, menus.labels), state.list.filters).map(({ id }) => id));
+        skills = data.objects.skills.filter(({ id }) => ids.has(id));
+      }
+      return skills;
+    };
+  }, [resultForBox, data, menus, state.list.filters]);
   const formCombinations = useMemo(() => {
     const current = afterForm || combinations === undefined ? undefined : resultForBox();
     if (current === undefined || combinations === undefined || data === undefined || filters === undefined) return undefined;
@@ -696,9 +727,10 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       /** What the page says about an effect in the open text, and the tags in its name. */
       draftProblem: draftEffect?.problem ?? undefined,
       draftTags: tagButtons(draftEffect),
-      options: availableMechanics.menu,
+      options: availableMechanics.emptyField,
       searchOptions: availableMechanics.search,
       descriptions: mechanicDescriptions,
+      ...mechanicMenu,
       suggestions: suggested.tags.map(mechanicButton),
       /** The ailments that the selected skills can cause. */
       causes: suggested.ailments.map(mechanicButton),
@@ -709,6 +741,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
           ? "Already selected above. Change its weight instead or remove this entry."
           : issue(preferencePath(preferences, index)),
         problem: checks[index]?.problem ?? undefined,
+        /** Information about the choice. It is not a problem. */
+        notes: [mainSkillNote(index), index === firstBuildAround ? BUILD_AROUND_TEXT : undefined].filter((note) => note !== undefined),
         tags: tagButtons(checks[index]),
         canBeMust: canBeMust[index] ?? false,
         /** The main skill does not have this "Must". */
@@ -738,6 +772,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
           data,
         ),
       options: availableMechanics.neverUse,
+      ...mechanicMenu,
       names: neverUse,
       /** One entry for each rule that a required skill breaks. */
       conflicts: [...new Set(neverConflicts.map(({ mechanic }) => mechanic))].map((mechanic) => {

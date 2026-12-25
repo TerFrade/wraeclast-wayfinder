@@ -327,6 +327,13 @@ describe("intent mapper: rules", () => {
     const e = m.report.find((x) => x.path === "inspirationSkills[0].requestedName")!;
     expect(e).toMatchObject({ status: "unresolved", section: "inspiration", resolvedId: null, blocking: false });
     expect(e.reason).toContain("Rules tried");
+    // The build tags are names of mechanics only.
+    expect(e.reason).not.toContain("build tag names");
+  });
+  it("names the build tag rule for a mechanic that does not resolve", () => {
+    const b = base();
+    b["preferences"] = [{ mechanic: "Not A Real Mechanic", weight: "high", resolvedMechanicId: null }];
+    expect(mapped(b).report.find((x) => x.path === "preferences[0].mechanic")!.reason).toContain("link-mark rules, build tag names, synonym table");
   });
   it("resolves an inspiration skill by exact name", () => {
     const b = base();

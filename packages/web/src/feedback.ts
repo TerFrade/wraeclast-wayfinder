@@ -22,6 +22,16 @@ export const withoutMechanicText = (skill: string, mechanic: string, evidence: "
       ? `${skill} uses ${mechanic}, but does not have it as its own mechanic.`
       : `${skill} does not have ${mechanic}.`;
 
+/**
+ * Information on a preference that the main skill does not have (D-126, decision 7).
+ * inList: a skill in the list has it. undefined when there is no list for the present choices. The text then says nothing about the list.
+ */
+export function mainSkillLacksText(mainSkill: string, inList: boolean | undefined): string {
+  const lacks = `The game data does not show this for ${mainSkill}.`;
+  if (inList === undefined) return lacks;
+  return `${lacks} ${inList ? "The list shows other skills that have it." : "No skill in the list has it with your present choices."}`;
+}
+
 /** What a "Must" or a "Never use" means for one skill, in words for the player. */
 export function ruleProblemText({ skill, mechanic, kind, evidence, reason }: RuleProblem): string {
   if (kind === "must") {
@@ -32,6 +42,8 @@ export function ruleProblemText({ skill, mechanic, kind, evidence, reason }: Rul
   switch (evidence) {
     case "tag":
       return `${skill} has the mechanic ${mechanic}, but you said “Never use”.`;
+    case "build":
+      return `${skill} has ${mechanic}, from a value in the game data, but you said “Never use”.`;
     case "uses":
       return `${skill} uses ${mechanic}. “Never use” does not remove a skill that only uses the mechanic.${because}`;
     case "mention":

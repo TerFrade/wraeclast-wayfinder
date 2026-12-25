@@ -2,10 +2,12 @@
 // Rules, in this order: exact name, case-insensitive unique match, tag display names (keywords only), the 2A link-mark rules (keywords only), the synonym table.
 // The keyword index holds only keywords of class mechanic (D-041).
 // A rule that fits no object, or more than one object, does not apply. The mapper never guesses.
+// The names of the build tags (D-126, build-tags/definitions.ts) come after the link-mark rules and before the synonym table, for mechanic words only.
 // Phase 2C adds a last rule for mechanic words: modifier (lookupModifier on the modifier objects). It runs only when the caller gives a modifier set, and only after every rule above.
 // The mapper never changes a mode. A hard requirement stays a hard requirement, also when its name does not resolve.
 // The output is a pure function of the Build Intent, the object set and the synonym table. It has no timestamp.
 
+import { buildTagName, buildTagOfName, isBuildTagId } from "../build-tags/definitions.js";
 import { makeMarkResolver, type MarkResolver } from "../objects/marks.js";
 import { lookupModifier } from "../objects/modifier-lookup.js";
 import { DIRECTIONS, STAT_KINDS, type ModifierSet } from "../objects/modifier-schemas.js";
@@ -17,7 +19,7 @@ import { weaponClassTable, type WeaponClass } from "./weapon-check.js";
 import { ADDITIONAL_SKILLS_VERSION, INTENT_SCHEMA_VERSION, intentVersionHas, MAIN_SKILL_SOURCE_VERSION, type BuildIntent, type IntentMode, type SourceType, type WeightLevel } from "./schema.js";
 import { KNOWN_UNRESOLVED, SYNONYMS, type EvidenceLevel, type Synonym, type SynonymTargetType } from "./synonyms.js";
 
-export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "synonym" | "modifier" | "snapshot-selection" | "skill-gem-default";
+export type NameRule = "exact" | "case-insensitive" | "weapon-family" | "tag-display" | "link-mark:plural-s" | "link-mark:alias" | "build-tag" | "synonym" | "modifier" | "snapshot-selection" | "skill-gem-default";
 /** The type of a resolved object. "modifier" is a phase 2C modifier object. It is not a synonym target type. */
 export type ResolvedType = SynonymTargetType | "modifier" | "offHandItem";
 export const MODIFIER_HARD_NOTE = "The mapper records the modifier. Hard requirements and exclusions do not check modifiers against skills yet.";
@@ -246,15 +248,18 @@ function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, s
     }
   }
 
+  const buildTag = idx.type === "keyword" ? buildTagOfName(name) : undefined;
+  if (buildTag !== undefined) return { status: "resolved", id: buildTag.id, rule: "build-tag", synonym: null };
+
   const hits = synonyms.filter((s) => s.from.toLowerCase() === name.toLowerCase());
   if (hits.length > 0) {
-    const ofType = hits.filter((s) => s.toType === idx.type);
+    const ofType = hits.filter((s) => s.toType === idx.type || (idx.type === "keyword" && s.toType === "buildTag"));
     if (ofType.length === 0) {
       return { status: "unresolved", reason: `A synonym names this word, but its target type is ${hits.map((s) => s.toType).join(", ")}. This field needs type ${idx.type}. The mapper does not use it.` };
     }
     const targets = [...new Set(ofType.map((s) => s.toId))].sort(cmp);
     if (targets.length > 1) return { status: "ambiguous", candidates: targets, rule: "synonym" };
-    if (!idx.display.has(targets[0]!)) {
+    if (!idx.display.has(targets[0]!) && !isBuildTagId(targets[0]!)) {
       return { status: "unresolved", reason: `A synonym names the ID "${targets[0]}", which is not a ${idx.label} object.` };
     }
     return { status: "resolved", id: targets[0]!, rule: "synonym", synonym: ofType[0]! };
@@ -272,7 +277,7 @@ function resolveName(idx: NameIndex, name: string, marks: MarkResolver | null, s
   }
   const gap = idx.type === "keyword" && modifiers === null ? KNOWN_UNRESOLVED.find((g) => g.from.toLowerCase() === name.toLowerCase()) : undefined;
   if (gap !== undefined) return { status: "unresolved", reason: `${gap.reason} No mechanic keyword fits this name.` };
-  const tried = ["exact name", "case-insensitive match", ...(idx.tagDisplay !== null ? ["tag display name"] : []), ...(marks !== null ? ["link-mark rules"] : []), "synonym table", ...(modifiers !== null && idx.type === "keyword" ? ["modifier lookup"] : [])].join(", ");
+  const tried = ["exact name", "case-insensitive match", ...(idx.tagDisplay !== null ? ["tag display name"] : []), ...(marks !== null ? ["link-mark rules"] : []), ...(idx.type === "keyword" ? ["build tag names"] : []), "synonym table", ...(modifiers !== null && idx.type === "keyword" ? ["modifier lookup"] : [])].join(", ");
   return { status: "unresolved", reason: `No ${idx.label} object fits this name. Rules tried: ${tried}.${modifierText}` };
 }
 
@@ -360,7 +365,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
         ...base,
         status: "resolved",
         rule: o.rule,
-        resolvedType: mod !== undefined ? "modifier" : idx === offHandIdx && isOffHandItem(o.id) ? "offHandItem" : idx.type,
+        resolvedType: mod !== undefined ? "modifier" : isBuildTagId(o.id) ? "buildTag" : idx === offHandIdx && isOffHandItem(o.id) ? "offHandItem" : idx.type,
         resolvedId: o.id,
         candidates: [],
         reason: null,
@@ -374,7 +379,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
         requestedName: name,
         status: "resolved",
         resolvedId: o.id,
-        resolvedName: mod !== undefined ? mod.name : idx.display.get(o.id)!,
+        resolvedName: mod !== undefined ? mod.name : isBuildTagId(o.id) ? buildTagName(o.id) : idx.display.get(o.id)!,
         rule: o.rule,
         candidates: [],
         reason: null,
@@ -635,6 +640,7 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
 
   // After resolution, the same ID must not be in two conflicting lists. Names can differ ("Projectile" and "Projectiles").
   const conflict = (path: string, name: string, mode: IntentMode | null, section: ReportSection, id: string, otherPath: string): void => {
+    const [type, noun] = id.startsWith("modifier:") ? (["modifier", "modifier"] as const) : isBuildTagId(id) ? (["buildTag", "build tag"] as const) : (["keyword", "keyword"] as const);
     report.push({
       path,
       section,
@@ -642,10 +648,10 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
       requestedName: name,
       status: "conflict",
       rule: null,
-      resolvedType: id.startsWith("modifier:") ? "modifier" : "keyword",
+      resolvedType: type,
       resolvedId: id,
       candidates: [],
-      reason: `This name resolves to the ${id.startsWith("modifier:") ? "modifier" : "keyword"} "${id}", which ${otherPath} also names. A mechanic cannot be required and excluded, or excluded and preferred.`,
+      reason: `This name resolves to the ${noun} "${id}", which ${otherPath} also names. A mechanic cannot be required and excluded, or excluded and preferred.`,
       evidence: null,
       evidenceLevel: null,
       blocking: true,

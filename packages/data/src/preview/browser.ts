@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { makeBlueprint } from "../blueprint/blueprint.js";
+import { BUILD_TAGS, type BuildTagId } from "../build-tags/definitions.js";
 import { makeFilters } from "../blueprint/filters.js";
 import { campaignPageSchema } from "../campaign/page-schema.js";
 import { sampleGuideSchema } from "../guide/sample-guide-schema.js";
@@ -19,7 +20,7 @@ import { hiddenSkillVariants, isBasicWeaponAttack, isEmptyRecord, offeredSkills,
 import { checkSkillAscendancies } from "./character.js";
 import { skillOptionLabels } from "./skill-labels.js";
 
-export const PREVIEW_DATA_VERSION = "3.9";
+export const PREVIEW_DATA_VERSION = "3.10";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -37,6 +38,12 @@ const previewDataSchema = z.strictObject({
   })))).optional(),
   /** Skill record ID to its ailments (mechanics/ailments.ts, SkillAilments). Only version 3.1 can be without it. */
   skillAilments: entries(z.strictObject({ causes: z.array(z.enum(AILMENTS)), uses: z.array(z.enum(AILMENTS)) })).optional(),
+  /** Skill record ID to its build tags with their sources (build-tags/facts.ts). A support is not here (D-124). Only version 3.1 can be without it. */
+  buildTags: entries(z.array(z.tuple([z.enum(BUILD_TAGS.map(({ id }) => id) as [BuildTagId, ...BuildTagId[]]), z.strictObject({
+    answer: z.enum(["yes", "not known"]),
+    source: z.enum(["stat", "type", "text", "reviewed text", "hidden stat"]),
+    from: z.string(),
+  })]))).optional(),
   /** Skill record ID to its facts and needs for the combinations (mechanics/combinations.ts). Only version 3.1 can be without it. */
   combinationSkills: entries(combinationSkillSchema).optional(),
   weaponRequirements: entries(z.string()),
@@ -71,6 +78,7 @@ const previewDataSchema = z.strictObject({
 }).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillAilments !== undefined, "The preview data has no ailment facts.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.buildTags !== undefined, "The preview data has no build tags.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.combinationSkills !== undefined, "The preview data has no combination facts.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.noWeaponRequirement !== undefined, "The preview data has no list of skills without a weapon requirement.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.weaponTexts !== undefined, "The preview data has no weapon texts.")
@@ -91,6 +99,7 @@ export function readPreviewData(value: unknown) {
     tagDecisions: new Map(data.tagDecisions.map(([id, tags]) => [id, new Map(tags)])),
     skillEffects: data.skillEffects && new Map(data.skillEffects.map(([id, effects]) => [id, new Map(effects)])),
     skillAilments: data.skillAilments && new Map(data.skillAilments),
+    buildTags: data.buildTags && new Map(data.buildTags.map(([id, tags]) => [id, new Map(tags)])),
     weaponRequirements: new Map(data.weaponRequirements),
     weaponLists: new Map(data.weaponLists),
     itemGrants: new Map(data.itemGrants.map(([id, items]) => [id, new Set(items)])),

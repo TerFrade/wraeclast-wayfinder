@@ -18,7 +18,7 @@ import { MechanicChip, MechanicName } from "./info-box.js";
 import { Picker } from "./picker.js";
 import { ChoiceSelect } from "./select-controls.js";
 import { keepPlace } from "./skill-list.js";
-import { EFFECT_MEANING } from "./suggestions.js";
+import { EFFECT_MEANING, GROUP_TEXTS } from "./suggestions.js";
 import { Button, Chip, ListRow, Notice } from "./ui.js";
 import type { Planner } from "./use-planner.js";
 
@@ -122,6 +122,9 @@ function NeverUse({ neverUse, showConflicts }: { neverUse: Planner["neverUse"]; 
           value={neverUse.draft}
           disabled={!neverUse.ready}
           options={neverUse.options}
+          groups={neverUse.groups}
+          groupTexts={GROUP_TEXTS}
+          searchWords={neverUse.searchWords}
           placeholder="Search mechanics"
           invalid={Boolean(neverUse.error)}
           describedBy={neverUse.error ? `${id}-message` : "never-use-help"}
@@ -255,6 +258,9 @@ export function PreferencesSection({
           options={preferences.options}
           searchOptions={preferences.searchOptions}
           descriptions={preferences.descriptions}
+          groups={preferences.groups}
+          groupTexts={GROUP_TEXTS}
+          searchWords={preferences.searchWords}
           placeholder="Search mechanics"
           invalid={Boolean(preferences.error)}
           describedBy={[
@@ -312,7 +318,7 @@ export function PreferencesSection({
       {preferences.rows.length > 0 && (
         <div role="group" aria-label="Selected preferences">
           <ChoiceHeaders name="Mechanic" control="Weight" />
-          {preferences.rows.map(({ mechanic, weight, message, problem, tags, canBeMust, notice }, index) => {
+          {preferences.rows.map(({ mechanic, weight, message, problem, notes, tags, canBeMust, notice }, index) => {
             const id = `preference-${index}`;
             return (
               <ListRow key={index} className={choiceRowClass}>
@@ -326,6 +332,12 @@ export function PreferencesSection({
                       <TagButtons names={tags} add={preferences.add} />
                     </>
                   )}
+                  {!message &&
+                    notes.map((note) => (
+                      <p key={note} className="text-[13px] text-muted-foreground">
+                        {note}
+                      </p>
+                    ))}
                   {notice && (
                     <p role="status" className="flex items-start gap-2 text-[13px] text-warning">
                       <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />

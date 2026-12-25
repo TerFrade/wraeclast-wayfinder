@@ -9,10 +9,10 @@ import type { EvidenceLevel } from "../intent/synonyms.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
 import type { EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { makeFilters, type GameData } from "./filters.js";
-import { LEVEL_POINTS, sameTarget, scopedTarget, targetOf, ailmentOf, type Evidence, type Target } from "./rules.js";
+import { hasAnswers, LEVEL_POINTS, sameTarget, scopedTarget, targetOf, ailmentOf, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "4.1c.3";
+export const BLUEPRINT_SCHEMA_VERSION = "4.1c.4";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -197,7 +197,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
     if (problem !== null) return problem;
     if (!r.scope.includes("skills")) return waits(`The tool reads only the scope "skills". This entry has the scope ${r.scope.join(", ")}.`);
     if (r.rule === "modifier") return waits(`"${r.resolvedName}" is a modifier. The tool cannot check a modifier yet.`);
-    const usable = r.mode === "must_use" ? target.tagIds.length > 0 : target.keywordId !== null;
+    const usable = hasAnswers(target) || (r.mode === "must_not_use" && target.keywordId !== null);
     return usable ? null : waits("This mechanic has no tag. The tool cannot check this requirement yet.");
   };
   const filterOf = ({ r, target }: Item): Filter => {
@@ -270,13 +270,13 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
   const named = (keywordId: string): boolean => listed.some((s) => tool.textEvidence(s, { keywordId, tagIds: [], reason: null }));
   const drafts = mapped.preferences.mechanics.map((p, i) => {
     const t = targetOf(p, objects);
-    let match: Evidence | null = t.tagIds.length > 0 ? "tag" : null;
+    let match: Evidence | null = t.buildTagId !== undefined ? "build" : t.tagIds.length > 0 ? "tag" : null;
     // reason is the text of the ranking. why is the text of the blueprint.
     let reason = t.reason;
     let why = "This mechanic has no tag.";
     if (exclusions.some((x) => sameTarget(t, x.target))) {
       match = null;
-      reason = t.modifierId !== undefined ? `The Build Intent also excludes "${p.requestedName}".` : `The Build Intent also excludes the keyword "${t.keywordId}".`;
+      reason = t.modifierId !== undefined || t.buildTagId !== undefined ? `The Build Intent also excludes "${p.requestedName}".` : `The Build Intent also excludes the keyword "${t.keywordId}".`;
       why = "You also exclude this mechanic.";
     } else if (t.modifierId !== undefined) {
       reason = tool.effectProblem(listed, t, p.resolvedName!);
@@ -321,7 +321,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
       if (ranked.some((s) => tool.matchOf(s, match, t) !== null)) return USED;
       let text = why;
       if (match !== null) {
-        text = listed.some((s) => tool.matchOf(s, match, t) !== null) ? "Your other choices leave no skill that this preference matches." : `No skill has the tag ${t.tagIds.join(", ")} in the data.`;
+        text = listed.some((s) => tool.matchOf(s, match, t) !== null) ? "Your other choices leave no skill that this preference matches." : `No skill has ${match === "build" ? `"${p.resolvedName}"` : `the tag ${t.tagIds.join(", ")}`} in the data.`;
         text += " So it gives no points.";
       }
       // The ranking can still add a note to a skill for this word.
@@ -500,7 +500,7 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
   bp.preferences.items.forEach((e, i) => {
     const p = `preferences[${i}]`;
     const ids = `${e.keywordId === null ? "" : `, keyword ${e.keywordId}`}${e.tagIds.length > 0 ? `, tags ${e.tagIds.join(", ")}` : ""}`;
-    const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : e.match === "causes" ? ", scores the skills that can cause it or use it" : "";
+    const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : e.match === "causes" ? ", scores the skills that can cause it or use it" : e.match === "build" ? ", scores by build tag" : "";
     add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${match}`);
   });
 

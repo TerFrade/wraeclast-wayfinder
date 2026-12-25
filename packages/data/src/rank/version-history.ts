@@ -66,6 +66,17 @@ export const RANKING_VERSION_HISTORY: readonly RankingVersionRecord[] = [
     },
     fingerprint: "7b549693d3baa772bebb21bbd912cdcb5dec9b6a34faa42de2dde625b3a33920",
   },
+  {
+    // The build tags: 15 new names with their own evidence kind "build" (D-126). There is one new fixed intent with these names.
+    // The results of the other fixed intents did not change: without the new intent, the fingerprint is the one of the record before.
+    version: "4.1c.5",
+    commits: {
+      "ggg-skilltree": "1a72b08b75823aae3110523a81f164a99511e7e7",
+      "pob-data-poe2": "5e942cdbbdeda580e3569b14e1715343387374c2",
+      "repoe-poe2": "a81cb43314612d1f577f0ad08f413cc8a6f92f64",
+    },
+    fingerprint: "17f76bdad3ee1029f694987d75407524bef207878a2f5b31c73254b74db4a918",
+  },
 ];
 
 const commitText = (commits: RankingVersionRecord["commits"]): string => Object.entries(commits).map(([id, commit]) => `${id}@${commit}`).sort().join("|");

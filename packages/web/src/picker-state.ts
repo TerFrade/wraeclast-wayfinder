@@ -19,6 +19,24 @@ export const isNearEnd = ({
 }: Pick<HTMLElement, "scrollTop" | "clientHeight" | "scrollHeight">): boolean =>
   scrollHeight - scrollTop - clientHeight < 2 * clientHeight;
 
+export type MenuGroup = {
+  name: string;
+  /** The choices that the menu has loaded. Never empty. */
+  items: string[];
+};
+
+/** The choices below the name of their group. The choices are in the order of the groups, so a group is one part of the list. */
+export function menuGroups(rows: readonly string[], groups: ReadonlyMap<string, string>): MenuGroup[] {
+  const found: MenuGroup[] = [];
+  for (const row of rows) {
+    const name = groups.get(row) ?? "Other";
+    const last = found.at(-1);
+    if (last?.name === name) last.items.push(row);
+    else found.push({ name, items: [row] });
+  }
+  return found;
+}
+
 /**
  * The visible choices that have a divider above them. Each start is the first option of a new part of the menu.
  * A part without a visible choice gets no divider.

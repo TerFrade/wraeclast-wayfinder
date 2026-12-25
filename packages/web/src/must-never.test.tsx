@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeFilters } from "../../data/src/blueprint/filters.js";
 import { compareNames } from "../../data/src/name-order.js";
 import { skillRules } from "../../data/src/blueprint/skill-rules.js";
-import { ascendancyFirst, orderAdditionalSkills, ruleGroups, scoreAdditionalSkills } from "./additional-skills.js";
+import { ascendancyFirst, isTextMatch, orderAdditionalSkills, ruleGroups, scoreAdditionalSkills } from "./additional-skills.js";
 import { App } from "./app.js";
 import { blockingMessages, disabledReasonId, liveBlockers, mainSkillIssue, ruleProblemText } from "./feedback.js";
 import { initialChoices, MUST, preferencePath, toBuildIntent, type BuildChoices } from "./form.js";
@@ -172,7 +172,8 @@ describe("an effect in the preferences", () => {
 describe("the names for a Must and a Never use", () => {
   it("offers each menu name that gives an applied rule, and no other name", () => {
     const names = search.search.filter((item) => item.canBeRule).map(({ name }) => name);
-    expect(names).toHaveLength(60);
+    // The 60 mechanic tags and the 15 build tags.
+    expect(names).toHaveLength(75);
     expect(names).toEqual(search.menu.map(({ name }) => name));
     expect(planner(stateWith({})).neverUse.options).toEqual(names);
     expect(canBeRules(names, data).every(Boolean)).toBe(true);
@@ -270,7 +271,7 @@ describe("one mechanic in one list", () => {
       expect(preferences.options).not.toContain(name);
       expect(neverUse.options).not.toContain(name);
     }
-    expect(neverUse.options).toHaveLength(57);
+    expect(neverUse.options).toHaveLength(72);
   });
 
   it("disables the skill suggestion for a mechanic in Never use", () => {
@@ -655,8 +656,9 @@ describe("the match text of the mechanic search", () => {
     const marked = new Set(search.menu.filter((item) => mechanicMatchText(item).includes("*")).map(({ name }) => name));
     for (const { name } of search.menu) {
       const matches = scoreAdditionalSkills(data, [pick(name)]).rows;
-      const evidence = [...matches.values()].flatMap((row) => row.matches.map((match) => match.evidence));
-      expect([name, marked.has(name)]).toEqual([name, evidence.some((item) => item !== "tag")]);
+      const found = [...matches.values()].flatMap((row) => row.matches);
+      expect(found.length, name).toBeGreaterThan(0);
+      expect([name, marked.has(name)]).toEqual([name, found.some(isTextMatch)]);
     }
     expect(marked.size).toBeLessThan(search.menu.length);
   });

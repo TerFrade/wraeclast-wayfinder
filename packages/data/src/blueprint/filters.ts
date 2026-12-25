@@ -1,6 +1,7 @@
 // The skill filters. The blueprint and the ranking both use them, so a state and the skill list agree.
 // Order in the ranking: the locked main skill leaves the pool, then exclusions, then hard requirements, then the weapon filter.
 
+import type { BuildTags } from "../build-tags/facts.js";
 import { weaponClassTable } from "../intent/weapon-check.js";
 import type { SkillAilments } from "../mechanics/ailments.js";
 import type { ObjectSet, SkillObject } from "../objects/schemas.js";
@@ -9,7 +10,7 @@ import type { NegatedMentions } from "../rank/mentions.js";
 import type { TagDecisions } from "../rank/tag-decisions.js";
 import { PAIR_LABELS, type EquipmentPairCheck } from "../rank/weapon-pairs.js";
 import { loadoutWeaponAnswer, requirementOf, weaponAnswer, type InherentOffHandGrants, type ItemGrants, type Poe2dbRequirements, type WeaponAnswer, type WeaponData, type WeaponLists, type WeaponRequirements } from "../rank/weapons.js";
-import { byText, isDeveloper, makeMatcher, type Target } from "./rules.js";
+import { byText, hasAnswers, isDeveloper, makeMatcher, type Target } from "./rules.js";
 
 /** The game data that the filters read. It holds no player input. */
 export interface GameData {
@@ -19,6 +20,8 @@ export interface GameData {
   skillEffects?: SkillEffects | undefined;
   /** A preference for one of the six ailments needs these (rules.ts, requireSkillAilments). */
   skillAilments?: SkillAilments | undefined;
+  /** A build tag needs these (rules.ts, requireBuildTags). */
+  buildTags?: BuildTags | undefined;
   weaponRequirements?: WeaponRequirements;
   weaponLists?: WeaponLists;
   itemGrants?: ItemGrants;
@@ -84,10 +87,11 @@ export function makeFilters(objects: ObjectSet, data: GameData) {
   const warned = (s: SkillObject, t: Target): boolean => {
     if (byText(t)) return textEvidence(s, t) && qualityOnly(s, t);
     const d = decision(s, t);
-    return d === null ? textOnly(s, t) : d === "uses";
+    // A tag decision "unsure" has its own note in the ranking.
+    return d === null ? textOnly(s, t) : d === "uses" || (d === "unsure" && t.buildTagId !== undefined);
   };
-  /** The skill passes the hard requirement. A requirement with no tag does not apply. */
-  const meets = (s: SkillObject, t: Target): boolean => t.tagIds.length === 0 || isMechanic(s, t);
+  /** The skill passes the hard requirement. A requirement with no tag and no build tag does not apply. */
+  const meets = (s: SkillObject, t: Target): boolean => !hasAnswers(t) || isMechanic(s, t);
 
   return { ...matcher, hasTag, weaponData, listed, lockedSkill, requiredWeapon, answerOf, lockedAnswerOf, mayUseHollowPalm, weaponKeeps, excluded, warned, meets };
 }

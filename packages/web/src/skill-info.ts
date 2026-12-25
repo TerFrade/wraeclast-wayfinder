@@ -1,7 +1,8 @@
 // The data of the information box for a skill and for a mechanic. It holds only data of the loaded snapshot.
 
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
-import { ailmentOf } from "../../data/src/blueprint/rules.js";
+import { ailmentOf, buildMatchSource } from "../../data/src/blueprint/rules.js";
+import { BUILD_TAGS } from "../../data/src/build-tags/definitions.js";
 import { AILMENTS, type Ailment } from "../../data/src/mechanics/ailments.js";
 import type { Combination, Link } from "../../data/src/mechanics/combinations.js";
 import { weaponTextOf, withoutLinkMarks, type PreviewData, type WeaponText } from "../../data/src/preview/browser.js";
@@ -82,7 +83,7 @@ export interface SkillInfo {
   weaponNotStated: boolean;
   /** What the data says about the weapon, with each weapon and with no weapon. The page then does not say weaponNotStated. */
   weaponText: WeaponText | null;
-  /** The names of the mechanics. fromText: a reviewed decision on the skill text gives the mechanic, not a tag. */
+  /** The names of the mechanics. fromText: the skill text gives the mechanic, not a tag or a value of the game data. */
   mechanics: { name: string; fromText: boolean }[];
   /** The ailments that the skill can cause by itself, with what must also be true. */
   causes: { name: Ailment; conditions: string[] }[];
@@ -130,6 +131,10 @@ export function skillInfo(
     const target = { keywordId, tagIds: [id], reason: null };
     if (filters.isMechanic(skill, target)) mechanics.set(display, !filters.hasTag(skill, target));
   }
+  for (const { id, name } of BUILD_TAGS) {
+    const fact = filters.buildTagFact(skill, { keywordId: null, tagIds: [], buildTagId: id, reason: null });
+    if (fact?.answer === "yes") mechanics.set(name, buildMatchSource(fact) === "text");
+  }
   const matches = scores.get(skillId)?.matches ?? [];
   const combination = data.combinationSkills?.get(skillId);
   /** The conditions of an ailment that the skill can cause, or the reviewed reason why it uses the ailment. null for each other match. */
@@ -162,7 +167,7 @@ export function skillInfo(
     matches: matches.map((match) => ({
       preference: match.preference,
       points: match.points,
-      how: evidenceLabel(match.evidence),
+      how: evidenceLabel(match.evidence, match.source),
       reason: reviewedReason(match, skillId, ranking) ?? ailmentReason(match) ?? (isTextMatch(match) ? UNCONFIRMED : null),
       lines: (match.lines ?? []).map(effectText),
     })),
@@ -259,7 +264,7 @@ export function mechanicInfo(
   { data, filters, labels }: { data: PreviewData; filters: Filters; labels: ReadonlyMap<string, string> },
 ): MechanicInfo {
   const { evidence, isModifier, skills, target } = checkMechanics([name], data)[0]!;
-  const checked = isModifier || target.keywordId !== null;
+  const checked = isModifier || target.keywordId !== null || target.buildTagId !== undefined;
   // A mechanic with a tag has the definition of the keyword that the tag links to. A similar name is not a link.
   const tagged = data.objects.tags.filter(({ id }) => target.tagIds.includes(id)).map(({ keywordId }) => keywordId);
   const keywordIds = target.tagIds.length > 0 ? tagged : [target.keywordId];
@@ -278,6 +283,7 @@ export function mechanicInfo(
   const stateOf = (main: Skill): Exclude<MainSkillState, "causes"> => {
     const match = filters.matchOf(main, evidence, target);
     if (match === "tag" || match === "effect") return "has";
+    if (match === "build") return buildMatchSource(filters.buildTagFact(main, target)!) === "text" ? "from-text" : "has";
     if (match === "text" || match === "added") return "from-text";
     if (match === "uses") return "uses";
     const decision = filters.decision(main, target);

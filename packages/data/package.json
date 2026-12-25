@@ -22,7 +22,8 @@
     "rank": "tsx src/rank/rank-cli.ts",
     "blueprint": "tsx src/blueprint/blueprint-cli.ts",
     "tag-gaps": "tsx src/tags/tag-gaps-cli.ts",
-    "supports": "tsx src/mechanics/supports-cli.ts"
+    "supports": "tsx src/mechanics/supports-cli.ts",
+    "build-tags": "tsx src/build-tags/build-tags-cli.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

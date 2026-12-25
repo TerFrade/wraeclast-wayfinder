@@ -5,10 +5,14 @@ import { mainSkillIssue } from "./feedback.js";
 import { initialChoices, toBuildIntent } from "./form.js";
 import { mapIntent, plainNameSkill, type Mapped } from "../../data/src/intent/map.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
+import { BUILD_TAGS } from "../../data/src/build-tags/definitions.js";
+import { GENERAL_WORDS } from "../../data/src/build-tags/general-words.js";
+import { BUILD_TAG_GROUPS, groupOf } from "../../data/src/build-tags/groups.js";
 import { compareNames } from "../../data/src/name-order.js";
 import { hiddenNameReason } from "../../data/src/preview/effect-names.js";
 import { additionalSkillDescriptions, resolveAdditionalOption } from "./additional-skills.js";
 import { loadLocalPreviewData } from "./local-preview-data.js";
+import { menuGroups } from "./picker-state.js";
 import { pickerMatches } from "./picker.js";
 import { previewSkillList } from "./skill-list.js";
 import {
@@ -16,9 +20,11 @@ import {
   checkMechanics,
   duplicatePreferences,
   duplicateSkill,
+  knownName,
   mechanicKey,
   mechanicKeys,
   mechanicMatchText,
+  mechanicMenuInfo,
   mechanicSearch,
   noListMessage,
   reconcileSkillChoices,
@@ -610,6 +616,122 @@ describe("skill suggestions from the local snapshot", () => {
   });
 });
 
+describe("the suggestions from the texts and the build tags of the selected skills", () => {
+  const data = loadLocalPreviewData();
+  const idOf = (label: string) => skillMenus(data).additional.find((option) => option.label === label)!.skill.id;
+  const found = (...ids: string[]) =>
+    ({ status: ids.length === 1 ? "resolved" : "ambiguous", resolvedId: ids.length === 1 ? ids[0] : null, candidates: ids }) as Mapped;
+  const namesOf = (...labels: string[]) => skillSuggestions(labels.map((label) => found(idOf(label))), data);
+  const count = new Map(mechanicSearch(data).search.map(({ name, skills }) => [name, skills]));
+
+  it("gives the special words of Shadow Assault with its tags, the name with the fewest skills first", () => {
+    const names = namesOf("Shadow Assault");
+    expect(names).toEqual(["Final Strike", "Ambushing", "Shade", "Faster than your weapon", "Dash", "Dual Wielding", "Strike", "Melee", "Duration", "Attack", "AoE"]);
+    // Its quality text names Critical Weakness, and its stat text links Hit Damage, which is a general word.
+    const { keywords } = data.objects.skills.find(({ id }) => id === idOf("Shadow Assault"))!;
+    expect(keywords.find(({ id }) => id === "CriticalWeakness")?.found).toEqual(["quality-text"]);
+    const hitDamage = data.objects.keywords.find(({ term }) => term === "Hit Damage")!.id;
+    expect(keywords.find(({ id }) => id === hitDamage)?.found).toContain("stat-text");
+    const order = names.map((name) => count.get(name)!);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("gives Dash and Faster than your weapon for Ice Strike, and not the speed for Cyclone", () => {
+    expect(namesOf("Ice Strike")).toEqual(expect.arrayContaining(["Dash", "Faster than your weapon", "Cold"]));
+    expect(namesOf("Cyclone")).not.toContain("Faster than your weapon");
+  });
+
+  it("keeps each tag of a skill, and gives no general word and no ailment", () => {
+    const offered = new Map(mechanicSearch(data).search.map((item) => [item.name, item]));
+    const general = GENERAL_WORDS.map(({ name }) => name);
+    for (const { skill } of skillMenus(data).additional) {
+      const names = skillSuggestions([found(skill.id)], data);
+      const tags = data.objects.tags.filter(({ id, class: tagClass, display }) => tagClass === "mechanic" && skill.tags.includes(id) && display !== null && offered.has(display));
+      expect(tags.filter(({ display }) => !names.includes(display!)), skill.id).toEqual([]);
+      expect(names.filter((name) => general.includes(name) || offered.get(name)!.evidence === "causes" || offered.get(name)!.isModifier), skill.id).toEqual([]);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  it("does not count a keyword that only the quality text or a negative mention has", () => {
+    const [skill] = data.objects.skills.filter(({ id }) => id === idOf("Shadow Assault"));
+    const withStealth = (places: string[], negated = false) => {
+      const copy = {
+        ...skill!,
+        id: "fixture",
+        keywords: [{ id: "Shade", found: places }],
+      } as PreviewData["objects"]["skills"][number];
+      const other: PreviewData = {
+        ...data,
+        objects: { ...data.objects, skills: [...data.objects.skills, copy] },
+        rules: { ...data.rules, negated: new Map([...data.rules.negated, ["fixture", new Set(negated ? ["Shade"] : [])]]) },
+      };
+      return skillSuggestions([found("fixture")], other).includes("Shade");
+    };
+    expect(withStealth(["description"])).toBe(true);
+    expect(withStealth(["stat-text"])).toBe(true);
+    expect(withStealth(["quality-text"])).toBe(false);
+    expect(withStealth(["description"], true)).toBe(false);
+  });
+
+  it("gives a name only when each possible record of a skill has it", () => {
+    const both = skillSuggestions([found(idOf("Shadow Assault"), idOf("Ice Strike"))], data);
+    expect(both).toEqual(["Faster than your weapon", "Dash", "Strike", "Melee", "Attack", "AoE"]);
+    expect(namesOf("Shadow Assault", "Ice Strike")).toEqual(expect.arrayContaining(["Shade", "Cold"]));
+  });
+
+  it("has a reason for each general word, and each one is a name of the search without a tag", () => {
+    for (const { name, reason } of GENERAL_WORDS) {
+      expect(reason, name).not.toBe("");
+      expect(mechanicSearch(data).search.find((item) => item.name === name)?.evidence, name).toBe("text");
+    }
+    expect(new Set(GENERAL_WORDS.map(({ name }) => name)).size).toBe(GENERAL_WORDS.length);
+  });
+});
+
+describe("the other words of the mechanic search", () => {
+  const data = loadLocalPreviewData();
+  const { menu, search } = mechanicSearch(data);
+  const { groups, searchWords } = mechanicMenuInfo(search);
+  const names = search.map(({ name }) => name);
+  const find = (text: string) => pickerMatches(menu.map(({ name }) => name), names, text, false, undefined, searchWords);
+
+  it.each([
+    ["Crit", "Critical Hits"],
+    ["Bleed", "Bleeding"],
+    ["Channel", "Channelling"],
+    ["Ice", "Cold"],
+    ["Ambush", "Ambushing"],
+    ["Blink", "Teleport"],
+    ["Jump", "Leap"],
+  ])("finds the known name for %s, and saves it", (word, name) => {
+    expect(find(word)).toContain(name);
+    expect(find(word.toUpperCase())).toContain(name);
+    expect(knownName(word.toLowerCase(), data)).toBe(name);
+  });
+
+  it("shows the five names for movement and mobility, and saves none of them for the word", () => {
+    for (const word of ["movement", "mobility", "mob"]) {
+      expect(find(word), word).toEqual(expect.arrayContaining(["Dash", "Teleport", "Leap", "Travel", "Movement Speed"]));
+      expect(knownName(word, data)).toBe(word);
+    }
+    expect(find("mobility")).toHaveLength(5);
+  });
+
+  it("keeps the text of a name that is not a different word for a known name", () => {
+    for (const name of ["Fire", "attack speed", "Zzzz", ""]) expect(knownName(` ${name} `, data)).toBe(name);
+    expect(knownName("grows with life", data)).toBe("Grows with Life");
+  });
+
+  it("shows the results in their groups, and no group without a result", () => {
+    const shown = menuGroups(find("crit"), groups);
+    expect(shown.flatMap(({ items }) => items)).toEqual(find("crit"));
+    expect(shown.map(({ name }) => name)).toEqual(["Weaken enemies", "What makes you stronger"]);
+    expect(menuGroups(names, groups).map(({ name }) => name)).toEqual(BUILD_TAG_GROUPS.map(({ name }) => name));
+    expect(menuGroups([], groups)).toEqual([]);
+  });
+});
+
 describe("the message of a list with no skill", () => {
   const preference = (requestedName: string, used = true): Ranking["preferences"][number] => ({
     requestedName,
@@ -666,20 +788,31 @@ describe("the records of one name in the main skill menu (C1)", () => {
 
 describe("mechanic search with the local snapshot", () => {
   const data = loadLocalPreviewData();
-  const { menu, search } = mechanicSearch(data);
+  const { menu, emptyField, search } = mechanicSearch(data);
   const offered = new Map(search.map((item) => [item.name, item]));
   const isTag = (name: string) => data.objects.tags.some((tag) => tag.class === "mechanic" && tag.display === name);
 
-  it("shows the mechanic tags that can score in the empty menu", () => {
+  it("shows the mechanic tags that can score and the 15 build tags in the menu, in the order of the groups", () => {
     const names = menu.map(({ name }) => name);
-    expect(names).toHaveLength(60);
-    expect(names.every(isTag)).toBe(true);
-    expect(names).toEqual([...names].sort());
+    expect(names.filter(isTag)).toHaveLength(60);
+    expect(names.filter((name) => !isTag(name)).sort()).toEqual(BUILD_TAGS.map(({ name }) => name).sort());
+    const groups = names.map(groupOf).filter((name, index, all) => name !== all[index - 1]);
+    // No tag and no build tag is in the group "Weaken enemies". The empty field adds keywords for it.
+    expect(groups).toEqual(BUILD_TAG_GROUPS.map(({ name }) => name).filter((name) => name !== "Weaken enemies"));
     const tags = new Set(
       data.objects.tags.flatMap((tag) => (tag.class === "mechanic" && tag.display !== null ? [tag.display] : [])),
     );
     expect([...tags].filter((name) => !names.includes(name)).sort()).toEqual(["Cast", "Vaal"]);
-    expect(search.slice(0, 60)).toEqual(menu);
+    expect(search.filter((item) => names.includes(item.name))).toEqual(menu);
+  });
+
+  it("shows all nine groups in the empty field, with the main keywords of \"Weaken enemies\"", () => {
+    const names = emptyField.map(({ name }) => name);
+    expect(menuGroups(names, mechanicMenuInfo(search).groups).map(({ name }) => name)).toEqual(BUILD_TAG_GROUPS.map(({ name }) => name));
+    expect(names.filter((name) => groupOf(name) === "Weaken enemies")).toEqual(["Stun", "Pinned", "Armour Break", "Exposure", "Blind", "Slow", "Maim", "Withered"]);
+    // Nothing else changes: the other names are those of the menu, and each name can score.
+    expect(emptyField.filter(({ name }) => groupOf(name) !== "Weaken enemies")).toEqual(menu);
+    for (const { name, evidence, skills } of emptyField) expect(evidence !== null && skills > 0, name).toBe(true);
   });
 
   it("offers only names that give points in the ranking, with the match type of the ranking", () => {
@@ -761,6 +894,9 @@ describe("mechanic search with the local snapshot", () => {
     expect(text("Attack Speed")).toBe("Effect · 7 skills change it");
     expect(text("Fire Resistance")).toBe("Effect · 2 skills change it");
     expect(text("Accuracy Rating")).toBe("Effect · 1 skill changes it");
+    expect(text("Dash")).toBe("From the game data, some by text *");
+    expect(text("Cooldown")).toBe("From a value in the game data");
+    expect(text("Explode")).toBe("From the skill text *");
     expect(text("Ballista Totems")).toBe("text match (no tag exists), weaker evidence. The conditions are not confirmed.");
     // The number is that of the list, which counts a skill that causes it and a skill that uses it.
     expect(text("Bleeding")).toBe(`Ailment · ${offered.get("Bleeding")!.skills} skills can cause it or use it`);
