@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { makeBlueprint } from "../blueprint/blueprint.js";
 import { makeFilters } from "../blueprint/filters.js";
+import { campaignPageSchema } from "../campaign/page-schema.js";
 import { sampleGuideSchema } from "../guide/sample-guide-schema.js";
 import { ruleProblems, skillRules, type RuleProblem, type SkillRole } from "../blueprint/skill-rules.js";
 import { mapIntent, snapshotIdOf, type Mapped } from "../intent/map.js";
@@ -18,7 +19,7 @@ import { hiddenSkillVariants, isBasicWeaponAttack, isEmptyRecord, offeredSkills,
 import { checkSkillAscendancies } from "./character.js";
 import { skillOptionLabels } from "./skill-labels.js";
 
-export const PREVIEW_DATA_VERSION = "3.8";
+export const PREVIEW_DATA_VERSION = "3.9";
 
 // JSON arrays preserve the entries needed to reconstruct the ranking maps and sets.
 const entries = <T extends z.ZodType>(value: T) => z.array(z.tuple([z.string(), value]));
@@ -65,13 +66,16 @@ const previewDataSchema = z.strictObject({
   })).optional(),
   /** The finished sample guides (guide/sample-guides.ts). Only version 3.1 can be without them. */
   sampleGuides: z.array(sampleGuideSchema).min(1).optional(),
+  /** The finished texts of the campaign rewards (campaign/page.ts). Only version 3.1 can be without them. */
+  campaign: campaignPageSchema.optional(),
 }).refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillSources !== undefined, "The preview data has no skill sources.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillEffects !== undefined, "The preview data has no skill effect links.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.skillAilments !== undefined, "The preview data has no ailment facts.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.combinationSkills !== undefined, "The preview data has no combination facts.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.noWeaponRequirement !== undefined, "The preview data has no list of skills without a weapon requirement.")
   .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.weaponTexts !== undefined, "The preview data has no weapon texts.")
-  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.sampleGuides !== undefined, "The preview data has no sample guides.");
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.sampleGuides !== undefined, "The preview data has no sample guides.")
+  .refine((data) => data.schemaVersion !== PREVIEW_DATA_VERSION || data.campaign !== undefined, "The preview data has no campaign rewards.");
 
 export type PreviewDataFile = z.infer<typeof previewDataSchema>;
 
@@ -106,6 +110,7 @@ export function readPreviewData(value: unknown) {
     noWeaponRequirement: new Set(data.noWeaponRequirement),
     weaponTexts: new Map(data.weaponTexts),
     sampleGuides: data.sampleGuides,
+    campaign: data.campaign,
     rules,
     unavailableSkillIds: unavailableSkillIds(data.objects, rules),
     hiddenSkillVariants: hiddenSkillVariants(data.objects.skills, uniqueSourceIds(itemSources)),

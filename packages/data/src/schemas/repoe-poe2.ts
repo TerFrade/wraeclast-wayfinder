@@ -1,8 +1,8 @@
 // Schemas for the RePoE fork for PoE2 (source id: repoe-poe2).
 // Paths are relative to the snapshot files folder.
 // Files with no schema: Art/, Metadata/ (terrain and abstract item data), audio, buff_visuals,
-// keywords, mods_by_base, stat_translations/ (except gem_stat_descriptions), stat_value_handlers,
-// stats_by_file, tag_details, default_monster_stats, flavour, passive_skill_trees/.
+// keywords, mods_by_base, stat_translations/ (except gem_stat_descriptions),
+// stats_by_file, tag_details, default_monster_stats, flavour, passive_skill_trees/ (except Default.json).
 // Verified against commit 70f3cab9de23ffec9f1f514741074f02380405ab.
 
 import { z } from "zod";
@@ -90,7 +90,7 @@ const character = z.looseObject({
   base_stats: z.looseObject({ strength: num, dexterity: num, intelligence: num, life: num, mana: num }),
 });
 
-const worldArea = z.looseObject({
+export const worldArea = z.looseObject({
   id: str,
   name: str,
   act: num,
@@ -100,6 +100,13 @@ const worldArea = z.looseObject({
   connections: strArray,
   tags: strArray,
 });
+
+export const worldAreas = dict(worldArea);
+
+export const passiveTree = z.looseObject({ passives: dict(z.looseObject({ id: str, name: str, stats: dict(num) })) });
+
+// Only passive_hash is in use: the hash of a passive node to its name.
+export const statValueHandlers = z.looseObject({ passive_hash: z.looseObject({ values: dict(str) }) });
 
 const itemClass = z.looseObject({ name: str });
 
@@ -118,7 +125,9 @@ export const rules: readonly SchemaRule[] = [
   { name: "uniques", pattern: /^data\/uniques\.json$/, format: "json", schema: dict(unique) },
   { name: "ascendancies", pattern: /^data\/ascendancies\.json$/, format: "json", schema: dict(ascendancy) },
   { name: "characters", pattern: /^data\/characters\.json$/, format: "json", schema: z.array(character) },
-  { name: "world areas", pattern: /^data\/world_areas\.json$/, format: "json", schema: dict(worldArea) },
+  { name: "world areas", pattern: /^data\/world_areas\.json$/, format: "json", schema: worldAreas },
+  { name: "passive skill tree", pattern: /^data\/passive_skill_trees\/Default\.json$/, format: "json", schema: passiveTree },
+  { name: "stat value handlers", pattern: /^data\/stat_value_handlers\.json$/, format: "json", schema: statValueHandlers },
   { name: "item classes", pattern: /^data\/item_classes\.json$/, format: "json", schema: dict(itemClass) },
   { name: "gem tags", pattern: /^data\/gem_tags\.json$/, format: "json", schema: dict(str.nullable()) },
   { name: "tags", pattern: /^data\/tags\.json$/, format: "json", schema: z.array(str) },

@@ -1,5 +1,6 @@
 import { Check, Info } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import type { CampaignPage, CampaignPageAct, CampaignPageReward } from "../../data/src/campaign/page-schema.js";
 import type { SampleAct, SampleCheck, SampleSkill, SampleSupport } from "../../data/src/guide/sample-guide-schema.js";
 import { Part as InfoPart, SampleName, titleClass, useCloseInfoBox } from "./info-box.js";
 import { Badge, Card, Chip, Notice } from "./ui.js";
@@ -8,6 +9,7 @@ import { VIEW_HEADING_ID, type PlannerGuide } from "./use-planner.js";
 const TABS = [
   { value: "setup", label: "Skill setup" },
   { value: "tree", label: "Tree" },
+  { value: "rewards", label: "Campaign rewards" },
 ] as const;
 
 /** Buttons for one selection. A long name can use two lines. */
@@ -148,23 +150,16 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** The new supports have no row, because the setup above shows them (D-117). */
 function Changes({ changes, before }: { changes: NonNullable<SampleAct["changes"]>; before: number }) {
   const rows = [
     ["New skills", changes.newSkills],
     ["Removed skills", changes.removedSkills],
-    ["New supports", changes.newSupports],
     ["Removed supports", changes.removedSupports],
   ] as const;
   return (
     <Part title={`Changes from Act ${before}`}>
-      <dl className="space-y-3">
-        {rows.map(([name, names]) => (
-          <div key={name}>
-            <dt className="font-semibold text-foreground">{name}</dt>
-            <dd>{names.join(", ") || "None"}</dd>
-          </div>
-        ))}
-      </dl>
+      <Rows rows={rows.map(([name, names]) => ({ name, text: names.join(", ") || "None" }))} />
     </Part>
   );
 }
@@ -237,14 +232,112 @@ function SetupDetails({ act }: { act: SampleAct }) {
   );
 }
 
+const EffectLines = ({ lines }: { lines: readonly string[] }) => lines.map((line) => <p key={line}>{line}</p>);
+
+/** The same form as a skill with its supports: the name in one line, and each effect or option on a branch below it. */
+function Reward({ reward: { name, place, effects, options } }: { reward: CampaignPageReward }) {
+  return (
+    <li>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h4 className="text-base font-semibold text-foreground">{name}</h4>
+        {options.length > 0 && <Badge tone="accent">Choose one</Badge>}
+        <span className="text-[13px] text-muted-foreground">{place}</span>
+      </div>
+      {options.length > 0 ? (
+        // An "or" is before each option after the first. From 640 px, the "or", the names and the effects have one column each.
+        <ul aria-label={`Options of ${name}`} className="sm:grid sm:grid-cols-[auto_auto_minmax(0,1fr)] sm:gap-x-3">
+          {options.map((option, index) => (
+            // Two options can have the same name.
+            <li key={option.effects.join()} className={`grid sm:col-span-full sm:grid-cols-subgrid ${branch}`}>
+              {index > 0 && <p className="font-semibold text-muted-foreground">or</p>}
+              <p className="font-semibold text-foreground sm:col-start-2">{option.name}:</p>
+              <div className="min-w-0">
+                <EffectLines lines={option.effects} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className={branch}>
+          <EffectLines lines={effects} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** One line for each value: "Spirit: +30". */
+const Rows = ({ rows }: { rows: readonly { name: string; text: string; place?: string }[] }) => (
+  <dl className="space-y-1">
+    {rows.map(({ name, text, place }) => (
+      <div key={name}>
+        <dt className="inline font-semibold text-foreground">{name}:</dt>{" "}
+        <dd className="inline">
+          {text}
+          {place !== undefined && <span className="ml-3 text-[13px] text-muted-foreground">{place}</span>}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** The parts below the first card. No part uses the sample. */
+function CampaignDetails({ act, facts }: { act: CampaignPageAct; facts: CampaignPage["facts"] }) {
+  return (
+    <>
+      <Part title="Permanent rewards">
+        {act.rewards.length === 0 ? (
+          <p>No permanent stat reward in this act.</p>
+        ) : (
+          <>
+            {/* IN-GAME OBSERVATION of the owner, 2026-12-24 (D-116). No public source describes it. */}
+            <p>
+              Some rewards let you choose one option. New in 1.0.0: you can change this choice when you respec on the
+              passive tree, at an NPC who offers it, for example the Hooded One. Choose what helps you in the campaign, and change it later for your endgame build. This page
+              does not recommend an option yet.
+            </p>
+            <ul className="space-y-5">
+              {act.rewards.map((reward) => (
+                <Reward key={reward.name} reward={reward} />
+              ))}
+            </ul>
+          </>
+        )}
+      </Part>
+      <Part title="Passive points">
+        <Rows rows={act.passivePoints.map(({ name, place, points }) => ({ name, place, text: points }))} />
+        <p>
+          Each point gives you one more passive on the tree. Use it as a normal passive point, or as a weapon set point.
+        </p>
+      </Part>
+      <Part title={`Total at the end of Act ${act.act}`}>
+        <Rows rows={act.totals} />
+        <p>
+          The totals do not include gear, the passive tree and the open choices. Ascendancy points are not known yet.
+        </p>
+      </Part>
+      <Part title="Where these facts come from">
+        <p>{facts.gameData}</p>
+        <p>These facts come from community sources, read on {facts.readOn}. Not checked in the game.</p>
+        <Rows rows={facts.community} />
+        <p>
+          The rule for a change of a choice and the time when the penalty grows come from a player who saw them in the
+          game. We found no written source for the change of a choice.
+        </p>
+      </Part>
+    </>
+  );
+}
+
 /**
  * The sample guide. The build of the page data made and checked its texts.
  * Its names open the information box with the texts of the sample. The box does not use the choices of the player.
  */
 export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
-  const { samples, sampleId, tab, change } = guide;
+  const { samples, campaign, sampleId, tab, change } = guide;
   const sample = samples.find(({ id }) => id === sampleId) ?? samples[0]!;
   const act = sample.acts.find((one) => one.act === guide.act) ?? sample.acts[0]!;
+  const rewardsAct = campaign.acts.find((one) => one.act === guide.rewardsAct) ?? campaign.acts[0]!;
   useCloseInfoBox(`${sample.id} ${act.act} ${tab}`);
   return (
     <section aria-labelledby={VIEW_HEADING_ID} className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
@@ -273,15 +366,29 @@ export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
           </div>
         </dl>
         <Selection name="Part of the guide" value={tab} options={TABS} onChange={(value) => change({ tab: value })} />
-        <Selection
-          name="Act"
-          value={act.act}
-          options={sample.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
-          onChange={(value) => change({ act: value })}
-        />
-        {tab === "tree" ? <p className="text-sm">The passive tree is not available yet.</p> : <Skills act={act} />}
+        {tab === "rewards" ? (
+          <Selection
+            name="Act of the campaign rewards"
+            value={rewardsAct.act}
+            options={campaign.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
+            onChange={(value) => change({ rewardsAct: value })}
+          />
+        ) : (
+          <Selection
+            name="Act"
+            value={act.act}
+            options={sample.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
+            onChange={(value) => change({ act: value })}
+          />
+        )}
+        {tab === "setup" && <Skills act={act} />}
+        {tab === "tree" && <p className="text-sm">The passive tree is not available yet.</p>}
+        {tab === "rewards" && (
+          <p className="text-sm">These rewards are the same for each character. They are permanent.</p>
+        )}
       </Card>
       {tab === "setup" && <SetupDetails act={act} />}
+      {tab === "rewards" && <CampaignDetails act={rewardsAct} facts={campaign.facts} />}
     </section>
   );
 }

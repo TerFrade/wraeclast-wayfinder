@@ -1,17 +1,18 @@
 // Makes the sample guides of the page data from samples.ts, and checks them with the pinned data and the support rules.
 // A sample with a problem stops the build of the page data, so that the page never shows it.
+import { gemLevelState, type ActLevels } from "../campaign/levels.js";
 import type { ObjectSet, SkillObject, WeaponTypeObject } from "../objects/schemas.js";
 import { skillLines } from "../objects/skill-effects.js";
 import { weaponName } from "../rank/weapon-pairs.js";
 import { isSupportPart, weaponAnswer, type WeaponData } from "../rank/weapons.js";
 import { withoutLinkMarks } from "../preview/browser.js";
-import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
+import type { LoadedSnapshotSet } from "../set.js";
 import type { RawSkillEntries } from "../mechanics/ailments.js";
 import { readSupportTables, supportRecords, typedSkill } from "../mechanics/load-supports.js";
 import { readSkillEntries } from "../mechanics/load.js";
 import { ATTRIBUTES, RULES, canBeObtained, checkSetups, requirementTotals, type RuleName, type SkillSetup, type SupportRecord } from "../mechanics/supports.js";
 import type { SampleAct, SampleGuide, SampleSkill, SampleSupport } from "./sample-guide-schema.js";
-import { ACT_END_AREA_LEVELS, REVIEWED_SUPPORTS, SAMPLES, type ReviewedSupport, type SampleActInput, type SampleInput } from "./samples.js";
+import { REVIEWED_SUPPORTS, SAMPLES, type ReviewedSupport, type SampleActInput, type SampleInput } from "./samples.js";
 
 export interface SampleGuideData {
   objects: Pick<ObjectSet, "classes" | "skills" | "weaponTypes">;
@@ -19,22 +20,11 @@ export interface SampleGuideData {
   /** The entries of data/skills.json. */
   entries: RawSkillEntries;
   weaponData: WeaponData;
-  /** The item level of the uncut gem of a gem level (data/base_items.json: drop_level). */
-  itemLevels: { skill: ReadonlyMap<number, number>; support: ReadonlyMap<number, number> };
+  levels: ActLevels;
 }
 
-const UNCUT_GEM = /^Metadata\/Items\/Gems\/(Skill|Support)GemUncut(\d+)$/;
-
-export function loadSampleGuideData(set: LoadedSnapshotSet, objects: SampleGuideData["objects"], weaponData: WeaponData): SampleGuideData {
-  const items = readSnapshotJson(set, "repoe-poe2", "data/base_items.json") as Record<string, { drop_level?: unknown }>;
-  const itemLevels = { skill: new Map<number, number>(), support: new Map<number, number>() };
-  for (const [id, item] of Object.entries(items)) {
-    const found = UNCUT_GEM.exec(id);
-    if (found === null) continue;
-    if (typeof item.drop_level !== "number") throw new Error(`Source data is not valid: data/base_items.json[${id}].drop_level is not a number`);
-    itemLevels[found[1] === "Skill" ? "skill" : "support"].set(Number(found[2]), item.drop_level);
-  }
-  return { objects, supports: supportRecords(readSupportTables(set)), entries: readSkillEntries(set), weaponData, itemLevels };
+export function loadSampleGuideData(set: LoadedSnapshotSet, objects: SampleGuideData["objects"], weaponData: WeaponData, levels: ActLevels): SampleGuideData {
+  return { objects, supports: supportRecords(readSupportTables(set)), entries: readSkillEntries(set), weaponData, levels };
 }
 
 /** The game text on one line. A line break of the game counts as a space. */
@@ -113,19 +103,21 @@ function actChecks(skills: readonly ActSkill[], weapon: string | null, entries: 
 }
 
 export function buildSampleGuides(data: SampleGuideData, samples: readonly SampleInput[] = SAMPLES, reviewed: readonly ReviewedSupport[] = REVIEWED_SUPPORTS): SampleGuide[] {
-  const { objects, entries, itemLevels, weaponData } = data;
+  const { objects, entries, levels: { areaLevels, gemLevels }, weaponData } = data;
   const find = <T extends { id: string }>(records: readonly T[], kind: string, id: string, where: string): T => records.find((one) => one.id === id) ?? fail(where, `no ${kind} has the ID "${id}".`);
 
-  /** The item level of a gem that is available before the end of the act. */
-  const itemLevelOf = (kind: keyof typeof itemLevels, level: number, name: string, where: string): number => itemLevels[kind].get(level) ?? fail(where, `the data gives no item level for ${name}, gem level ${level}.`);
-  const checkLevel = (kind: keyof typeof itemLevels, level: number, name: string, areaLevel: number, where: string): void => {
+  const itemLevelOf = (kind: "skill" | "support", level: number, name: string, where: string): number => gemLevels[kind].get(level) ?? fail(where, `the data gives no item level for ${name}, gem level ${level}.`);
+  /** Stops when the gem level is not available before the end of the act. */
+  const checkLevel = (kind: "skill" | "support", level: number, name: string, areaLevel: number, where: string): void => {
     const itemLevel = itemLevelOf(kind, level, name, where);
-    if (itemLevel > areaLevel) fail(where, `${name} is not available before the end of the act. Its gem level ${level} has item level ${itemLevel}, and the act ends at area level ${areaLevel}.`);
+    const state = gemLevelState(gemLevels[kind], level, areaLevel);
+    if (state === "not known") fail(where, `the data does not show if ${name}, gem level ${level}, is available before the end of the act.`);
+    if (state === "no") fail(where, `${name} is not available before the end of the act. Its gem level ${level} has item level ${itemLevel}, and the act ends at area level ${areaLevel}.`);
   };
 
   const buildAct = (sample: SampleInput, weapon: WeaponTypeObject | null, input: SampleActInput): { act: SampleAct; where: string } => {
     const where = `${sample.name}, Act ${input.act}`;
-    const areaLevel = ACT_END_AREA_LEVELS[input.act] ?? fail(where, "the act has no area level.");
+    const areaLevel = areaLevels.get(input.act) ?? fail(where, "the act has no area level.");
     const skills = input.skills.map((one): ActSkill => {
       const skill = find(objects.skills, "skill", one.id, where);
       checkLevel("skill", skill.craftingLevel, skill.displayName, areaLevel, where);
@@ -147,9 +139,11 @@ export function buildSampleGuides(data: SampleGuideData, samples: readonly Sampl
     const temporaryText = (skill: SkillObject, id: string): string => {
       const next = find(objects.skills, "skill", id, where);
       const itemLevel = itemLevelOf("skill", next.craftingLevel, next.displayName, where);
-      if (itemLevel <= areaLevel) fail(where, `${skill.displayName} is not temporary, because ${next.displayName} is available in this act.`);
+      const state = gemLevelState(gemLevels.skill, next.craftingLevel, areaLevel);
+      if (state === "not known") fail(where, `the data does not show if ${next.displayName} is available in this act.`);
+      if (state === "yes") fail(where, `${skill.displayName} is not temporary, because ${next.displayName} is available in this act.`);
       const nextAct = sample.acts.find((other) => other.act > input.act && other.skills[0].id === id) ?? fail(where, `${next.displayName} does not replace ${skill.displayName} in a later act.`);
-      return `${skill.displayName} is a temporary main skill. ${next.displayName} needs gem level ${next.craftingLevel}, which has item level ${itemLevel}. Act ${input.act} ends at area level ${areaLevel} (COMMUNITY EVIDENCE, poe2db). ${next.displayName} replaces ${skill.displayName} in Act ${nextAct.act}, when gem level ${next.craftingLevel} is available.`;
+      return `${skill.displayName} is a temporary main skill. ${next.displayName} needs gem level ${next.craftingLevel}, which has item level ${itemLevel}. Act ${input.act} ends at area level ${areaLevel} (VERIFIED DATA, RePoE). ${next.displayName} replaces ${skill.displayName} in Act ${nextAct.act}, when gem level ${next.craftingLevel} is available.`;
     };
 
     const quotes = input.together.quotes.map(({ skillId, text }) => {
@@ -200,7 +194,6 @@ function changesFrom(before: SampleAct, after: SampleAct): NonNullable<SampleAct
   return {
     newSkills: notIn(skills(after), skills(before)),
     removedSkills: notIn(skills(before), skills(after)),
-    newSupports: notIn(supports(after), supports(before)),
     removedSupports: notIn(supports(before), supports(after)),
   };
 }

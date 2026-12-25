@@ -30,7 +30,7 @@ const sampleAct = z.strictObject({
   skills: z.array(sampleSkill),
   together: z.strictObject({ text: z.string(), quotes: z.array(z.strictObject({ skill: z.string(), text: z.string() })) }),
   /** The names that are new or removed. null for the first act of the sample. */
-  changes: z.strictObject({ newSkills: texts, removedSkills: texts, newSupports: texts, removedSupports: texts }).nullable(),
+  changes: z.strictObject({ newSkills: texts, removedSkills: texts, removedSupports: texts }).nullable(),
   /** One entry for each support rule. The build stops for a "no", so the page never shows one. */
   checks: z.array(z.strictObject({ rule: z.string(), state: z.enum(["yes", "not known"]), text: z.string() })),
 });
