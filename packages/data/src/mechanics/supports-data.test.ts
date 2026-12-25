@@ -42,17 +42,17 @@ const ids = (list: readonly { supportId: string }[]): string[] => list.map(({ su
 describe("the support records", () => {
   it("has the counts of the pinned data", () => {
     const count = (test: (record: SupportRecord) => boolean): number => records.filter(test).length;
-    expect(records).toHaveLength(708);
+    expect(records).toHaveLength(710);
     expect(count(({ isLineage }) => isLineage)).toBe(93);
-    expect(count(({ craftingLevel }) => craftingLevel > 0)).toBe(486);
+    expect(count(({ craftingLevel }) => craftingLevel > 0)).toBe(488);
     expect(count(({ isLineage, craftingLevel }) => isLineage && craftingLevel > 0)).toBe(0);
     expect(count(({ isLineage, craftingLevel }) => !isLineage && craftingLevel === 0)).toBe(129);
     expect(count(({ allowedTypes }) => allowedTypes.length === 0)).toBe(21);
     expect(count(({ allowedTypes }) => allowedTypes.includes("NOT"))).toBe(0);
     expect(count(({ addedTypes, excludedTypes }) => addedTypes.some((type) => excludedTypes.includes(type)))).toBe(51);
-    expect(count(({ categories }) => categories !== null && categories.names.length > 0)).toBe(654 + CATEGORY_DECISIONS.length);
+    expect(count(({ categories }) => categories !== null && categories.names.length > 0)).toBe(655 + CATEGORY_DECISIONS.length);
     expect(records.filter(({ categories }) => categories?.names.length === 0).map(({ name }) => name).sort()).toEqual(["Decay", "Escalating Totems", "Runeforged Blades"]);
-    expect(count(({ categories }) => categories === null)).toBe(708 - 657 - CATEGORY_DECISIONS.length);
+    expect(count(({ categories }) => categories === null)).toBe(710 - 658 - CATEGORY_DECISIONS.length);
   });
 
   it("finds the 7 Kalguuran supports, and 23 lineage supports with no attribute color", () => {
@@ -98,7 +98,8 @@ describe("the support records", () => {
       const alone = (state: State): State => canSupportSet(parts, [{ ...record, minions: { state } }]).state;
       return alone("no") !== "yes" && alone("yes") === "yes" ? [{ pair: `${skill.displayName}: ${record.name}`, record }] : [];
     }));
-    expect(pairs).toHaveLength(281);
+    // 8 pairs are from the list of Werewolf Pack, which was empty before patch 1.0.1.
+    expect(pairs).toHaveLength(289);
     expect(pairs.filter(({ record }) => record.minions.state === "no").map(({ pair }) => pair)).toEqual([]);
   });
 
@@ -108,7 +109,7 @@ describe("the support records", () => {
     const marked = matters.filter(({ minions }) => minions.reason.startsWith("Only a mark"));
     expect([marked.length, marked.filter(({ craftingLevel }) => craftingLevel > 0).length]).toEqual([16, 10]);
     const without = matters.filter(({ minions }) => minions.reason.includes("has no record"));
-    expect([without.length, without.filter(({ craftingLevel }) => craftingLevel > 0).length]).toEqual([64, 29]);
+    expect([without.length, without.filter(({ craftingLevel }) => craftingLevel > 0).length]).toEqual([66, 31]);
   });
 
   it("stops for a field with a wrong form", () => {
@@ -193,6 +194,31 @@ describe("the reviewed lists", () => {
   });
 });
 
+describe("the two new supports of patch 1.0.1", () => {
+  const partsWith = (type: string): string[] => skills.filter((skill) => typedSkill(skill, entries).parts.some(({ types }) => types?.includes(type))).map(({ displayName }) => displayName);
+
+  it("lets Toxic Residue support a skill that creates a gas cloud, and not Spark", () => {
+    expect(supportOf("Toxic Residue")).toMatchObject({ craftingLevel: 3, isLineage: false, allowedTypes: ["CreatesGasCloud"] });
+    expect(partsWith("CreatesGasCloud")).toContain("Gas Arrow");
+    expect(can("Gas Arrow", "Toxic Residue").state).toBe("yes");
+    expect(can("SkillGemSpark", "Toxic Residue").state).toBe("no");
+  });
+
+  it("lets Scattered Fragments support a skill that creates Fragments, and not Spark", () => {
+    expect(supportOf("Scattered Fragments")).toMatchObject({ craftingLevel: 5, isLineage: false, allowedTypes: ["Fragment"] });
+    expect(partsWith("Fragment")).toContain("Freezing Trap");
+    expect(can("Freezing Trap", "Scattered Fragments").state).toBe("yes");
+    expect(can("SkillGemSpark", "Scattered Fragments").state).toBe("no");
+  });
+
+  it("does not know their category, because Path of Building has no record of them", () => {
+    for (const name of ["Toxic Residue", "Scattered Fragments"]) {
+      expect(supportOf(name).categories, name).toBeNull();
+      expect(categoryOfPair(supportOf(name), supportOf("Hourglass")), name).toMatchObject({ state: "not known", label: "UNVERIFIED" });
+    }
+  });
+});
+
 describe("the acceptance checks of phase 4.1D", () => {
   it("1: needs Hourglass before Second Wind II", () => {
     expect(can("Ice Nova", "Second Wind II").state).toBe("no");
@@ -221,7 +247,7 @@ describe("the acceptance checks of phase 4.1D", () => {
     expect(pair("Eternal Flame I", "Inferno")).toMatchObject({ state: "yes", label: "VERIFIED DATA" });
     expect(pair("Expanse", "Magnified Area I").state).toBe("no");
     expect(pair("Break Endurance", "Armour Break II").state).toBe("no");
-    expect(pair("Break Posture", "Armour Break II")).toMatchObject({ state: "yes", label: "COMMUNITY EVIDENCE" });
+    expect(pair("Break Posture", "Armour Break II")).toMatchObject({ state: "yes", label: "VERIFIED DATA" });
     const decay = setup("Essence Drain", "Decay", "Chaos Attunement");
     expect(checkOf("Can support", [decay]).state).toBe("yes");
     expect(checkOf("Category", [decay])).toMatchObject({ state: "yes", label: "COMMUNITY EVIDENCE" });

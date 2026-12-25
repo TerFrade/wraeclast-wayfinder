@@ -54,6 +54,18 @@ export const RANKING_VERSION_HISTORY: readonly RankingVersionRecord[] = [
     },
     fingerprint: "28d4dcddb71abb96ce308985d470663b639737035810d837bc1e3bf3617f3bab",
   },
+  {
+    // The data of patch 1.0.1, with no new rule version. Concussive Trap has the tag Projectile, and PoB has the text "Buckler, Targe" for Parry and Shield Throw.
+    // When PoB and poe2db both state a need, both together give the weapon answer (D-122). A PoB text that names an off-hand item type itself decides that type
+    // when only some of its base items grant the skill (Parry with a Targe). The need of Shield Throw shows both texts. The fixed intents keep their rows.
+    version: "4.1c.4",
+    commits: {
+      "ggg-skilltree": "1a72b08b75823aae3110523a81f164a99511e7e7",
+      "pob-data-poe2": "5e942cdbbdeda580e3569b14e1715343387374c2",
+      "repoe-poe2": "a81cb43314612d1f577f0ad08f413cc8a6f92f64",
+    },
+    fingerprint: "7b549693d3baa772bebb21bbd912cdcb5dec9b6a34faa42de2dde625b3a33920",
+  },
 ];
 
 const commitText = (commits: RankingVersionRecord["commits"]): string => Object.entries(commits).map(([id, commit]) => `${id}@${commit}`).sort().join("|");

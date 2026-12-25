@@ -387,7 +387,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     equipmentConflictField: equipment.conflict === undefined ? undefined : equipment.field,
     live,
   });
-  const issue = (path: string) => issueFor(submission, path, data?.rules.weaponRequirements);
+  const issue = (path: string) => issueFor(submission, path, data?.rules);
   const messages = result === undefined ? [] : blockingMessages(result, issue("target.mainSkill.requestedName"));
   const blocked = data !== undefined && (disabledReason !== undefined || messages.length > 0);
   const listHidden = inList && (blocked || result === undefined);

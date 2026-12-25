@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildObjects } from "../objects/build.js";
 import type { SkillObject } from "../objects/schemas.js";
-import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { treeData } from "../schemas/ggg-skilltree.js";
+import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
 import { buildCampaign, loadCampaignSources, type Campaign, type CampaignSources } from "./campaign.js";
 import { actAreaLevels, gemLevelState, highestGemLevel, uncutGemLevels } from "./levels.js";
 import { campaignPageSchema } from "./page-schema.js";
@@ -14,11 +15,13 @@ import { effectTotals, endOfAct, startOfPlan, temporarySkillAnswer } from "./sta
 let sources: CampaignSources;
 let campaign: Campaign;
 let skills: readonly SkillObject[];
+let officialNodes: Readonly<Record<string, { name?: string; stats: readonly string[]; variantEffects?: readonly { effect: number; stats: readonly string[] }[] }>>;
 beforeAll(() => {
   const set = loadSnapshotSet(readSnapshotSetFile(), { allowUnverified: true });
   sources = loadCampaignSources(set);
   campaign = buildCampaign(sources);
   ({ skills } = buildObjects(set));
+  officialNodes = (readSnapshotJson(set, "ggg-skilltree", "data.json") as { nodes: typeof officialNodes }).nodes;
 }, 60_000);
 
 const ACTS = [1, 2, 3, 4, 5, 6];
@@ -77,6 +80,39 @@ const POINT_TABLE = [
   [6, "Oriana", "Oriana's Dream"],
   [6, "Doryani", null],
 ];
+
+/** "[Spirit|Spirit]" and "[Resistances]" are marks. The page shows the last part. */
+const plain = (line: string): string => line.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1");
+
+it("has the names and the lines of the official tree for the 12 fixed rewards", () => {
+  const fixedRewards = CAMPAIGN_LIST.rewards.filter((reward): reward is FixedReward => reward.kind === "fixed");
+  expect(fixedRewards).toHaveLength(12);
+  for (const { hash, name, lines } of fixedRewards) expect({ name: officialNodes[hash]?.name, lines: officialNodes[hash]?.stats.map(plain) }, name).toEqual({ name, lines });
+});
+
+it("has the values of the official tree for the 15 options", () => {
+  expect(choices.flatMap(({ options }) => options)).toHaveLength(15);
+  // The order of the options and of the lines can be different in the tree.
+  const byHash = (options: readonly { hash: number; lines: readonly string[] }[]) =>
+    options.map(({ hash, lines }) => ({ hash, lines: [...lines].sort() })).sort((a, b) => a.hash - b.hash);
+  for (const { hash, name, options } of choices) {
+    const node = officialNodes[hash];
+    expect(node?.name).toBe(name);
+    expect(byHash(options), name).toEqual(byHash(node!.variantEffects!.map(({ effect, stats }) => ({ hash: effect, lines: stats.map(plain) }))));
+  }
+  // The values are not from a community source.
+  expect(CAMPAIGN_LIST.community.map(({ facts }) => facts)).not.toContain("Values of the options");
+});
+
+it("checks the field of the option values in the schema of the official tree", () => {
+  const tree = (variantEffects: unknown) => treeData.safeParse({
+    tree: "", classes: [], groups: {}, skillOverrides: {}, jewelSlots: [], min_x: 0, min_y: 0, max_x: 0, max_y: 0,
+    nodes: { 1: { group: 1, orbit: 0, orbitIndex: 0, out: [], in: [], ...(variantEffects === undefined ? {} : { variantEffects }) } },
+  }).success;
+  expect(tree(undefined)).toBe(true);
+  expect(tree(officialNodes[22820]!.variantEffects)).toBe(true);
+  for (const wrong of [{}, [{ effect: "59392", stats: [] }], [{ effect: 59392 }]]) expect(tree(wrong), JSON.stringify(wrong)).toBe(false);
+});
 
 it("has the rewards, the options and the point sources of the tables in the brief", () => {
   const rewards = campaign.acts.flatMap((one) => one.rewards);
@@ -267,7 +303,7 @@ describe("the build stops when the data and the list do not agree", () => {
   });
 
   it("stops for a different patch", () => {
-    expect(build({ patch: "1.0.1" })).toThrow("Campaign rewards: the snapshot set has patch 1.0.1, but the reviewed list is for patch 1.0.0. Review the list again.");
+    expect(build({ patch: "1.0.2" })).toThrow("Campaign rewards: the snapshot set has patch 1.0.2, but the reviewed list is for patch 1.0.1. Review the list again.");
   });
 
   it("stops for a node that is new, missing or two times in the list", () => {

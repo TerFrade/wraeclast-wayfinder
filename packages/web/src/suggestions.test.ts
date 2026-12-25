@@ -64,9 +64,9 @@ describe("main skill sources from the local snapshot", () => {
     Leylines: ["Leylines · Infiltrator skill", "Leylines · Source unknown"],
     "Lightning Bolt": ["Lightning Bolt · Triggered by Choir of the Storm", "Lightning Bolt · Voltaic Staff"],
     Parry: [
-      "Parry · Source unknown (1)",
+      "Parry · Buckler, Targe",
       "Parry · Dagger",
-      "Parry · Source unknown (2)",
+      "Parry · Source unknown",
       "Parry · One Hand Sword, Two Hand Sword (1)",
       "Parry · One Hand Sword, Two Hand Sword (2)",
     ],

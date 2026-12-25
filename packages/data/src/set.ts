@@ -81,16 +81,16 @@ export interface LoadSetOptions {
 }
 
 /**
- * true when `patch` equals `label`, or is `label` + "." + one number (D-035).
- * The number is 0 or has no leading zero. "1.0.0" matches "1.0.0" and "1.0.0.4".
- * It does not match "1.0.1", "1.0.00", "1.0.0a", "1.0.0.x", "1.0.0.04", "1.0.0.4.5" or "".
+ * true when `patch` equals `label`, or is `label` + "." + one or two numbers with a dot between them (D-035, D-122).
+ * Each number is 0 or has no leading zero. "1.0.1" matches "1.0.1", "1.0.1.2" and "1.0.1.2.2".
+ * It does not match "1.0.2", "1.0.10", "1.0.1a", "1.0.1.x", "1.0.1.02", "1.0.1.2.2.1" or "".
  */
 export function patchMatchesLabel(label: string, patch: string): boolean {
   if (typeof label !== "string" || typeof patch !== "string") return false;
   if (label === "" || patch === "") return false;
   if (patch === label) return true;
   if (!patch.startsWith(label + ".")) return false;
-  return /^(0|[1-9][0-9]*)$/.test(patch.slice(label.length + 1));
+  return /^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$/.test(patch.slice(label.length + 1));
 }
 
 /** The verdict of the patch rules for one source. */

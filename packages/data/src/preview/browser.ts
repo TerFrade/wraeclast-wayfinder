@@ -10,7 +10,7 @@ import { AILMENTS } from "../mechanics/ailments.js";
 import { combinationSkillSchema } from "../mechanics/combination-schema.js";
 import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";
-import { hidesUnstatedWeaponNeed } from "../rank/needs.js";
+import { hidesUnstatedWeaponNeed, statedNeedText } from "../rank/needs.js";
 import { rankSkills } from "../rank/rank.js";
 import { hasNamedItem, type SelectedEquipment } from "../rank/weapon-texts.js";
 import type { WeaponState } from "../rank/weapons.js";
@@ -127,6 +127,13 @@ export interface SkillPreviewLabels {
 }
 
 export const UNKNOWN_WEAPON = "Weapon compatibility unknown";
+
+/**
+ * The stated weapon need of a skill that has a PoB text, for the places that refuse equipment or name the need. It also
+ * names the poe2db need when the two sources differ. undefined when PoB states no need.
+ */
+export const requirementTextOf = (skillId: string, { weaponRequirements, poe2dbRequirements }: Pick<PreviewData["rules"], "weaponRequirements" | "poe2dbRequirements">): string | undefined =>
+  weaponRequirements.has(skillId) ? statedNeedText(skillId, { requirements: weaponRequirements, poe2db: poe2dbRequirements })?.text : undefined;
 
 export interface WeaponText {
   text: string;

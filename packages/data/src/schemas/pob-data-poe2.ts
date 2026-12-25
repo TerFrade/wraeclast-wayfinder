@@ -6,7 +6,7 @@
 // ModScalability, ModIncursionLimb, Pantheons, QueryMods, Rares, SkillStatMap, Skills/SkillAssets,
 // Spectres, StatDescriptions/, TattooPassives, TimelessJewelData/, TradeSiteStats, VerisiumCrafts,
 // Uniques/Special/.
-// Verified against commit 879a078b4b592e8429820197e26218cac3194600.
+// Verified against commit 5e942cdbbdeda580e3569b14e1715343387374c2.
 
 import { z } from "zod";
 import { bool, dict, num, str, strArray, type SchemaRule } from "./types.js";

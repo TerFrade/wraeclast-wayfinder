@@ -9,6 +9,11 @@ export interface SourceConfig {
   /** Repository path to copy. Use null to copy the whole repository (without .git). */
   readonly includePath: string | null;
   /**
+   * Repository paths (a folder or a file) that the tool does not download and does not store.
+   * A path starts at the repository root, also when includePath is set. Not set means nothing is excluded.
+   */
+  readonly excludedPaths?: readonly string[];
+  /**
    * Path of a file in the snapshot that holds the game patch. The code reads it for the sidecar record.
    * Not set means the source has no such file. The code never guesses a patch.
    */
@@ -27,6 +32,18 @@ export const SOURCES: readonly SourceConfig[] = [
     name: "RePoE fork for PoE2",
     repoUrl: "https://github.com/repoe-fork/poe2",
     includePath: null,
+    // The product reads only the English data. The nine other languages add about 1.5 GB.
+    excludedPaths: [
+      "data/French",
+      "data/German",
+      "data/Japanese",
+      "data/Korean",
+      "data/Portuguese",
+      "data/Russian",
+      "data/Spanish",
+      "data/Thai",
+      "data/Traditional Chinese",
+    ],
     patchFile: "version.txt",
   },
   {

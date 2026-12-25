@@ -2,6 +2,7 @@
 // Gems.json, the skills that a weapon base item grants (base_items.json), the field weaponTypes of the PoB skill files, the
 // poe2db requirement lines (unconfirmed datamine), the owner statement for trigger meta gems, and, when no part has a
 // list, the inferred rules (Spell rule, skill types, gem craftingTypes). An absent field is not "no requirement".
+// When PoB and poe2db both state a need in words, the two texts together give the answer (agreedAnswer).
 // Unknown is not "not usable": the code never drops a skill that it cannot decide.
 
 import type { WeaponClass } from "../intent/weapon-check.js";
@@ -60,11 +61,12 @@ interface EquipmentOption {
 /**
  * What one requirement text means. "group" is an "Any ... Martial Weapon" text. Its words give the three flags.
  * "not-weapon" is a text that names something else. It gives the answer "unknown" and stops the inferred rules.
+ * "named" lists the off-hand item types that a shield text names itself. A group text ("Armoured Shield", "Any Shield") names none.
  */
 export type Requirement =
   | { kind: "weapons"; ids: readonly string[]; equipment?: readonly EquipmentOption[] }
   | { kind: "group"; excluded: readonly string[]; melee: boolean; unarmed: boolean }
-  | { kind: "shield"; shields: "any" | "armoured" | "parrying" | "parrying-or-thrown" }
+  | { kind: "shield"; shields: "any" | "armoured" | "parrying" | "parrying-or-thrown"; named?: readonly string[] }
   | { kind: "not-weapon" };
 
 const only = (...ids: string[]): Requirement => ({ kind: "weapons", ids });
@@ -72,6 +74,7 @@ const group = (text: string): Requirement => ({ kind: "group", excluded: text.in
 const groups = (...texts: string[]): Record<string, Requirement> => Object.fromEntries(texts.map((t) => [t, group(t)]));
 const ANY_SHIELD: Requirement = { kind: "shield", shields: "any" };
 const ARMOURED_SHIELD: Requirement = { kind: "shield", shields: "armoured" };
+const BUCKLER_OR_TARGE: Requirement = { kind: "shield", shields: "parrying", named: ["Buckler", "Targe"] };
 const SWORDS = ["One Hand Sword", "Two Hand Sword"] as const;
 const DUAL_SWORDS: readonly EquipmentOption[] = SWORDS.map((main) => ({ main, offHand: SWORDS }));
 
@@ -99,6 +102,7 @@ export const REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   ...groups("Any Martial Weapon", "Any Martial Weapon, Unarmed", "Any Melee Martial Weapon", "Any Melee Martial Weapon or Unarmed", "Any non-Talisman Martial Weapon", "Any non-Talisman Melee Martial Weapon"),
   "Armoured Shield": ARMOURED_SHIELD,
   "Any Shield": ANY_SHIELD,
+  "Buckler, Targe": BUCKLER_OR_TARGE,
   Dagger: only("Dagger"),
   "One Hand Sword": only("One Hand Sword"),
   "Two Hand Sword": only("Two Hand Sword"),
@@ -125,8 +129,8 @@ export const POE2DB_REQUIREMENT_TEXTS: Readonly<Record<string, Requirement>> = {
   "One Hand Axes": only("One Hand Axe"),
   "One Hand Maces, Two Hand Maces": only("One Hand Mace", "Two Hand Mace"),
   ...groups("Any Martial Weapon, Unarmed"),
-  "Bucklers, Targes": { kind: "shield", shields: "parrying" },
-  "Bucklers, Thrown Shield, Targes": { kind: "shield", shields: "parrying-or-thrown" },
+  "Bucklers, Targes": BUCKLER_OR_TARGE,
+  "Bucklers, Thrown Shield, Targes": { kind: "shield", shields: "parrying-or-thrown", named: ["Buckler", "Targe"] },
 };
 
 export function poe2dbRequirementOf(text: string): Requirement {
@@ -153,6 +157,29 @@ export function loadPoe2dbRequirements(objects: Pick<ObjectSet, "skills">, lines
   }
   return out;
 }
+
+/** One text about the weapon need of a skill, and the source that states it. */
+export interface StatedNeed {
+  text: string;
+  need: Requirement;
+  source: WeaponSource;
+}
+
+/** The PoB text and the poe2db line of one skill. */
+export function statedNeeds(skillId: string, { requirements, poe2db }: Pick<WeaponData, "requirements" | "poe2db">): { pob?: StatedNeed; community?: StatedNeed } {
+  const text = requirements.get(skillId);
+  const fact = poe2db.get(skillId);
+  return {
+    ...(text === undefined ? {} : { pob: { text, need: requirementOf(text), source: "gem-text" } }),
+    ...(fact === undefined ? {} : { community: { text: fact, need: poe2dbRequirementOf(fact), source: "poe2db" } }),
+  };
+}
+
+/**
+ * The answer when PoB and poe2db both state a need for one skill (D-122). An item that only one of them allows is
+ * "unknown", because the sources do not agree. "Not usable" needs both sources.
+ */
+const agreedAnswer = (pob: WeaponAnswer, community: WeaponAnswer): WeaponAnswer => (pob.state === community.state ? pob : UNKNOWN);
 
 /** Gem ID (field gameId, not the JSON key) to the weaponRequirements text. */
 export type WeaponRequirements = ReadonlyMap<string, string>;
@@ -282,14 +309,15 @@ export function weaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponD
   return itemWeaponAnswer(s, weaponTypeId, data, false);
 }
 
-function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData, explicit: boolean): WeaponAnswer {
-  const { requirements, lists, grants, weaponTypeIds, poe2db, classes, grantOnly } = data;
+/** onlyNeed: the answer of this one text. For a group text ("Any ... Martial Weapon") the code also reads the PoB weapon list. It reads no other source. */
+function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData, explicit: boolean, onlyNeed?: StatedNeed): WeaponAnswer {
+  const { lists, grants, weaponTypeIds, classes, grantOnly } = data;
   const listed = hasWeaponList(s, lists);
   const fromList = (): WeaponAnswer => {
     const state = weaponState(s.grantsSkills, weaponTypeId, lists, weaponTypeIds);
     return state === "unknown" ? UNKNOWN : { state, source: "pob" };
   };
-  const fromText = (r: Requirement, source: WeaponSource): WeaponAnswer => {
+  const fromText = ({ need: r, source }: StatedNeed): WeaponAnswer => {
     const say = (usable: boolean): WeaponAnswer => ({ state: usable ? "usable" : "not-usable", source });
     // The data does not state which weapons leave a hand free for a shield.
     if (r.kind === "shield" || r.kind === "not-weapon") return UNKNOWN;
@@ -309,8 +337,9 @@ function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData
     if (weaponTypeId === "TrapTool") return UNKNOWN;
     return say(weaponTypeId !== "Bow" && weaponTypeId !== "Crossbow");
   };
-  const text = requirements.get(s.id);
-  if (text !== undefined) return fromText(requirementOf(text), "gem-text");
+  if (onlyNeed !== undefined) return fromText(onlyNeed);
+  const { pob, community } = statedNeeds(s.id, data);
+  if (pob !== undefined) return community === undefined ? fromText(pob) : agreedAnswer(fromText(pob), fromText(community));
   if (grants.get(s.id)?.has(weaponTypeId)) return { state: "usable", source: "base-item" };
   if (grantOnly.has(s.id)) {
     return explicit ? { state: "not-usable", source: "base-item" } : pairAnswer([...(grants.get(s.id) ?? [])], weaponTypeId);
@@ -319,8 +348,7 @@ function itemWeaponAnswer(s: SkillObject, weaponTypeId: string, data: WeaponData
     const answer = fromList();
     if (answer.state !== "unknown") return answer;
   }
-  const fact = poe2db.get(s.id);
-  if (fact !== undefined) return fromText(poe2dbRequirementOf(fact), "poe2db");
+  if (community !== undefined) return fromText(community);
   if (listed) return UNKNOWN;
   // No source states a weapon for the gem.
   if (!grants.has(s.id) && isTriggerMeta(s)) return { state: "usable", source: "owner-statement" };
@@ -354,34 +382,42 @@ export function loadoutWeaponAnswer(s: SkillObject, main: string, offHand: strin
   const forMain = (answer: WeaponAnswer): WeaponAnswer =>
     answer.state === "usable" && mainDependsOnPair && pair.state === "warning" ? UNKNOWN : answer;
 
+  /** onlyNeed: see itemWeaponAnswer. */
+  const answerFor = (stated: StatedNeed | undefined, onlyNeed?: StatedNeed): WeaponAnswer => {
+    if (stated?.need.kind === "shield") return forOffHand(shieldState(equippedOffHand, stated.need.shields), stated.source);
+    if (stated?.need.kind === "weapons" && stated.need.equipment !== undefined) {
+      const { source } = stated;
+      const options = stated.need.equipment.filter((option) => option.main === main);
+      if (options.some((option) => option.offHand === undefined)) return forMain({ state: "usable", source });
+      if (equippedOffHand !== null && options.some((option) => option.offHand?.includes(equippedOffHand))) return forOffHand("usable", source);
+      if (equippedOffHand === "Shield" && options.some((option) => option.offHand?.includes("Targe"))) return { state: "unknown", source };
+      return { state: "not-usable", source };
+    }
+
+    const mainAnswer = forMain(itemWeaponAnswer(s, main, data, true, onlyNeed));
+    if (mainAnswer.state === "usable" || equippedOffHand === null) return mainAnswer;
+    if (isOffHandItem(equippedOffHand)) {
+      return data.grants.get(s.id)?.has(equippedOffHand) ? forOffHand("usable", "base-item") : mainAnswer;
+    }
+    const offAnswer = itemWeaponAnswer(s, equippedOffHand, data, true, onlyNeed);
+    if (offAnswer.state === "usable") return forOffHand("usable", offAnswer.source!);
+    if (mainAnswer.state === "unknown" || offAnswer.state === "unknown") return UNKNOWN;
+    return mainAnswer;
+  };
+  const { pob, community } = statedNeeds(s.id, data);
+  const agreed = (): WeaponAnswer | undefined =>
+    pob !== undefined && community !== undefined ? agreedAnswer(answerFor(pob, pob), answerFor(community, community)) : undefined;
+
   const inherent = s.grantsSkills.map((id) => data.inherentOffHandGrants?.get(id)).find((states) => states !== undefined);
   if (inherent !== undefined) {
-    return forOffHand(equippedOffHand === null ? "not-usable" : inherent.get(equippedOffHand) ?? "not-usable", "inherent-off-hand");
+    const item: WeaponState = equippedOffHand === null ? "not-usable" : inherent.get(equippedOffHand) ?? "not-usable";
+    // Only some base items of this type grant the skill. A PoB text that names the type itself is evidence for the type, so it decides.
+    // A group text does not tell which items grant the skill, so the answer stays unknown.
+    if (item === "unknown" && equippedOffHand !== null && pob?.need.kind === "shield" && pob.need.named?.includes(equippedOffHand)) {
+      const answer = agreed() ?? answerFor(pob, pob);
+      if (answer.state === "usable") return answer;
+    }
+    return forOffHand(item, "inherent-off-hand");
   }
-
-  const gemText = data.requirements.get(s.id);
-  const databaseText = data.poe2db.get(s.id);
-  const stated = gemText !== undefined ? requirementOf(gemText) : databaseText !== undefined ? poe2dbRequirementOf(databaseText) : undefined;
-  const source = gemText !== undefined ? "gem-text" : "poe2db";
-  if (stated?.kind === "shield") {
-    const state = shieldState(equippedOffHand, stated.shields);
-    return forOffHand(state, source);
-  }
-  if (stated?.kind === "weapons" && stated.equipment !== undefined) {
-    const options = stated.equipment.filter((option) => option.main === main);
-    if (options.some((option) => option.offHand === undefined)) return forMain({ state: "usable", source });
-    if (equippedOffHand !== null && options.some((option) => option.offHand?.includes(equippedOffHand))) return forOffHand("usable", source);
-    if (equippedOffHand === "Shield" && options.some((option) => option.offHand?.includes("Targe"))) return { state: "unknown", source };
-    return { state: "not-usable", source };
-  }
-
-  const mainAnswer = forMain(itemWeaponAnswer(s, main, data, true));
-  if (mainAnswer.state === "usable" || equippedOffHand === null) return mainAnswer;
-  if (isOffHandItem(equippedOffHand)) {
-    return data.grants.get(s.id)?.has(equippedOffHand) ? forOffHand("usable", "base-item") : mainAnswer;
-  }
-  const offAnswer = itemWeaponAnswer(s, equippedOffHand, data, true);
-  if (offAnswer.state === "usable") return forOffHand("usable", offAnswer.source!);
-  if (mainAnswer.state === "unknown" || offAnswer.state === "unknown") return UNKNOWN;
-  return mainAnswer;
+  return agreed() ?? answerFor(pob ?? community);
 }

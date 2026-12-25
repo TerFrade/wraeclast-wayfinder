@@ -1,8 +1,8 @@
 {
-  "patch": "1.0.0",
+  "patch": "1.0.1",
   "sources": {
-    "ggg-skilltree": { "commit": "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18", "patchVerified": false },
-    "repoe-poe2": { "commit": "70f3cab9de23ffec9f1f514741074f02380405ab", "patchVerified": false },
-    "pob-data-poe2": { "commit": "879a078b4b592e8429820197e26218cac3194600", "patchVerified": false }
+    "ggg-skilltree": { "commit": "1a72b08b75823aae3110523a81f164a99511e7e7", "patchVerified": false },
+    "repoe-poe2": { "commit": "a81cb43314612d1f577f0ad08f413cc8a6f92f64", "patchVerified": false },
+    "pob-data-poe2": { "commit": "5e942cdbbdeda580e3569b14e1715343387374c2", "patchVerified": false }
   }
 }

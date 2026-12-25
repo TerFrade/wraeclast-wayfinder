@@ -384,12 +384,19 @@ describe("the skills of the menus", () => {
     }
   });
 
-  it("changes a 'yes' of the rule only for Detonate Minion and for the Spark that needs a Cold Infusion", () => {
+  it("changes a 'yes' of the rule only for Detonate Minion, for Heart of Ice, which only Chills, and for the Spark that needs a Cold Infusion", () => {
     const changed = menu.flatMap((skill) => {
       const rule = ailmentFacts(skillInput(skill, entries), [], NOTHING_REVIEWED).ailments;
       return AILMENTS.filter((ailment) => rule[ailment].state === "yes" && all.get(skill.id)!.ailments[ailment].state !== "yes").map((ailment) => `${skill.id.split("/").at(-1)} ${ailment}`);
     });
-    expect(changed).toEqual(["SkillGemDetonateMinion Ignite", "SkillGemUniqueEarthboundTriggeredSpark Freeze", "SkillGemUniqueEarthboundTriggeredSpark Chill"]);
+    expect(changed).toEqual(["SkillGemDetonateMinion Ignite", "SkillGemHeartOfIce Freeze", "SkillGemUniqueEarthboundTriggeredSpark Freeze", "SkillGemUniqueEarthboundTriggeredSpark Chill"]);
+  });
+
+  it("lets Heart of Ice Chill, but not Freeze: its text gives a Cold number only for the Chill", () => {
+    const heart = menu.find(({ displayName }) => displayName === "Heart of Ice")!;
+    expect(heart.grantedSkills.some(({ activeSkillTypes }) => activeSkillTypes?.includes("Hit"))).toBe(true);
+    const { Freeze, Chill } = all.get(heart.id)!.ailments;
+    expect([Freeze.state, Chill.state]).toEqual(["no", "yes"]);
   });
 
   it("has these counts, so a change of the data or of the rule shows", () => {

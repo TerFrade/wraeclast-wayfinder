@@ -1,8 +1,10 @@
 import { loadInherentOffHandGrants, loadWeaponRequirements } from "./load-ranking-data.js";
 import { describe, expect, it } from "vitest";
+import { makeFilters } from "../blueprint/filters.js";
 import { buildObjects } from "../objects/build.js";
 import type { SkillObject } from "../objects/schemas.js";
 import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
+import { loadToolData } from "./load-tool-data.js";
 import { checkEquipmentPair, OFF_HAND_ITEM_IDS } from "./weapon-pairs.js";
 import { loadoutWeaponAnswer, loadPoe2dbRequirements, weaponAnswer, type WeaponData } from "./weapons.js";
 
@@ -39,6 +41,75 @@ describe("the seven requirement texts of phase 4.1C", () => {
     const single = Object.fromEntries(all.map((weapon) => [weapon, weaponAnswer(skill("Made"), weapon, weaponData).state]));
     expect(single).toEqual(Object.fromEntries(all.map((weapon) => [weapon, usable.includes(weapon) ? "usable" : unknown.includes(weapon) ? "unknown" : "not-usable"])));
     expect(pairs.map(([main, offHand]) => [main, offHand, answer("Made", main, offHand, weaponData).state])).toEqual(pairs);
+  });
+});
+
+describe("a PoB text and a poe2db line for one skill (D-122)", () => {
+  const both = (text: string, line: string): WeaponData => ({ ...data, requirements: new Map([["Made", text]]), poe2db: new Map([["Made", line]]), weaponTypeIds: new Set(all) });
+  const states = (weaponData: WeaponData, pairs: [main: string, offHand: string][]) => pairs.map(([main, offHand]) => answer("Made", main, offHand, weaponData));
+
+  it("reads the text \"Buckler, Targe\" as the shields that can Parry", () => {
+    const parry = { ...data, requirements: new Map([["Made", "Buckler, Targe"]]) };
+    expect(["Buckler", "Targe", "Shield", "TowerShield", "Focus", "Dagger"].map((item) => answer("Made", "Dagger", item, parry).state))
+      .toEqual(["usable", "usable", "unknown", "not-usable", "not-usable", "not-usable"]);
+  });
+
+  it("does not refuse a thrown shield that only poe2db names", () => {
+    const shieldThrow = both("Buckler, Targe", "Bucklers, Thrown Shield, Targes");
+    expect(["Buckler", "Targe", "Shield", "TowerShield", "Focus"].map((item) => answer("Made", "Dagger", item, shieldThrow).state)).toEqual(["usable", "usable", "unknown", "unknown", "not-usable"]);
+  });
+
+  it("gives unknown for an item that only one source allows, in each direction and in each hand", () => {
+    const unknown = { state: "unknown", source: null };
+    expect(states(both("Dagger", "Claws"), [["Dagger", "Buckler"], ["Claw", "Buckler"], ["Spear", "Buckler"]]))
+      .toEqual([unknown, unknown, { state: "not-usable", source: "gem-text" }]);
+    expect(states(both("Buckler, Targe", "Claws"), [["Claw", "Focus"], ["Dagger", "Buckler"], ["Claw", "Buckler"]]))
+      .toEqual([unknown, unknown, { state: "usable", source: "gem-text" }]);
+  });
+
+  it("lets a PoB text decide only the item types that it names, with the real Parry and Raise Shield", () => {
+    const { objects, rules } = loadToolData({ allowUnverified: true });
+    const { answerOf } = makeFilters(objects, rules);
+    const real = (id: string, main: string, offHand: string) => {
+      const found = objects.skills.find((entry) => entry.id === id)!;
+      return answerOf(found, main, offHand, checkEquipmentPair(main, offHand));
+    };
+    const parry = "Metadata/Items/Gem/SkillGemParry";
+    const items = ["Buckler", "Targe", "TowerShield", "Shield", "CrestShield", "Focus"];
+    expect(items.map((item) => real(parry, "Dagger", item))).toEqual([
+      { state: "usable", source: "inherent-off-hand" }, { state: "usable", source: "gem-text" },
+      { state: "unknown", source: "inherent-off-hand" }, { state: "unknown", source: "inherent-off-hand" },
+      { state: "not-usable", source: "inherent-off-hand" }, { state: "not-usable", source: "inherent-off-hand" },
+    ]);
+    // "Armoured Shield" is a group text. It does not tell which Targes, Tower Shields or "Shield" items grant Raise Shield.
+    expect(items.map((item) => real("Metadata/Items/Gem/SkillGemShieldBlock", "Dagger", item))).toEqual(
+      ["not-usable", "unknown", "unknown", "unknown", "usable", "not-usable"].map((state) => ({ state, source: "inherent-off-hand" })),
+    );
+    // A pair with a warning stays unknown. A pair in conflict has no off-hand item.
+    expect(["Buckler", "Targe"].map((item) => real(parry, "Two Hand Sword", item)?.state)).toEqual(["unknown", "unknown"]);
+    expect(["Buckler", "Targe"].map((item) => real(parry, "Bow", item)?.state)).toEqual(["not-usable", "not-usable"]);
+  });
+
+  it("uses a PoB text only for an unknown item that it names, and only when the texts together allow it", () => {
+    const states = new Map([["Buckler", "not-usable"], ["Targe", "unknown"], ["TowerShield", "usable"]] as const);
+    const withItems = (weaponData: WeaponData): WeaponData => ({ ...weaponData, inherentOffHandGrants: new Map([["Made", states]]) });
+    const of = (weaponData: WeaponData) => ["Buckler", "Targe", "TowerShield"].map((item) => answer("Made", "Dagger", item, withItems(weaponData)).state);
+    const text = (value: string): WeaponData => ({ ...data, requirements: new Map([["Made", value]]) });
+    expect(of(data)).toEqual(["not-usable", "unknown", "usable"]);
+    expect(of(text("Buckler, Targe"))).toEqual(["not-usable", "usable", "usable"]);
+    for (const other of ["Bow", "Armoured Shield", "Any Shield", "Dagger & Parrying Shield, Dual Daggers"]) expect(of(text(other)), other).toEqual(["not-usable", "unknown", "usable"]);
+    expect(of(both("Buckler, Targe", "Bucklers, Targes"))).toEqual(["not-usable", "usable", "usable"]);
+    // The two texts do not agree about a Targe.
+    expect(of(both("Buckler, Targe", "Claws"))).toEqual(["not-usable", "unknown", "usable"]);
+    // poe2db alone does not decide the item, and it does not make a group text of PoB more exact.
+    expect(of({ ...data, poe2db: new Map([["Made", "Bucklers, Targes"]]) })).toEqual(["not-usable", "unknown", "usable"]);
+    expect(of(both("Armoured Shield", "Bucklers, Targes"))).toEqual(["not-usable", "unknown", "usable"]);
+  });
+
+  it("keeps the answer when the two sources agree", () => {
+    const text = "Any Martial Weapon, Unarmed";
+    const martial = { ...both(text, text), classes: new Map([["Dagger", "martial"], ["Wand", "caster"]]) as WeaponData["classes"] };
+    expect(states(martial, [["Dagger", "Buckler"], ["Wand", "Focus"]])).toEqual([{ state: "usable", source: "gem-text" }, { state: "not-usable", source: "gem-text" }]);
   });
 });
 

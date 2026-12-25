@@ -282,9 +282,10 @@ describe("the sample guide", () => {
     it("shows the sources, the date and that nobody checked the facts in the game", () => {
       for (const { act } of campaign.acts) {
         const facts = partOf(rewards(act), "Where these facts come from");
-        expect(facts).toContain("The names and the fixed values of the rewards and the names of the options and the areas come from the game data of patch 1.0.0 (RePoE).");
+        expect(facts).toContain("The names of the rewards, the options and the areas, and the values of the fixed rewards, come from the game data of patch 1.0.1 (RePoE). The values of the options come from the official passive tree, which also has the same reward names and the same values for the fixed rewards, but no names for the options or the areas.");
+        expect(facts).not.toContain("Values of the options:");
         expect(facts).toContain("These facts come from community sources, read on 2026-12-24. Not checked in the game.");
-        for (const row of ["Places of the rewards, and the enemies there: poe2db and Maxroll", "Names and places of the passive points: Maxroll", "Points for each level: Path of Building", "Values of the options: Path of Building, poe2db and Maxroll", "Number of passive points: Maxroll and Path of Building", "Resistance penalty: Path of Building"]) expect(facts).toContain(row);
+        for (const row of ["Places of the rewards, and the enemies there: poe2db and Maxroll", "Names and places of the passive points: Maxroll", "Points for each level: Path of Building", "Number of passive points: Maxroll and Path of Building", "Resistance penalty: Path of Building"]) expect(facts).toContain(row);
       }
     });
 

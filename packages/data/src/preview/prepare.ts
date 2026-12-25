@@ -18,9 +18,11 @@ import { loadSnapshotSet, readSnapshotSetFile } from "../set.js";
 import { buildSourceEvidence, skillSourcesOf } from "../skill-sources.js";
 import { PREVIEW_DATA_VERSION, type PreviewDataFile } from "./browser.js";
 
-// COMMUNITY EVIDENCE for 1.0.0: https://poe2db.tw/Alchemists_Boon.
-// A reservation type alone does not identify the uncut gem family.
-const SPIRIT_GEM_SOURCES_1_0_0 = new Map([
+// COMMUNITY EVIDENCE, read for 1.0.0: https://poe2db.tw/Alchemists_Boon.
+// It stays valid for 1.0.1: the gem, its skill and the Uncut Spirit Gem items are equal in the RePoE data of both patches.
+// Look at each entry again before you change the patch. A reservation type alone does not identify the uncut gem family.
+const SPIRIT_GEM_SOURCES_PATCH = "1.0.1";
+const SPIRIT_GEM_SOURCES = new Map([
   ["Metadata/Items/Gem/SkillGemAlchemistsBoon", 4],
 ]);
 
@@ -34,9 +36,9 @@ export function preparePreviewData(options: { allowUnverified?: boolean } = {}):
   const { itemSources, spiritGemNames } = loadSkillSourceItems(set, weaponTypeIds);
   const ailmentFacts = loadAilmentFacts(set, objects.skills);
   const uncutGemSources: [string, string][] = [];
-  if (objects.patch === "1.0.0") {
+  if (objects.patch === SPIRIT_GEM_SOURCES_PATCH) {
     for (const skill of objects.skills) {
-      const level = SPIRIT_GEM_SOURCES_1_0_0.get(skill.id);
+      const level = SPIRIT_GEM_SOURCES.get(skill.id);
       if (level === undefined || level !== skill.craftingLevel) continue;
       const name = spiritGemNames.get(level);
       if (name !== undefined) uncutGemSources.push([skill.id, name]);

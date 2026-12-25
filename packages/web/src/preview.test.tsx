@@ -91,7 +91,7 @@ function planner(state: Patch, snapshot: PreviewData = data) {
 /** One or more skills of each group with a specific text (D-105). */
 const SPECIFIC: readonly (readonly [string, string])[] = [
   ["Shield Wall", "Requires: Armoured Shield"],
-  ["Shield Throw", "Requires: Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)"],
+  ["Shield Throw", "Requires: Buckler, Targe (Path of Building); Bucklers, Thrown Shield, Targes (poe2db, unconfirmed datamine)"],
   ["Purity of Fire", "Comes from: Sceptre, item modifier"],
   ["Herald of Ash · Unique item, name unknown", "The normal version requires: Any Martial Weapon. Not confirmed for this version."],
   ["Rhoa Mount", 'The skill text says: "while you\'re wielding a Bow or Spear"'],
@@ -513,7 +513,7 @@ describe("the information box", () => {
     ["Oil Barrage", "Lightning", "The skill can consume Power Charges to channel"],
     ["Fragmentation Rounds", "Cold", "when they hit a Frozen enemy or an Ice Crystal"],
     ["Concussive Trap", "Cold", "when it hits a Frozen enemy"],
-    ["Concussive Trap", "Fire", "embers spread Ignite as Ignited Ground"],
+    ["Concussive Trap", "Fire", "Projectiles explode and spread Ignite as Ignited Ground"],
     ["Comet", "Fire", "consume a Fire Infusion to cause a blast of ice and fire"],
     ["Firestorm", "Cold", "consume a Cold Infusion to rain ice bolts"],
     ["Firestorm", "Lightning", "consume a Lightning Infusion to cause lightning bolts"],
@@ -578,7 +578,7 @@ describe("the information box", () => {
   it("says when the data states no weapon need, by the rule of the list row", () => {
     const { info } = planner(stateWith({ mainSkill: "Arc", characterClass: "Monk", ascendancy: "Martial Artist" }));
     const unstated = menus.additional.filter(({ skill }) => skill.displayName !== "Arc" && info.skill(skill.id)!.weaponNotStated);
-    expect(unstated).toHaveLength(117);
+    expect(unstated).toHaveLength(116);
     const NOT_STATED = "The data does not state a weapon need.";
     expect(boxOf({}, unstated[0]!.label)).toContain(NOT_STATED);
     expect(boxOf({}, "Alchemist's Boon")).not.toContain(NOT_STATED);
@@ -691,12 +691,12 @@ describe("a skill with no listed weapon requirement", () => {
     }
   });
 
-  it("has the specific text for each of the other 28 skills, and not checked for 24", () => {
+  it("has the specific text for each of the other 29 skills, and not checked for 24", () => {
     const { additional, info } = planner({ ...stateWith(arc), view: "form" });
     const filters = makeFilters(data.objects, data.rules);
     const others = menus.additional.filter(({ skill }) => filters.answerOf(skill, "Warstaff", null, null)!.state === "unknown" && !data.noWeaponRequirement.has(skill.id));
     const specific = others.filter(({ skill }) => data.weaponTexts.has(skill.id));
-    expect([others.length, specific.length]).toEqual([52, 28]);
+    expect([others.length, specific.length]).toEqual([53, 29]);
     for (const { skill, label } of others) {
       const known = data.weaponTexts.get(skill.id);
       expect(additional.details.get(label)!.reason, label).toBe(known ?? NOT_CHECKED);
@@ -739,8 +739,8 @@ describe("a skill with no listed weapon requirement", () => {
       expect(rowOf(name), name).not.toContain("Requires: ");
       expect(planner(stateWith({ ...base, ...equipment, mainSkill: name })).list!.mainSkill!.weapon, name).toEqual({ ok: false, text: UNKNOWN });
       expect(boxOf(equipment, name), name).toContain("Needs Requires: Armoured Shield");
-      // It is not known if a "Shield" is a Thrown Shield.
-      expect(rowOf("Shield Throw"), name).toContain("Requires: Bucklers, ");
+      // The gem text and poe2db do not agree about a "Shield", so the answer is unknown (D-122).
+      expect(rowOf("Shield Throw"), name).toContain("Requires: Buckler, Targe");
     }
     // A Buckler does not meet the need.
     const buckler = planner(stateWith({ ...base, weapon: "Two Hand Maces", offHand: "Buckler", mainSkill: "Shield Wall" }));

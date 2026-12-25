@@ -224,8 +224,14 @@ describe("patchMatchesLabel", () => {
     expect(patchMatchesLabel("1.0.0", "1.0.0.120")).toBe(true);
     expect(patchMatchesLabel("1.0", "1.0.0")).toBe(true);
   });
+  it("accepts one or two numbers after the label (D-122)", () => {
+    for (const p of ["1.0.1", "1.0.1.2", "1.0.1.2.2", "1.0.1.0.0", "1.0.1.10.20"]) expect(patchMatchesLabel("1.0.1", p), p).toBe(true);
+    for (const p of ["", "1.0.0", "1.0.2", "1.0.10", "1.0.1.02", "1.0.1.2.02", "1.0.1.2.2.1", "1.0.1.2.", "1.0.1..2", "1.0.1.2.x", "1.0.1.2.2 ", "1.0.1.2.2\n"]) {
+      expect(patchMatchesLabel("1.0.1", p), JSON.stringify(p)).toBe(false);
+    }
+  });
   it("does not match other text", () => {
-    for (const p of ["1.0.1", "1.0.00", "1.0.0a", "1.0.0.x", "1.0.0.", "1.0.0..4", "1.0.0.4a", "1.0.0.-1", "1.0.0 ", "", "0.1.0.0", "11.0.0", "1.0.0.4.5", "1.0.0.4.12", "1.0.0.04", "1.0.0.00", "1.0.0.4\n", "1.0.0.\u0664"]) {
+    for (const p of ["1.0.1", "1.0.00", "1.0.0a", "1.0.0.x", "1.0.0.", "1.0.0..4", "1.0.0.4a", "1.0.0.-1", "1.0.0 ", "", "0.1.0.0", "11.0.0", "1.0.0.4.5.6", "1.0.0.4.012", "1.0.0.04", "1.0.0.00", "1.0.0.4\n", "1.0.0.\u0664"]) {
       expect(patchMatchesLabel("1.0.0", p), p).toBe(false);
     }
     expect(patchMatchesLabel("1.0", "1.0x")).toBe(false);
@@ -236,7 +242,7 @@ describe("patchMatchesLabel", () => {
 describe("snapshot set file", () => {
   it("the real file is valid and names every source", () => {
     const cfg = readSnapshotSetFile();
-    expect(cfg.patch).toBe("1.0.0");
+    expect(cfg.patch).toBe("1.0.1");
     for (const s of SOURCES) expect(cfg.sources[s.id]?.patchVerified).toBe(false);
   });
 

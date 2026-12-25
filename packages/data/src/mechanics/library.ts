@@ -44,9 +44,9 @@ export interface MechanicRule {
 }
 
 /** The commit of the snapshot that all keyword, stat and type sources name. */
-export const LIBRARY_SNAPSHOT = { sourceId: "repoe-poe2", commit: "70f3cab9de23ffec9f1f514741074f02380405ab", keywords: "data/keywords.json", skills: "data/skills.json" } as const;
+export const LIBRARY_SNAPSHOT = { sourceId: "repoe-poe2", commit: "a81cb43314612d1f577f0ad08f413cc8a6f92f64", keywords: "data/keywords.json", skills: "data/skills.json" } as const;
 
-const PATCH = "1.0.0";
+const PATCH = "1.0.1";
 const keyword = (id: string, quote: string): RuleSource => ({ kind: "keyword", id, quote });
 const notes = (line: number, quote: string): RuleSource => ({ kind: "patch notes", line, quote, check: "by hand" });
 const entry = (rule: Omit<MechanicRule, "patch" | "evidence" | "conflict"> & Partial<Pick<MechanicRule, "conflict">>): MechanicRule => ({ patch: PATCH, evidence: "VERIFIED DATA", conflict: null, ...rule });
