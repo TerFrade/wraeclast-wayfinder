@@ -34,3 +34,4 @@ data/blobs/
 data/snapshots/*/*/files/
 data/.staging-*/
 data/.prune.lock
+data/pob-engine/

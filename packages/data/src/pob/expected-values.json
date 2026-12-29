@@ -1,0 +1,230 @@
+{
+  "spark/1/SkillGemSpark": {
+    "hit": {
+      "lightning": {
+        "min": 1,
+        "max": 26
+      }
+    },
+    "critChance": 9,
+    "rate": 1.4285714285714286,
+    "cost": 10,
+    "costPerSecond": false
+  },
+  "spark/1/SkillGemSpark+SupportGemControlledDestruction": {
+    "hit": {
+      "lightning": {
+        "min": 1.3,
+        "max": 33.800000000000004
+      }
+    },
+    "critChance": 0,
+    "rate": 1.4285714285714286,
+    "cost": 10,
+    "costPerSecond": false
+  },
+  "spark/1/SkillGemFlameWall": {
+    "hit": {
+      "fire": {
+        "min": 16,
+        "max": 24
+      }
+    },
+    "critChance": 5,
+    "rate": 1,
+    "cost": 20,
+    "costPerSecond": false
+  },
+  "spark/2/SkillGemSpark": {
+    "hit": {
+      "lightning": {
+        "min": 2,
+        "max": 45
+      }
+    },
+    "critChance": 9,
+    "rate": 1.4285714285714286,
+    "cost": 15,
+    "costPerSecond": false
+  },
+  "spark/2/SkillGemSpark+SupportGemConsideredCasting": {
+    "hit": {
+      "lightning": {
+        "min": 2.7,
+        "max": 60.75000000000001
+      }
+    },
+    "critChance": 9,
+    "rate": 1.2142857142857142,
+    "cost": 17,
+    "costPerSecond": false
+  },
+  "spark/2/SkillGemOrbOfStorms": {
+    "hit": {
+      "lightning": {
+        "min": 2,
+        "max": 44
+      }
+    },
+    "critChance": 10,
+    "rate": 1.25,
+    "cost": 34,
+    "costPerSecond": false
+  },
+  "spark/2/SkillGemOrbOfStorms+SupportGemMagnifiedEffect": {
+    "hit": {
+      "lightning": {
+        "min": 2,
+        "max": 44
+      }
+    },
+    "critChance": 10,
+    "rate": 1.25,
+    "cost": 44,
+    "costPerSecond": false
+  },
+  "cyclone/1/SkillGemBloodiedBlade": {
+    "hit": {
+      "physical": {
+        "min": 12.75,
+        "max": 21.25
+      }
+    },
+    "critChance": 5,
+    "rate": 1.125,
+    "cost": 15,
+    "costPerSecond": false
+  },
+  "cyclone/1/SkillGemBloodiedBlade+SupportGemBrutality": {
+    "hit": {
+      "physical": {
+        "min": 15.9375,
+        "max": 26.5625
+      }
+    },
+    "critChance": 5,
+    "rate": 1.125,
+    "cost": 18,
+    "costPerSecond": false
+  },
+  "cyclone/1/SkillGemEarthrend": {
+    "hit": {
+      "physical": {
+        "min": 6.45,
+        "max": 10.75
+      }
+    },
+    "critChance": 5,
+    "rate": 1.375,
+    "cost": 8,
+    "costPerSecond": false
+  },
+  "cyclone/1/SkillGemEarthrend+SupportGemMagnifiedEffect": {
+    "hit": {
+      "physical": {
+        "min": 6.45,
+        "max": 10.75
+      }
+    },
+    "critChance": 5,
+    "rate": 1.375,
+    "cost": 10,
+    "costPerSecond": false
+  },
+  "cyclone/2/SkillGemCyclone": {
+    "hit": {
+      "physical": {
+        "min": 12,
+        "max": 22
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 17.233333333333334,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemCyclone+SupportGemBrutalityTwo": {
+    "hit": {
+      "physical": {
+        "min": 15.6,
+        "max": 28.6
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 20.68,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemCyclone+SupportGemMagnifiedEffect": {
+    "hit": {
+      "physical": {
+        "min": 12,
+        "max": 22
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 22.403333333333336,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemCyclone+SupportGemConcentratedEffect": {
+    "hit": {
+      "physical": {
+        "min": 15.600000000000001,
+        "max": 28.6
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 17.233333333333334,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemCyclone+SupportGemBrutalityTwo+SupportGemMagnifiedEffect": {
+    "hit": {
+      "physical": {
+        "min": 15.6,
+        "max": 28.6
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 26.884000000000004,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemCyclone+SupportGemBrutalityTwo+SupportGemConcentratedEffect": {
+    "hit": {
+      "physical": {
+        "min": 20.28,
+        "max": 37.18
+      }
+    },
+    "critChance": 5,
+    "rate": 4.291287386215864,
+    "cost": 20.68,
+    "costPerSecond": true
+  },
+  "cyclone/2/SkillGemRendingDash": {
+    "hit": {
+      "physical": {
+        "min": 31.8,
+        "max": 58.3
+      }
+    },
+    "critChance": 5,
+    "rate": 1.1703511053315994,
+    "cost": 32,
+    "costPerSecond": false
+  },
+  "cyclone/2/SkillGemRendingDash+SupportGemMagnifiedEffect": {
+    "hit": {
+      "physical": {
+        "min": 31.8,
+        "max": 58.3
+      }
+    },
+    "critChance": 5,
+    "rate": 1.1703511053315994,
+    "cost": 41,
+    "costPerSecond": false
+  }
+}
