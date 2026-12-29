@@ -159,14 +159,22 @@ describe("the state at the end of each act", () => {
     });
   });
 
-  it("does not make a number from an unknown level or from the ascendancy points", () => {
+  it("does not make a number from an unknown level", () => {
     const pointsOf = (level?: number) => endOfAct(campaign, 3, level === undefined ? {} : { level }).passivePoints;
     expect(pointsOf()).toEqual({ campaign: 12, level: null, total: null });
     expect(pointsOf(1)).toEqual({ campaign: 12, level: 0, total: 12 });
     expect(pointsOf(100)).toEqual({ campaign: 12, level: 99, total: 111 });
     for (const level of [0, 101, 30.5, -1, NaN]) expect(() => pointsOf(level)).toThrow("is not a whole number from 1 to 100.");
-    expect(endOfAct(campaign, 3).ascendancyPoints).toBeNull();
     for (const act of [0, 7, 1.5]) expect(() => endOfAct(campaign, act)).toThrow(`Act ${act} is not an act of the campaign.`);
+  });
+
+  it("has the ascendancy points of the two trials, with their source", () => {
+    expect(ACTS.map((act) => endOfAct(campaign, act).ascendancyPoints)).toEqual([0, 2, 4, 4, 4, 4]);
+    expect(startOfPlan(campaign, { act: 3 }).state.ascendancyPoints).toBe(2);
+    const { acts, facts } = campaignPage(campaign);
+    expect(acts.map(({ totals }) => totals.find(({ name }) => name === "Ascendancy points")!.text)).toEqual([0, 2, 4, 4, 4, 4].map((points) => `${points} from the campaign`));
+    expect(facts.community).toContainEqual({ name: "Number of ascendancy points", text: "Maxroll, read on 2026-12-29" });
+    expect(() => buildCampaign(sources, { ...CAMPAIGN_LIST, ascendancyPointSources: [{ act: 7, name: "Trial", points: 2 }] })).toThrow("Act 7 of Trial is not in the data.");
   });
 
   it("counts all elements for the endgame stat, and has no endgame reward in an act", () => {

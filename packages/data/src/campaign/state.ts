@@ -26,8 +26,8 @@ export interface CharacterState {
     level: number | null;
     total: number | null;
   };
-  /** No verified source gives these points. */
-  ascendancyPoints: null;
+  /** The points from the trials of the campaign (COMMUNITY EVIDENCE). The points of the endgame are not here. */
+  ascendancyPoints: number;
 }
 
 /** The player took each permanent reward of this act and of the acts before it. */
@@ -76,14 +76,15 @@ function characterState(campaign: Campaign, completed: readonly CampaignAct[], {
     if (selected.has(reward.hash)) throw new Error(`The choice ${reward.name} has more than one selected option.`);
     selected.set(reward.hash, effects);
   }
-  const points = completed.flatMap((one) => one.pointSources).reduce((sum, source) => sum + source.points, 0);
+  const sum = (sources: readonly { points: number }[]): number => sources.reduce((total, source) => total + source.points, 0);
+  const points = sum(completed.flatMap((one) => one.pointSources));
   const fromLevel = levelPoints(level);
   return {
     rewards,
     openChoices: rewards.filter((reward): reward is ChoiceReward => reward.kind === "choice" && !selected.has(reward.hash)),
     totals: effectTotals([...rewards.flatMap((reward) => (reward.kind === "fixed" ? [reward.effects] : [])), ...selected.values()]),
     passivePoints: { campaign: points, level: fromLevel, total: fromLevel === null ? null : points + fromLevel },
-    ascendancyPoints: null,
+    ascendancyPoints: sum(completed.flatMap((one) => one.ascendancyPointSources)),
   };
 }
 

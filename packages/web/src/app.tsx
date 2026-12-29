@@ -15,6 +15,9 @@ import { SkillsEquipmentSection } from "./skills-equipment-section.js";
 import { Badge } from "./ui.js";
 import { usePlanner, VIEW_HEADING_ID } from "./use-planner.js";
 
+/** The page has a maximum width, also for the passive tree. */
+const COLUMN = "mx-auto max-w-[68rem] px-5";
+
 /** start is only for a check that needs the page in a given state. The normal page does not use it. */
 export function App({
   start: { snapshot: startSnapshot, ...startState } = {},
@@ -39,59 +42,71 @@ export function App({
     return () => controller.abort();
   }, []);
 
+  /** The passive tree uses the full width of the content. The build panel is then below it. */
+  const isTree = planner.guide?.tab === "tree";
   return (
-    <main className="mx-auto max-w-[68rem] px-5 py-16">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">Wraeclast Wayfinder</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">Build planner</h1>
-        </div>
-        {data !== undefined && (
-          <details className="max-w-full text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
-            <summary className="cursor-pointer list-none rounded-sm [&::-webkit-details-marker]:hidden">
-              Patch {data.objects.patch}
-              {data.objects.hasUnverifiedPatch && (
-                <Badge tone="warning" className="ml-2">
-                  <TriangleAlert className="size-4" aria-hidden="true" />
-                  UNVERIFIED PATCH
-                </Badge>
-              )}
-            </summary>
-            <p className="mt-2">Snapshot {data.snapshotId}</p>
-          </details>
-        )}
-      </header>
+    <main className="py-16">
+      <div className={COLUMN}>
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-muted-foreground">Wraeclast Wayfinder</p>
+            <h1 className="mt-1 font-display text-3xl font-semibold sm:text-4xl">Build planner</h1>
+          </div>
+          {data !== undefined && (
+            <details className="max-w-full text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+              <summary className="cursor-pointer list-none rounded-sm [&::-webkit-details-marker]:hidden">
+                Patch {data.objects.patch}
+                {data.objects.hasUnverifiedPatch && (
+                  <Badge tone="warning" className="ml-2">
+                    <TriangleAlert className="size-4" aria-hidden="true" />
+                    UNVERIFIED PATCH
+                  </Badge>
+                )}
+              </summary>
+              <p className="mt-2">Snapshot {data.snapshotId}</p>
+            </details>
+          )}
+        </header>
 
-      <Steps planner={planner} />
-      <div className="grid gap-6 min-[900px]:grid-cols-[minmax(0,1fr)_19rem]">
-        {planner.guide !== undefined ? (
-          <SampleGuideView guide={planner.guide} />
-        ) : planner.list === undefined ? (
-          <form
-            id="build-choices"
-            aria-labelledby={VIEW_HEADING_ID}
-            onSubmit={planner.submit}
-            className="relative min-w-0 overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8"
-          >
-            <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="mb-6 font-display text-2xl font-semibold">
-              Your choices
-            </h2>
-            <BuildNotices notices={planner.notices} />
-            <div className="space-y-8">
-              <CharacterSection character={planner.character} />
-              <SkillsEquipmentSection skills={planner.skills} />
-              <AdditionalSkillsSection additional={planner.additional} />
-              <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
-            </div>
-          </form>
-        ) : (
-          <PreviewSection planner={planner} list={planner.list} />
-        )}
-        <BuildPanel planner={planner} />
+        <Steps planner={planner} />
       </div>
-      <BuildBar planner={planner} />
+      <div className={COLUMN}>
+        <div
+          className={
+            isTree
+              ? "grid grid-cols-1 gap-6 [&>aside]:static [&>aside]:max-h-none"
+              : "grid gap-6 min-[900px]:grid-cols-[minmax(0,1fr)_19rem]"
+          }
+        >
+          {planner.guide !== undefined ? (
+            <SampleGuideView guide={planner.guide} />
+          ) : planner.list === undefined ? (
+            <form
+              id="build-choices"
+              aria-labelledby={VIEW_HEADING_ID}
+              onSubmit={planner.submit}
+              className="relative min-w-0 overflow-hidden rounded-lg bg-card p-6 text-card-foreground shadow-card before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-primary md:p-8"
+            >
+              <h2 id={VIEW_HEADING_ID} tabIndex={-1} className="mb-6 font-display text-2xl font-semibold">
+                Your choices
+              </h2>
+              <BuildNotices notices={planner.notices} />
+              <div className="space-y-8">
+                <CharacterSection character={planner.character} />
+                <SkillsEquipmentSection skills={planner.skills} />
+                <AdditionalSkillsSection additional={planner.additional} />
+                <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
+              </div>
+            </form>
+          ) : (
+            <PreviewSection planner={planner} list={planner.list} />
+          )}
+          <BuildPanel planner={planner} />
+        </div>
+        <BuildBar planner={planner} />
+      </div>
       <InfoBox info={planner.info} view={planner.view} />
-      <footer className="mt-6 text-[13px] text-muted-foreground">{GGG_NOTICE}</footer>
+      <footer className={`${COLUMN} mt-6 text-[13px] text-muted-foreground`}>{GGG_NOTICE}</footer>
     </main>
   );
 }
