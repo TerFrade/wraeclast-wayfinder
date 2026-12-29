@@ -73,7 +73,7 @@ describe("the sample guide", () => {
 
   it("gives the state of the three selections with aria-pressed and an icon", () => {
     expect(pressed(view())).toEqual(["Sorceress with Spark", "Skill setup", "Act 1"]);
-    expect(pressed(view({ sampleId: "cyclone", act: 2, tab: "tree" }))).toEqual(["Duelist with Cyclone", "Tree", "Act 2"]);
+    expect(pressed(view({ sampleId: "cyclone", act: 2, tab: "tree" }))).toEqual(["Duelist with Cyclone", "Tree"]);
     for (const name of ["Sample", "Part of the guide", "Act"]) expect(view()).toContain(`role="group" aria-label="${name}"`);
   });
 
@@ -222,9 +222,11 @@ describe("the sample guide", () => {
     for (const act of [1, 2]) expect(text(view({ sampleId: "spark", act }))).not.toContain("temporary");
   });
 
-  it("shows only the notice of the tree in the tab Tree", () => {
+  it("shows the notice of the tree in the tab Tree, and no act buttons", () => {
     const markup = view({ tab: "tree" });
-    expect(text(markup)).toContain("The passive tree is not available yet.");
+    expect(text(markup)).toContain("This is the full passive tree. It shows no recommended route yet.");
+    expect(text(markup)).toContain("The passive tree loads.");
+    expect(markup).not.toContain('aria-label="Act"');
     expect(buttonsOf(markup)).toEqual([]);
     expect(text(markup)).not.toContain("First choice");
     expect(text(markup)).not.toContain("Checks");
@@ -252,7 +254,7 @@ describe("the sample guide", () => {
           ["Passive points", ...passivePoints.flatMap(({ name, place, points }) => [`${name}:`, points, place]), "Each point gives you one more passive on the tree. Use it as a normal passive point, or as a weapon set point."].join(" "),
         );
         expect(partOf(markup, `Total at the end of Act ${act}`)).toBe(
-          [`Total at the end of Act ${act}`, ...totals.flatMap((row) => [`${row.name}:`, row.text]), "The totals do not include gear, the passive tree and the open choices. Ascendancy points are not known yet."].join(" "),
+          [`Total at the end of Act ${act}`, ...totals.flatMap((row) => [`${row.name}:`, row.text]), "The totals do not include gear, the passive tree and the open choices. More ascendancy points come in the endgame."].join(" "),
         );
         // The part has no control for an option, and no name that opens the box.
         expect(markup).not.toMatch(/<input|<select/);
@@ -276,7 +278,7 @@ describe("the sample guide", () => {
       expect(partOf(rewards(6), "Permanent rewards")).toBe("Permanent rewards No permanent stat reward in this act.");
       const total = partOf(rewards(6), "Total at the end of Act 6");
       expect(total).not.toMatch(/gem level/i);
-      expect(total).toContain("Passive points: 24 from the campaign, plus 1 for each level after level 1 Spirit: +100");
+      expect(total).toContain("Passive points: 24 from the campaign, plus 1 for each level after level 1 Ascendancy points: 4 from the campaign Spirit: +100");
     });
 
     it("shows the sources, the date and that nobody checked the facts in the game", () => {
@@ -285,7 +287,7 @@ describe("the sample guide", () => {
         expect(facts).toContain("The names of the rewards, the options and the areas, and the values of the fixed rewards, come from the game data of patch 1.0.1 (RePoE). The values of the options come from the official passive tree, which also has the same reward names and the same values for the fixed rewards, but no names for the options or the areas.");
         expect(facts).not.toContain("Values of the options:");
         expect(facts).toContain("These facts come from community sources, read on 2026-12-24. Not checked in the game.");
-        for (const row of ["Places of the rewards, and the enemies there: poe2db and Maxroll", "Names and places of the passive points: Maxroll", "Points for each level: Path of Building", "Number of passive points: Maxroll and Path of Building", "Resistance penalty: Path of Building"]) expect(facts).toContain(row);
+        for (const row of ["Places of the rewards, and the enemies there: poe2db and Maxroll", "Names and places of the passive points: Maxroll", "Number of ascendancy points: Maxroll, read on 2026-12-29", "Points for each level: Path of Building", "Number of passive points: Maxroll and Path of Building", "Resistance penalty: Path of Building"]) expect(facts).toContain(row);
       }
     });
 

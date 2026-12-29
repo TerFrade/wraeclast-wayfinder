@@ -32,6 +32,8 @@ export interface GuideState {
   /** The act of the campaign rewards. It does not change the act of the sample setup. */
   rewardsAct: number;
   tab: "setup" | "tree" | "rewards";
+  /** The class and the ascendancy of the passive tree. null: the class of the sample, with no ascendancy. */
+  tree: { className: string; ascendancyId: string | null } | null;
 }
 
 /** What the player changed in the skill list. It stays while the page is open. */
@@ -91,7 +93,7 @@ export const initialState: PlannerState = {
   classNotice: "",
   view: "form",
   list: { isOpen: false, filters: initialListFilters, open: {}, limits: {}, error: "", added: null },
-  guide: { sampleId: null, act: 1, rewardsAct: 1, tab: "setup" },
+  guide: { sampleId: null, act: 1, rewardsAct: 1, tab: "setup", tree: null },
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
@@ -494,7 +496,10 @@ export const showList = (): Patch => ({ view: "list" });
 
 export const showGuide = (): Patch => ({ view: "guide" });
 
-export const changeGuide = ({ guide }: PlannerState, change: Partial<GuideState>): Patch => ({ guide: { ...guide, ...change } });
+/** Another sample starts with the tree of its own class. */
+export const changeGuide = ({ guide }: PlannerState, change: Partial<GuideState>): Patch => ({
+  guide: { ...guide, ...(change.sampleId === undefined || change.sampleId === guide.sampleId ? {} : { tree: null }), ...change },
+});
 
 /** The views in the order of the browser history. Each view has one entry. The entry of the form has no state. */
 const VIEW_ORDER: readonly View[] = ["form", "list", "guide"];

@@ -20,11 +20,12 @@ const signed = (value: number, unit = ""): string => `${value > 0 ? "+" : ""}${v
 const bonusText = (flat: number, increased: number): string =>
   [...(flat === 0 ? [] : [signed(flat)]), ...(increased === 0 ? [] : [`${increased}% increased`])].join(" and ") || "No bonus";
 
-function totalRows({ totals, passivePoints, resistancePenalty }: EndOfActState, penalties: readonly number[]): CampaignPageAct["totals"] {
+function totalRows({ totals, passivePoints, ascendancyPoints, resistancePenalty }: EndOfActState, penalties: readonly number[]): CampaignPageAct["totals"] {
   /** The value that the player sees without gear: the rewards and the penalty together. */
   const resistance = (rewards: number): string => `${signed(rewards + resistancePenalty, "%")} (rewards ${signed(rewards, "%")}, penalty ${resistancePenalty}%)`;
   return [
     { name: "Passive points", text: `${passivePoints.campaign} from the campaign, plus 1 for each level after level 1` },
+    { name: "Ascendancy points", text: `${ascendancyPoints} from the campaign` },
     { name: "Spirit", text: signed(totals.spirit) },
     { name: "Fire Resistance", text: resistance(totals.fireResistance) },
     { name: "Cold Resistance", text: resistance(totals.coldResistance) },
@@ -45,7 +46,7 @@ export function campaignPage(campaign: Campaign, { patch, community, readOn }: C
     })),
     facts: {
       gameData: `The names of the rewards, the options and the areas, and the values of the fixed rewards, come from the game data of patch ${patch} (RePoE). The values of the options come from the official passive tree, which also has the same reward names and the same values for the fixed rewards, but no names for the options or the areas.`,
-      community: community.map(({ facts, sources }) => ({ name: facts, text: list.format(sources.map(({ name }) => name)) })),
+      community: community.map(({ facts, sources, readOn: ownDate }) => ({ name: facts, text: `${list.format(sources.map(({ name }) => name))}${ownDate === undefined ? "" : `, read on ${ownDate}`}` })),
       readOn,
     },
   };

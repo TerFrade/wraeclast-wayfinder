@@ -71,6 +71,15 @@ export interface FactGroup {
   facts: string;
   evidence: "COMMUNITY EVIDENCE";
   sources: readonly { name: string; at: string }[];
+  /** The date on which a person read these sources, when it is not the date of the list. */
+  readOn?: string;
+}
+
+/** A trial that gives ascendancy points in the campaign. */
+export interface AscendancyPointSource {
+  act: number;
+  name: string;
+  points: number;
 }
 
 export interface CampaignList {
@@ -81,6 +90,8 @@ export interface CampaignList {
   community: readonly FactGroup[];
   rewards: readonly RewardEntry[];
   pointSources: readonly PointSource[];
+  /** The other ascendancy points come in the endgame, so they are not here. */
+  ascendancyPointSources: readonly AscendancyPointSource[];
   /** Act to the penalty to Fire, Cold and Lightning Resistance, in %. It changes when the player enters the act (IN-GAME OBSERVATION of the owner, 2026-12-25). */
   resistancePenalty: ReadonlyMap<number, number>;
 }
@@ -94,6 +105,7 @@ const option = (name: string, hash: number, effects: Effects, ...lines: string[]
 const twoPoints = (act: number, name: string, at: Place | null): PointSource => ({ act, name, points: 2, place: at });
 
 const MAXROLL = { name: "Maxroll", at: "https://maxroll.gg/poe2/getting-started/permanent-stats-from-campaign" };
+const MAXROLL_TRIALS = { name: "Maxroll", at: "https://maxroll.gg/poe2/getting-started/trials-of-ascendancy" };
 const POE2DB = { name: "poe2db", at: "https://poe2db.tw/us/Quest" };
 const pathOfBuilding = (at: string): FactGroup["sources"][number] => ({ name: "Path of Building", at: `PathOfBuilding-PoE2, ${at}` });
 
@@ -106,6 +118,7 @@ export const CAMPAIGN_LIST: CampaignList = {
     { facts: "Places of the rewards, and the enemies there", evidence: "COMMUNITY EVIDENCE", sources: [POE2DB, MAXROLL] },
     { facts: "Names and places of the passive points", evidence: "COMMUNITY EVIDENCE", sources: [MAXROLL] },
     { facts: "Number of passive points", evidence: "COMMUNITY EVIDENCE", sources: [MAXROLL, pathOfBuilding("commit a88756563")] },
+    { facts: "Number of ascendancy points", evidence: "COMMUNITY EVIDENCE", sources: [MAXROLL_TRIALS], readOn: "2026-12-29" },
     { facts: "Points for each level", evidence: "COMMUNITY EVIDENCE", sources: [pathOfBuilding("Build.lua at cce19dded")] },
     { facts: "Resistance penalty", evidence: "COMMUNITY EVIDENCE", sources: [pathOfBuilding("ConfigOptions.lua at cce19dded")] },
   ],
@@ -170,6 +183,11 @@ export const CAMPAIGN_LIST: CampaignList = {
     twoPoints(5, "Armando", place("G5_4", "Den of Pleasure")),
     twoPoints(6, "Oriana", place("G6_5", "Oriana's Dream")),
     twoPoints(6, "Doryani", null),
+  ],
+  // The source says that the trial of Act 4 is not in the game yet. It names no trial for the Acts 5 and 6.
+  ascendancyPointSources: [
+    { act: 2, name: "Trial of the Sekhemas", points: 2 },
+    { act: 3, name: "Trial of Chaos", points: 2 },
   ],
   resistancePenalty: new Map([[1, 0], [2, -10], [3, -20], [4, -30], [5, -40], [6, -50]]),
 };

@@ -2,7 +2,7 @@
 import { readSnapshotJson, type LoadedSnapshotSet } from "../set.js";
 import { passiveTree, statValueHandlers, worldAreas } from "../schemas/repoe-poe2.js";
 import { actAreaLevels, uncutGemLevels, type ActLevels, type WorldArea } from "./levels.js";
-import { CAMPAIGN_LIST, STAT_EFFECTS, type CampaignList, type ChoiceReward, type Effect, type Effects, type FixedReward, type Place, type PointSource } from "./rewards.js";
+import { CAMPAIGN_LIST, STAT_EFFECTS, type AscendancyPointSource, type CampaignList, type ChoiceReward, type Effect, type Effects, type FixedReward, type Place, type PointSource } from "./rewards.js";
 
 export interface CampaignSources extends ActLevels {
   /** The patch label of the snapshot set. */
@@ -38,6 +38,7 @@ export interface CampaignAct {
   resistancePenalty: number;
   rewards: readonly Reward[];
   pointSources: readonly PointSource[];
+  ascendancyPointSources: readonly AscendancyPointSource[];
 }
 
 export interface Campaign {
@@ -106,7 +107,7 @@ export function buildCampaign(sources: CampaignSources, list: CampaignList = CAM
     if (place !== null) checkPlace(place, act, name);
   }
 
-  for (const { act, name } of [...list.rewards, ...list.pointSources]) if (act !== null && !areaLevels.has(act)) fail(`Act ${act} of ${name} is not in the data.`);
+  for (const { act, name } of [...list.rewards, ...list.pointSources, ...list.ascendancyPointSources]) if (act !== null && !areaLevels.has(act)) fail(`Act ${act} of ${name} is not in the data.`);
   return {
     acts: Array.from(areaLevels, ([act, areaLevel]) => ({
       act,
@@ -114,6 +115,7 @@ export function buildCampaign(sources: CampaignSources, list: CampaignList = CAM
       resistancePenalty: list.resistancePenalty.get(act) ?? fail(`the list has no resistance penalty for Act ${act}.`),
       rewards: rewards.filter((reward) => reward.act === act),
       pointSources: list.pointSources.filter((source) => source.act === act),
+      ascendancyPointSources: list.ascendancyPointSources.filter((source) => source.act === act),
     })),
     gemLevels: sources.gemLevels,
   };

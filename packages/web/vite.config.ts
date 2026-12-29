@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // The page needs almost all of its code at the start, so more files do not help. The build warns again if the code grows.
+  // The first file has the code that the page needs at the start. The code of the passive tree is a file of its own, and it loads with the tab "Tree".
+  // The build warns if a file is larger than this limit in kB.
   build: { chunkSizeWarningLimit: 900 },
 });

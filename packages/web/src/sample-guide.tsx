@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react";
 import type { CampaignPage, CampaignPageAct, CampaignPageReward } from "../../data/src/campaign/page-schema.js";
 import type { SampleAct, SampleCheck, SampleSkill, SampleSupport } from "../../data/src/guide/sample-guide-schema.js";
 import { Part as InfoPart, SampleName, titleClass, useCloseInfoBox } from "./info-box.js";
+import { TreeTab } from "./tree-tab.js";
 import { Badge, Card, Chip, Notice } from "./ui.js";
 import { VIEW_HEADING_ID, type PlannerGuide } from "./use-planner.js";
 
@@ -313,7 +314,7 @@ function CampaignDetails({ act, facts }: { act: CampaignPageAct; facts: Campaign
       <Part title={`Total at the end of Act ${act.act}`}>
         <Rows rows={act.totals} />
         <p>
-          The totals do not include gear, the passive tree and the open choices. Ascendancy points are not known yet.
+          The totals do not include gear, the passive tree and the open choices. More ascendancy points come in the endgame.
         </p>
       </Part>
       <Part title="Where these facts come from">
@@ -366,14 +367,16 @@ export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
           </div>
         </dl>
         <Selection name="Part of the guide" value={tab} options={TABS} onChange={(value) => change({ tab: value })} />
-        {tab === "rewards" ? (
+        {/* The act changes nothing in the tree yet, so this tab does not show it. */}
+        {tab === "rewards" && (
           <Selection
             name="Act of the campaign rewards"
             value={rewardsAct.act}
             options={campaign.acts.map((one) => ({ value: one.act, label: `Act ${one.act}` }))}
             onChange={(value) => change({ rewardsAct: value })}
           />
-        ) : (
+        )}
+        {tab === "setup" && (
           <Selection
             name="Act"
             value={act.act}
@@ -382,12 +385,13 @@ export function SampleGuideView({ guide }: { guide: PlannerGuide }) {
           />
         )}
         {tab === "setup" && <Skills act={act} />}
-        {tab === "tree" && <p className="text-sm">The passive tree is not available yet.</p>}
+        {tab === "tree" && <p className="text-sm">This is the full passive tree. It shows no recommended route yet.</p>}
         {tab === "rewards" && (
           <p className="text-sm">These rewards are the same for each character. They are permanent.</p>
         )}
       </Card>
       {tab === "setup" && <SetupDetails act={act} />}
+      {tab === "tree" && <TreeTab sampleClass={sample.characterClass} tree={guide.tree} onChange={(tree) => change({ tree })} />}
       {tab === "rewards" && <CampaignDetails act={rewardsAct} facts={campaign.facts} />}
     </section>
   );
