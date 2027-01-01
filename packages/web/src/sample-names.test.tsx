@@ -43,7 +43,7 @@ it("changes only the act of the open part", () => {
         guide={{ samples: sampleGuides!, campaign: campaign!, ...initialState.guide, tab, change: (change) => changes.push(change) }}
       />,
     );
-    chips.slice(sampleGuides!.length + 3).forEach((click) => click());
+    chips.slice(sampleGuides!.length + 2).forEach((click) => click());
     return changes;
   };
   expect(actChanges("rewards")).toEqual([1, 2, 3, 4, 5, 6].map((rewardsAct) => ({ rewardsAct })));

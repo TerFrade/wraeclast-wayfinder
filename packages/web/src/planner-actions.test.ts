@@ -9,6 +9,7 @@ import {
   changeGuide,
   chooseAscendancy,
   chooseClass,
+  chooseDefence,
   chooseSource,
   commitMainSkill,
   initialState,
@@ -22,14 +23,15 @@ import {
   setPreferenceWeight,
   setSkillRole,
   showForm,
-  showGuide,
-  showList,
   showMore,
+  showView,
   startPreview,
   submissionOf,
   switchCharacter,
+  toggleLock,
   toggleMechanicFilter,
   toggleOtherAscendancies,
+  toggleTreeGroup,
   viewOfEntry,
   withPatch,
   type Patch,
@@ -369,7 +371,7 @@ describe("actions on selected choices", () => {
 });
 
 describe("the sample guide", () => {
-  it("opens and closes with the same choices, filters and open groups", () => {
+  it.each(["guide", "tree"] as const)("opens and closes the %s with the same choices, filters and open groups", (view) => {
     const list = after(
       after(stateWith({ mainSkill: "Arc", preferences: [{ mechanic: "Lightning", weight: "high" }] }, { view: "list" }), (state) =>
         toggleMechanicFilter(state, "Lightning"),
@@ -377,26 +379,76 @@ describe("the sample guide", () => {
       (state) => setGroupOpen(state, "none", true),
     );
     expect(list.list).toMatchObject({ filters: { mechanics: ["Lightning"] }, open: { none: true } });
-    const guide = after(list, showGuide);
-    expect(guide).toEqual({ ...list, view: "guide" });
-    expect(after(guide, showList)).toEqual(list);
-    expect(after(guide, () => showForm(guide.submission)).choices).toBe(list.choices);
+    const opened = after(list, () => showView(view));
+    expect(opened).toEqual({ ...list, view });
+    expect(after(opened, () => showView("list"))).toEqual(list);
+    expect(after(opened, () => showForm(opened.submission)).choices).toBe(list.choices);
   });
 
   it("keeps the other selections when one changes, and does not change the choices or the list", () => {
     const start = stateWith({ mainSkill: "Arc" }, { view: "guide" });
     const changed = after(after(start, (state) => changeGuide(state, { sampleId: "cyclone" })), (state) => changeGuide(state, { act: 2 }));
-    expect(changed).toEqual({ ...start, guide: { sampleId: "cyclone", act: 2, rewardsAct: 1, tab: "setup", tree: null } });
+    expect(changed).toEqual({ ...start, guide: { sampleId: "cyclone", act: 2, rewardsAct: 1, tab: "setup" } });
     // The act of the campaign rewards and the act of the sample setup do not change each other.
     const rewards = after(changed, (state) => changeGuide(state, { tab: "rewards", rewardsAct: 5 }));
-    expect(rewards.guide).toEqual({ sampleId: "cyclone", act: 2, rewardsAct: 5, tab: "rewards", tree: null });
-    // The tree keeps its class until the player selects another sample.
-    const tree = { className: "Witch", ascendancyId: "Witch3b" };
-    const selected = after(rewards, (state) => changeGuide(state, { tree }));
-    expect(after(selected, (state) => changeGuide(state, { tab: "setup" })).guide.tree).toEqual(tree);
-    expect(after(selected, (state) => changeGuide(state, { sampleId: "cyclone" })).guide.tree).toEqual(tree);
-    expect(after(selected, (state) => changeGuide(state, { sampleId: "spark" })).guide.tree).toBeNull();
+    expect(rewards.guide).toEqual({ sampleId: "cyclone", act: 2, rewardsAct: 5, tab: "rewards" });
     expect(after(rewards, (state) => changeGuide(state, { act: 1 })).guide.rewardsAct).toBe(5);
+  });
+});
+
+describe("the passive tree", () => {
+  const avatar = { id: 18684, name: "Avatar of Fire" };
+  const resolute = { id: 2, name: "Resolute Technique" };
+
+  it("locks a node, and removes its lock with a second click", () => {
+    const start = stateWith({ mainSkill: "Arc" }, { view: "tree" });
+    const one = after(start, (state) => toggleLock(state, avatar));
+    const two = after(one, (state) => toggleLock(state, resolute));
+    expect(two.choices.locks).toEqual([avatar, resolute]);
+    expect(after(two, (state) => toggleLock(state, avatar)).choices.locks).toEqual([resolute]);
+    expect(after(after(two, (state) => toggleLock(state, avatar)), (state) => toggleLock(state, resolute))).toEqual(start);
+  });
+
+  it("keeps the locks after a change of the step, the skill, the class and the character", () => {
+    const choices = { mainSkill: "Spark", characterClass: "Sorceress", ascendancy: "Stormweaver", locks: [avatar, resolute] };
+    for (const action of [
+      () => showView("list"),
+      () => showForm({ status: "initial" }),
+      (state) => commitMainSkill(state, "Ice Strike", plannerData),
+      (state) => commitMainSkill(state, "", plannerData),
+      (state) => chooseClass(state, "Monk", data),
+      (state) => chooseAscendancy(state, "Lich", data),
+      (state) => switchCharacter(state, { characterClass: "Monk", ascendancy: "Invoker" }),
+      (state) => chooseDefence(state, "main", "Armour"),
+    ] satisfies ((state: PlannerState) => Patch)[]) {
+      const state = stateWith(choices, { view: "tree" });
+      expect(after(state, action).choices.locks, String(action)).toBe(state.choices.locks);
+    }
+  });
+
+  it("does not make the result of the skill list old", () => {
+    const { patch } = startPreview(stateWith({ mainSkill: "Arc" }), data, menus);
+    const ready = withPatch(stateWith({ mainSkill: "Arc" }), patch);
+    expect(ready.submission.status).toBe("ready");
+    expect(after(ready, (state) => toggleLock(state, avatar)).submission).toBe(ready.submission);
+    // The defences are in the form, and there each change makes it old.
+    expect(after(ready, (state) => chooseDefence(state, "main", "Evasion")).submission).toEqual({ status: "edited" });
+  });
+
+  it("does not allow the same defence two times, and reads the open choice", () => {
+    const both = after(after(stateWith({}), (state) => chooseDefence(state, "second", "Evasion")), (state) => chooseDefence(state, "main", "Armour"));
+    expect(both.choices).toMatchObject({ mainDefence: "Armour", secondDefence: "Evasion" });
+    expect(after(both, (state) => chooseDefence(state, "main", "Evasion")).choices).toMatchObject({ mainDefence: "Evasion", secondDefence: null });
+    expect(after(both, (state) => chooseDefence(state, "main", "Let the engine decide")).choices).toMatchObject({ mainDefence: null, secondDefence: "Evasion" });
+    expect(after(both, (state) => chooseDefence(state, "second", "None")).choices).toMatchObject({ mainDefence: "Armour", secondDefence: null });
+    // Block can only be the second defence.
+    expect(after(both, (state) => chooseDefence(state, "main", "Block")).choices.mainDefence).toBeNull();
+  });
+
+  it("hides and shows each group", () => {
+    const hidden = after(after(stateWith({}), (state) => toggleTreeGroup(state, "possible")), (state) => toggleTreeGroup(state, "works"));
+    expect(hidden.hiddenGroups).toEqual(["possible", "works"]);
+    expect(after(hidden, (state) => toggleTreeGroup(state, "possible")).hiddenGroups).toEqual(["works"]);
   });
 });
 
@@ -413,6 +465,9 @@ describe("the browser history", () => {
         made.entries = [...made.entries.slice(0, made.index + 1), state];
         made.index += 1;
       },
+      replaceState(state: unknown) {
+        made.entries = made.entries.map((entry, place) => (place === made.index ? state : entry));
+      },
       go(steps = 0) {
         made.index += steps;
       },
@@ -422,12 +477,13 @@ describe("the browser history", () => {
   const views = (history: ReturnType<typeof historyWith>): View[] => history.entries.map(viewOfEntry);
 
   it("reads the view of an entry", () => {
-    expect([null, undefined, {}, { view: "tree" }, { view: "list" }, { view: "guide" }].map(viewOfEntry)).toEqual([
+    expect([null, undefined, {}, { view: "toString" }, { view: "list" }, { view: "tree" }, { view: "guide" }].map(viewOfEntry)).toEqual([
       "form",
       "form",
       "form",
       "form",
       "list",
+      "tree",
       "guide",
     ]);
   });
@@ -445,6 +501,18 @@ describe("the browser history", () => {
     // Step 1 in the guide goes over the list.
     expect(moveHistory(history, "form")).toBe(true);
     expect(history.index).toBe(0);
+  });
+
+  it("opens the tree from the form with the list before it, and replaces the guide with the tree", () => {
+    const history = historyWith([null]);
+    expect(moveHistory(history, "tree")).toBe(false);
+    expect(views(history)).toEqual(["form", "list", "tree"]);
+    expect(moveHistory(history, "guide")).toBe(false);
+    expect(views(history)).toEqual(["form", "list", "guide"]);
+    expect(moveHistory(history, "tree")).toBe(false);
+    expect(views(history)).toEqual(["form", "list", "tree"]);
+    expect(moveHistory(history, "list")).toBe(true);
+    expect(history.index).toBe(1);
   });
 
   it("uses the entries that are there after a reload in the guide or in the list", () => {

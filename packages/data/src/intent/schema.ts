@@ -4,14 +4,16 @@
 import { z } from "zod";
 
 /** Version of the Build Intent schema. Change it when a field or a rule changes. */
-export const INTENT_SCHEMA_VERSION = "4.1c.1";
+export const INTENT_SCHEMA_VERSION = "4.2b.1";
 const LEGACY_INTENT_SCHEMA_VERSION = "2b.1";
 /** The version that added requiredSkills and the source selection of additional skills. */
 export const ADDITIONAL_SKILLS_VERSION = "3b.1";
 /** The version that added the source selection of the main skill and the skill gem as the default for a plain name. */
 export const MAIN_SKILL_SOURCE_VERSION = "4.1c.1";
+/** The version that added the defences and the locked passives. */
+export const PASSIVE_TREE_VERSION = "4.2b.1";
 /** The supported versions. The oldest version is first. */
-export const INTENT_SCHEMA_VERSIONS = [LEGACY_INTENT_SCHEMA_VERSION, "2g.1", ADDITIONAL_SKILLS_VERSION, INTENT_SCHEMA_VERSION] as const;
+export const INTENT_SCHEMA_VERSIONS = [LEGACY_INTENT_SCHEMA_VERSION, "2g.1", ADDITIONAL_SKILLS_VERSION, MAIN_SKILL_SOURCE_VERSION, INTENT_SCHEMA_VERSION] as const;
 export type IntentSchemaVersion = (typeof INTENT_SCHEMA_VERSIONS)[number];
 
 /** Compare a rule with the version that added it, not with the current version. Then a new version does not change an old input. */
@@ -28,6 +30,11 @@ export const ACQUISITION_MODES = ["ssf", "trade"] as const;
 export const DEFENSIVE_PREFERENCES = ["offensive", "balanced", "defensive"] as const;
 /** start_to_endgame runs from Act 1 to red maps. endgame_only runs from white maps to red maps, for a player who keeps a character (D-041). The code only accepts the value. It does not model stages. */
 export const CAMPAIGN_SCOPES = ["start_to_endgame", "endgame_only"] as const;
+
+export const MAIN_DEFENCES = ["Armour", "Evasion", "Energy Shield"] as const;
+export const SECOND_DEFENCES = [...MAIN_DEFENCES, "Block", "Deflect"] as const;
+export type MainDefence = (typeof MAIN_DEFENCES)[number];
+export type SecondDefence = (typeof SECOND_DEFENCES)[number];
 
 export type IntentMode = (typeof INTENT_MODES)[number];
 export type WeightLevel = (typeof WEIGHT_LEVELS)[number];
@@ -99,6 +106,10 @@ export const buildIntentSchema = z.strictObject({
   /** Hard requirement: a mechanic that the build must not have. */
   exclusions: z.array(mechanicRule),
   preferences: z.array(preference),
+  /** What the player prefers as a defence (D-099). It is not a rule. main null: the engine decides. second null: no second defence. */
+  defences: z.strictObject({ main: z.enum(MAIN_DEFENCES).nullable(), second: z.enum(SECOND_DEFENCES).nullable() }).optional(),
+  /** Hard requirement: the notables and keystones that the player locked (D-137). Each number is the ID of the node itself on the official tree, and not of its place: a class can have a different node at the same place. */
+  lockedPassives: z.array(z.number().int().min(0)).optional(),
   playstyle: z.strictObject({
     /** Hard constraint. The maximum of recurring, manually used combat actions. null means the player gave no limit. */
     manualCombatActionLimit: z.number().int().min(0).nullable(),
@@ -129,6 +140,8 @@ export const INTENT_ERROR_CODES = [
   "name_not_allowed",
   "mechanic_conflict",
   "duplicate_mechanic",
+  "duplicate_defence",
+  "duplicate_passive",
 ] as const;
 export type IntentErrorCode = (typeof INTENT_ERROR_CODES)[number];
 
@@ -218,6 +231,15 @@ function semanticErrors(intent: BuildIntent): IntentError[] {
   if (!hasAdditionalSkills && intent.inspirationSkills.some((skill) => skill.selection !== undefined)) {
     out.push({ path: "schemaVersion", code: "schema_version", message: `Skill source selection requires schema "${ADDITIONAL_SKILLS_VERSION}".` });
   }
+  if ((intent.defences !== undefined || intent.lockedPassives !== undefined) && !intentVersionHas(intent.schemaVersion, PASSIVE_TREE_VERSION)) {
+    out.push({ path: "schemaVersion", code: "schema_version", message: `Defences and locked passives require schema "${PASSIVE_TREE_VERSION}".` });
+  }
+  if (intent.defences !== undefined && intent.defences.main !== null && intent.defences.main === intent.defences.second) {
+    out.push({ path: "defences.second", code: "duplicate_defence", message: `${intent.defences.main} is also the main defence.` });
+  }
+  intent.lockedPassives?.forEach((id, idx, all) => {
+    if (all.indexOf(id) !== idx) out.push({ path: `lockedPassives[${idx}]`, code: "duplicate_passive", message: `The passive ${id} is already at lockedPassives[${all.indexOf(id)}].` });
+  });
 
   // One mechanic name must not sit in two lists. A name in the hard list and in the preference list would be a hidden downgrade.
   const seen = new Map<string, { list: string; path: string }>();

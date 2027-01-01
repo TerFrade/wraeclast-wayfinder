@@ -1,5 +1,5 @@
 // The calculations for the view of the passive tree: the zoom limits, the movement and the edges. It draws nothing.
-import type { PassiveTree } from "../../data/src/tree/tree.js";
+import type { SharedTree } from "../../data/src/tree/tree.js";
 
 /** What the player sees. x and y are the tree position in the middle of the view. zoom is the number of CSS pixels for each tree unit. */
 export interface TreeCamera {
@@ -36,14 +36,14 @@ export function leftSide(width: number, isSearch: boolean, isListOpen: boolean):
 }
 
 /** The part of the tree that the view must not leave, in tree units. */
-export type TreeArea = PassiveTree["bounds"];
+export type TreeArea = SharedTree["bounds"];
 
 /** The art has its real size. A larger zoom is not sharp. */
 export const LARGEST_ZOOM = 0.5;
 /** The space around the positions of the outer nodes, for their frames. */
 const MARGIN = 300;
 
-export const areaOf = ({ left, top, right, bottom }: PassiveTree["bounds"]): TreeArea => ({
+export const areaOf = ({ left, top, right, bottom }: SharedTree["bounds"]): TreeArea => ({
   left: left - MARGIN,
   top: top - MARGIN,
   right: right + MARGIN,

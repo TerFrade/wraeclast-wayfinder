@@ -41,6 +41,7 @@ import {
   changeGuide,
   chooseAscendancy,
   chooseClass,
+  chooseDefence,
   chooseSource,
   commitMainSkill,
   hasMechanic,
@@ -58,15 +59,17 @@ import {
   setPreferenceWeight,
   setSkillRole,
   showForm,
-  showGuide,
-  showList,
   showMore,
+  showView,
   skillTextLabel,
   startPreview,
   submissionOf,
   switchCharacter,
+  toggleLock,
   toggleMechanicFilter,
   toggleOtherAscendancies,
+  switchTreeWords,
+  toggleTreeGroup,
   typeMainSkill,
   typeMechanic,
   typeNeverUse,
@@ -76,6 +79,8 @@ import {
   type GuideState,
   type Patch,
   type PlannerState,
+  type TreeGroup,
+  type View,
 } from "./planner-actions.js";
 import { lostFocus, watchPress } from "./press.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
@@ -120,8 +125,9 @@ import {
   uniqueVariantNames,
   type SkillMenus,
 } from "./suggestions.js";
+import { treeBuildOf } from "./tree-build.js";
 
-/** The heading of the form, of the list or of the guide. A change of the view moves the focus to it. */
+/** The heading of each view. A change of the view moves the focus to it. */
 export const VIEW_HEADING_ID = "view-heading";
 
 const NO_MENUS: SkillMenus = { mainSkillIds: new Set(), labels: new Map(), main: [], additional: [] };
@@ -150,7 +156,25 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const filters = useMemo(() => (data === undefined ? undefined : makeFilters(data.objects, data.rules)), [data]);
   const variantNames = useMemo(() => (data === undefined ? new Set<string>() : uniqueVariantNames(data)), [data]);
   const { mainSkill, mainSkillSelection, weapon, offHand, additionalSkills, characterClass, ascendancy } = choices;
-  const { preferences, neverUse } = choices;
+  const { preferences, neverUse, acquisitionMode, inferredCharacter, mainDefence, secondDefence, locks } = choices;
+  /** The choices of the skill list. The defences and the locks do not change the list, so a change of them must not make it again. */
+  const listChoices = useMemo(
+    (): BuildChoices => ({
+      ...initialChoices,
+      acquisitionMode,
+      mainSkill,
+      mainSkillSelection,
+      characterClass,
+      ascendancy,
+      inferredCharacter,
+      additionalSkills,
+      weapon,
+      offHand,
+      preferences,
+      neverUse,
+    }),
+    [acquisitionMode, mainSkill, mainSkillSelection, characterClass, ascendancy, inferredCharacter, additionalSkills, weapon, offHand, preferences, neverUse],
+  );
   const blockedNames = useMemo(
     () => (data === undefined ? new Set<string>() : blockedMainSkillNames(additionalSkills, menus, data)),
     [additionalSkills, data, menus],
@@ -185,8 +209,8 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   );
   const editingMain = mainSkillDraft !== null;
   const live = useMemo(
-    () => (data === undefined ? { blocked: false, sourceNeeded: false } : liveBlockers(choices, data, editingMain)),
-    [choices, data, editingMain],
+    () => (data === undefined ? { blocked: false, sourceNeeded: false } : liveBlockers(listChoices, data, editingMain)),
+    [listChoices, data, editingMain],
   );
   const selectedSkills = useMemo(
     () => (mapped ? [mapped.hard.mainSkill, ...mapped.hard.requiredSkills, ...mapped.inspiration.skills] : []),
@@ -315,10 +339,14 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     const rules = mapChoices({ ...initialChoices, preferences, neverUse }, data, mainSkillIds);
     return ruleGroups(menus.additional, skillRules(rules, data.objects), filters);
   }, [data, filters, menus, preferences, neverUse]);
-  const { options: orderedAdditional, dividerBefore: additionalDivider } = useMemo(() => {
-    const ordered = orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows, groups);
-    return ascendancyFirst(ordered, data?.rules.ascendancyLinks ?? new Map(), ascendancy, groups);
-  }, [menus, selectedSkillIds, scoring, groups, data, ascendancy]);
+  const orderedSkills = useMemo(
+    () => orderAdditionalSkills(menus.additional, selectedSkillIds, scoring.rows, groups),
+    [menus, selectedSkillIds, scoring, groups],
+  );
+  const { options: orderedAdditional, dividerBefore: additionalDivider } = useMemo(
+    () => ascendancyFirst(orderedSkills, data?.rules.ascendancyLinks ?? new Map(), ascendancy, groups),
+    [orderedSkills, groups, data, ascendancy],
+  );
   const additionalOptions = useMemo(() => orderedAdditional.map(({ label }) => label), [orderedAdditional]);
   const additionalDetails = useMemo(
     () =>
@@ -346,12 +374,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   );
 
   // The list has no copy of an old result. In the list, the result always comes from the choices of now.
-  // This is the same in the guide, because the panel there also shows the status of the build.
+  // This is the same in the tree and in the guide, because the panel there also shows the status of the build.
   const inList = state.view === "list" && data !== undefined;
   const afterForm = state.view !== "form" && data !== undefined;
   const submission = useMemo(
-    () => (afterForm ? submissionOf(choices, data) : state.submission),
-    [afterForm, choices, data, state.submission],
+    () => (afterForm ? submissionOf(listChoices, data) : state.submission),
+    [afterForm, listChoices, data, state.submission],
   );
   const result = afterForm && submission.status === "ready" ? submission.result : undefined;
   // The boxes and the form list need the result in the form also. The page makes it only when one of them needs it.
@@ -359,21 +387,29 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     let made: Submission | undefined;
     return () => {
       if (result !== undefined || data === undefined) return result;
-      made ??= submissionOf(withoutRepeated(choices, data), data);
+      made ??= submissionOf(withoutRepeated(listChoices, data), data);
       return made.status === "ready" ? made.result : undefined;
     };
-  }, [result, choices, data]);
+  }, [result, listChoices, data]);
   // For the box of a skill that a "Must" or a "Never use" removed.
   const resultWithoutRules = useMemo(() => {
     let made: Submission | undefined;
     return () => {
-      const preferences = choices.preferences.filter(({ weight }) => weight !== MUST);
-      if (data === undefined || (preferences.length === choices.preferences.length && choices.neverUse.length === 0)) return undefined;
+      const preferences = listChoices.preferences.filter(({ weight }) => weight !== MUST);
+      if (data === undefined || (preferences.length === listChoices.preferences.length && listChoices.neverUse.length === 0)) return undefined;
       // The other preferences stay, because a warning can be about one of them.
-      made ??= submissionOf(withoutRepeated({ ...choices, preferences, neverUse: [] }, data), data);
+      made ??= submissionOf(withoutRepeated({ ...listChoices, preferences, neverUse: [] }, data), data);
       return made.status === "ready" ? made.result : undefined;
     };
-  }, [choices, data]);
+  }, [listChoices, data]);
+  const inTree = state.view === "tree" && data !== undefined;
+  const treeBuild = useMemo(
+    () =>
+      inTree && mapped !== undefined
+        ? treeBuildOf({ mapped, weaponId, offHandId, mainDefence, secondDefence, preferences, options: orderedSkills, groups, scores: scoring.rows, data, ascendancy })
+        : undefined,
+    [inTree, mapped, weaponId, offHandId, mainDefence, secondDefence, preferences, orderedSkills, groups, scoring, data, ascendancy],
+  );
   /** The skills in the list for the present choices. undefined when the choices make no list, or when a conflict stops it. */
   const skillsInList = useMemo(() => {
     let skills: PreviewData["objects"]["skills"] | undefined;
@@ -451,15 +487,15 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   const leaving = useRef(false);
   /**
    * Opens the list when the checks pass. If they do not, the form stays and shows the first problem.
-   * With an entry of the guide, "Forward" opens the guide in the same way.
+   * The tree opens in the same way. With an entry of the tree or of the guide, "Forward" also does this.
    */
-  const openList = (view: "list" | "guide" = "list") => {
+  const openList = (view: Exclude<View, "form"> = "list") => {
     if (data === undefined || disabledReason !== undefined) return;
     const { patch, focus } = startPreview(state, data, menus);
     apply(patch.view === undefined ? patch : { ...patch, view });
     // The field that loses the focus can commit its text now. So the patch comes first.
     if (focus !== undefined) document.getElementById(focus)?.focus();
-    // After a reload in the guide, the form has the entry of the guide. The page then goes back to the entry of the list.
+    // After a reload in the tree or in the guide, the form has the entry of that view. The page then goes back to the entry of the list.
     if (patch.view !== undefined && !leaving.current) leaving.current = moveHistory(window.history, view);
   };
 
@@ -472,13 +508,15 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     leaving.current = moveHistory(window.history, "form");
     if (!leaving.current) apply(showForm(submission));
   };
-  const openGuide = () => {
+  /** Opens a view that has its entry after the list. */
+  const openAfterList = (view: "tree" | "guide") => {
     if (leaving.current) return;
-    apply(showGuide());
-    moveHistory(window.history, "guide");
+    if (state.view === "form") return openList(view);
+    apply(showView(view));
+    moveHistory(window.history, view);
   };
-  /** Goes back from the guide to the list. */
-  const closeGuide = () => {
+  /** Goes back from the tree or from the guide to the list. */
+  const backToList = () => {
     if (!leaving.current) leaving.current = moveHistory(window.history, "list");
   };
 
@@ -490,7 +528,7 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
       if (view === state.view) return;
       if (view === "form") apply(showForm(submission));
       else if (state.view === "form") openList(view);
-      else apply(view === "list" ? showList() : showGuide());
+      else apply(showView(view));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -539,6 +577,12 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
   /** The last added skill, while it is in the build. */
   const added = state.list.added !== null && selectedSkillIds.has(state.list.added.id) ? state.list.added : undefined;
 
+  /** The data of the information box of a skill, without its notes. */
+  const boxInfo = (id: string, weaponSource: string | null) =>
+    data === undefined || filters === undefined || scoring.ranking === undefined
+      ? null
+      : skillInfo(id, { data, filters, labels: menus.labels, scores: scoring.rows, ranking: scoring.ranking, weaponSource });
+
   return {
     submit(event: FormEvent<HTMLFormElement>) {
       event.preventDefault();
@@ -548,8 +592,9 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     view: state.view,
     editChoices: () => openForm(),
     /** undefined when the page data has no sample guides or no campaign rewards. */
-    openGuide: data?.sampleGuides && data.campaign && openGuide,
-    closeGuide,
+    openGuide: data?.sampleGuides && data.campaign && (() => openAfterList("guide")),
+    openTree: () => openAfterList("tree"),
+    backToList,
     status: buildStatus(snapshot.status, submission, blocked),
     errors: submission.status === "invalid" ? submission.errors : [],
     /** The committed main skill. A name without a record has no information box. */
@@ -557,21 +602,13 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
     /** The data of the information box. */
     info: {
       skill(id: string) {
-        const { ranking } = scoring;
-        if (data === undefined || filters === undefined || ranking === undefined) return null;
+        if (data === undefined || filters === undefined || scoring.ranking === undefined) return null;
         const current = resultForBox();
         const { weaponSource, notes, warnings } =
           current === undefined
             ? { weaponSource: null, notes: [], warnings: [] }
             : skillNotes(current, id, variantNames, resultWithoutRules);
-        const info = skillInfo(id, {
-          data,
-          filters,
-          labels: menus.labels,
-          scores: scoring.rows,
-          ranking,
-          weaponSource,
-        });
+        const info = boxInfo(id, weaponSource);
         const found = combinations?.bySkill.get(id);
         const combination =
           combinations && found
@@ -597,7 +634,34 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
             change: (change: Partial<GuideState>) => update((previous) => changeGuide(previous, change)),
           }
         : undefined,
-    /** The skill list. undefined while the page shows the form or the guide. */
+    /** The passive tree of the build. undefined while the page shows a different view. */
+    tree:
+      treeBuild && data
+        ? {
+            className: characterClass,
+            ascendancy,
+            build: treeBuild,
+            locks,
+            hiddenGroups: state.hiddenGroups,
+            /** The tags of a skill, the same as in its information box. A mechanic that only the skill text gives is not a tag. */
+            tagsOf: (id: string) => boxInfo(id, null)?.mechanics.flatMap(({ name, fromText }) => (fromText ? [] : [name])) ?? [],
+            words: state.treeWords,
+            switchWords: (change: Readonly<Record<string, boolean>> | null) => update((previous) => switchTreeWords(previous, change)),
+            toggleLock: (lock: BuildChoices["locks"][number]) => update((previous) => toggleLock(previous, lock)),
+            toggleGroup: (group: TreeGroup) => update((previous) => toggleTreeGroup(previous, group)),
+            /** Puts the suggested off-hand into the choices. The field uses the name of the item. */
+            useOffHand: (id: string) => change("offHand", data.objects.weaponTypes.find((type) => type.id === id)?.name ?? id),
+            chooseClass: () => openForm("character-class"),
+          }
+        : undefined,
+    /** The names of the locked nodes. */
+    locks: locks.map(({ name }) => name),
+    defences: {
+      main: mainDefence,
+      second: secondDefence,
+      choose: (place: "main" | "second", value: string) => update((previous) => chooseDefence(previous, place, value)),
+    },
+    /** The skill list. undefined while the page shows a different view. */
     list: !inList
       ? undefined
       : {
@@ -845,3 +909,4 @@ export function usePlanner(snapshot: DataState, start: Patch = {}) {
 export type Planner = ReturnType<typeof usePlanner>;
 export type PlannerList = NonNullable<Planner["list"]>;
 export type PlannerGuide = NonNullable<Planner["guide"]>;
+export type PlannerTree = NonNullable<Planner["tree"]>;

@@ -6,12 +6,9 @@
 import type { SkillObject } from "../objects/schemas.js";
 import { isSupportPart } from "../rank/weapons.js";
 import { AILMENT_DECISIONS, DAMAGE_DECISIONS, type AilmentDecision, type DamageDecision } from "./ailment-decisions.js";
+import { AILMENTS, CAUSED_BY, DAMAGE_TYPES, isMinionPart, type Ailment, type DamageType } from "./ailment-names.js";
 
-export const AILMENTS = ["Shock", "Ignite", "Freeze", "Chill", "Poison", "Bleeding"] as const;
-export type Ailment = (typeof AILMENTS)[number];
-
-export const DAMAGE_TYPES = ["Physical", "Lightning", "Fire", "Cold", "Chaos"] as const;
-export type DamageType = (typeof DAMAGE_TYPES)[number];
+export { AILMENTS, CAUSED_BY, DAMAGE_TYPES, isMinionPart, type Ailment, type DamageType };
 
 export type State = "yes" | "no" | "not known";
 
@@ -121,9 +118,6 @@ export const STOPS: Readonly<Record<Ailment, readonly string[]>> = {
   Bleeding: ["cannot_cause_bleeding"],
 };
 const FREEZE_BUILDUP = "active_skill_hit_damage_freeze_multiplier_+%_final";
-
-/** The damage type that causes an ailment. Poison and Bleeding also need their own chance: see CHANCE_NEEDS. */
-export const CAUSED_BY: Readonly<Partial<Record<Ailment, DamageType>>> = { Shock: "Lightning", Ignite: "Fire", Freeze: "Cold", Chill: "Cold" };
 
 /** The hit must deal one of these damage types. The chance alone is not sufficient (keywords Poison and Bleeding). */
 const CHANCE_NEEDS: Readonly<Partial<Record<Ailment, readonly DamageType[]>>> = { Poison: ["Physical", "Chaos"], Bleeding: ["Physical"] };
@@ -250,8 +244,6 @@ function withColdGains({ base, own }: HitSet, damage: Readonly<Record<DamageType
 }
 
 const isStopped = (ailment: Ailment, { stats }: HitSet): boolean => STOPS[ailment].some((stat) => stats.has(stat)) || (ailment === "Freeze" && (stats.get(FREEZE_BUILDUP) ?? 0) <= -100);
-
-export const isMinionPart = (types: readonly string[]): boolean => types.includes("CreatesMinion") || types.includes("CommandsMinions");
 
 export interface SkillInput {
   id: string;

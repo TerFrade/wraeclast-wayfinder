@@ -138,7 +138,7 @@ describe("intent schema and mapper: main skill source (phase 4.1C)", () => {
       if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
       return mapIntent(parsed.intent, objects, undefined, null, { mainSkillIds: new Set([GEM]) }).inspiration.skills[0]?.status;
     };
-    expect(["2b.1", "2g.1", "3b.1", "4.1c.1"].map(status)).toEqual(["ambiguous", "ambiguous", "resolved", "resolved"]);
+    expect(["2b.1", "2g.1", "3b.1", "4.1c.1", "4.2b.1"].map(status)).toEqual(["ambiguous", "ambiguous", "resolved", "resolved", "resolved"]);
   });
 
   it("gives no plain record when no gem or more than one gem has the name", () => {
@@ -148,6 +148,46 @@ describe("intent schema and mapper: main skill source (phase 4.1C)", () => {
     expect(plainNameSkill([item, item])).toBeNull();
     expect(plainNameSkill([gem, other, item])).toBeNull();
     expect(plainNameSkill([])).toBeNull();
+  });
+});
+
+describe("intent schema and mapper: defences and locked passives", () => {
+  const input = (more: Record<string, unknown>, schemaVersion = "4.2b.1"): Record<string, any> => ({ ...base(), schemaVersion, ...more });
+  const errors = (more: Record<string, unknown>, schemaVersion?: string) => {
+    const parsed = parseBuildIntent(input(more, schemaVersion));
+    return parsed.ok ? [] : parsed.errors.map(({ path, code }) => [path, code]);
+  };
+
+  it("keeps the two inputs, and changes no other part of the result", () => {
+    const defences = { main: "Armour", second: null };
+    const m = mapped(input({ defences, lockedPassives: [30, 10] }));
+    expect([m.preferences.defences, m.hard.lockedPassives]).toEqual([defences, [30, 10]]);
+    const { defences: _defences, ...preferences } = m.preferences;
+    const { lockedPassives: _locked, ...hard } = m.hard;
+    expect({ ...m, preferences, hard }).toEqual(mapped(input({})));
+  });
+
+  it("accepts each older version without them, and refuses them in an older version", () => {
+    for (const version of ["2b.1", "2g.1", "3b.1", "4.1c.1"]) {
+      expect(errors({}, version), version).toEqual([]);
+      expect(errors({ defences: { main: null, second: null } }, version), version).toEqual([["schemaVersion", "schema_version"]]);
+      expect(errors({ lockedPassives: [] }, version), version).toEqual([["schemaVersion", "schema_version"]]);
+    }
+  });
+
+  it("refuses the same defence two times, a wrong main defence, a double lock and a wrong ID", () => {
+    expect(errors({ defences: { main: "Evasion", second: "Evasion" } })).toEqual([["defences.second", "duplicate_defence"]]);
+    expect(errors({ defences: { main: null, second: "Evasion" } })).toEqual([]);
+    expect(errors({ defences: { main: "Block", second: null } })).toEqual([["defences.main", "invalid_value"]]);
+    expect(errors({ lockedPassives: [5, 7, 5] })).toEqual([["lockedPassives[2]", "duplicate_passive"]]);
+    expect(errors({ lockedPassives: [-1] }).map(([path]) => path)).toEqual(["lockedPassives[0]"]);
+  });
+
+  it("stops if a lock is lost on the way", () => {
+    const parsed = parseBuildIntent(input({ lockedPassives: [30, 10] }));
+    if (!parsed.ok) throw new Error("not valid");
+    const out = mapIntent(parsed.intent, objects);
+    expect(() => assertHardPreserved(parsed.intent, { ...out, hard: { ...out.hard, lockedPassives: [30] } })).toThrow("lockedPassives");
   });
 });
 

@@ -122,10 +122,13 @@ export interface MappedIntent {
     requiredMechanics: MappedMechanicRule[];
     excludedMechanics: MappedMechanicRule[];
     manualCombatActionLimit: number | null;
+    /** Not given: the Build Intent does not have the field. */
+    lockedPassives?: number[];
   };
   preferences: {
     mechanics: (Mapped & { weight: WeightLevel })[];
     playstyle: Omit<BuildIntent["playstyle"], "manualCombatActionLimit">;
+    defences?: NonNullable<BuildIntent["defences"]>;
   };
   inspiration: { skills: Mapped[] };
   campaign: BuildIntent["campaign"];
@@ -727,8 +730,9 @@ export function mapIntent(intent: BuildIntent, objects: ObjectSet, synonyms: rea
       requiredMechanics,
       excludedMechanics,
       manualCombatActionLimit,
+      ...(intent.lockedPassives === undefined ? {} : { lockedPassives: [...intent.lockedPassives] }),
     },
-    preferences: { mechanics: prefMechanics, playstyle: softPlaystyle },
+    preferences: { mechanics: prefMechanics, playstyle: softPlaystyle, ...(intent.defences === undefined ? {} : { defences: intent.defences }) },
     inspiration: { skills: inspirationSkills },
     campaign: intent.campaign,
     playerDescription: intent.playerDescription,
@@ -758,7 +762,8 @@ export function assertHardPreserved(intent: BuildIntent, out: MappedIntent): voi
   if (out.hard.unarmed.mode !== intent.unarmed.mode) fail("unarmed");
   if (out.hard.mainSkill.mode !== intent.target.mainSkill.mode) fail("target.mainSkill");
   if (out.hard.manualCombatActionLimit !== intent.playstyle.manualCombatActionLimit) fail("playstyle.manualCombatActionLimit");
-  const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+  const same = (a: readonly (string | number)[], b: readonly (string | number)[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!same(out.hard.lockedPassives ?? [], intent.lockedPassives ?? [])) fail("lockedPassives");
   if (!same(out.hard.requiredMechanics.map((x) => `${x.mode}:${x.requestedName}`), intent.hardRequirements.map((x) => `must_use:${x.requestedMechanic}`))) fail("hardRequirements");
   if (!same(out.hard.excludedMechanics.map((x) => `${x.mode}:${x.requestedName}`), intent.exclusions.map((x) => `must_not_use:${x.requestedMechanic}`))) fail("exclusions");
   if (!same(out.preferences.mechanics.map((x) => `${x.weight}:${x.requestedName}`), intent.preferences.map((x) => `${x.weight}:${x.mechanic}`))) fail("preferences");

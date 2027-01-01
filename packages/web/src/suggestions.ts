@@ -6,7 +6,7 @@ import type { BuildMatchSource } from "../../data/src/build-tags/facts.js";
 import { isGeneralWord } from "../../data/src/build-tags/general-words.js";
 import { EMPTY_FIELD_KEYWORDS, groupOf, groupPlace, type BuildTagGroupName } from "../../data/src/build-tags/groups.js";
 import { searchWordsOf } from "../../data/src/build-tags/search-words.js";
-import { AILMENTS } from "../../data/src/mechanics/ailments.js";
+import { AILMENTS } from "../../data/src/mechanics/ailment-names.js";
 import {
   ailmentOf,
   buildMatchSource,

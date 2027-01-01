@@ -12,7 +12,7 @@ import { makeFilters, type GameData } from "./filters.js";
 import { hasAnswers, LEVEL_POINTS, sameTarget, scopedTarget, targetOf, ailmentOf, type Evidence, type Target } from "./rules.js";
 
 /** Version of the blueprint. Change it when a field or a rule changes. */
-export const BLUEPRINT_SCHEMA_VERSION = "4.1c.4";
+export const BLUEPRINT_SCHEMA_VERSION = "4.2b.1";
 
 /**
  * used: the value has an effect on the skill list now, with your other choices. not used yet: the tool keeps it, but nothing acts on it.
@@ -95,6 +95,9 @@ export interface Blueprint {
   hardRequirements: ListEntry<RuleEntry>;
   exclusions: ListEntry<RuleEntry>;
   preferences: ListEntry<PreferenceEntry>;
+  defences: { main: Field<string | null>; second: Field<string | null> };
+  /** The IDs of the notables and keystones that the player locked. */
+  lockedPassives: Field<number[]>;
   playstyle: {
     manualCombatActionLimit: Field<number | null>;
     preferSimpleRotation: Field<boolean>;
@@ -365,6 +368,7 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
     return waits("The tool looks up the name as a gem. The list is the same with no source type.");
   };
   const given = <V>(value: V, reason: string): Field<V> => ({ value, ...waits(reason) });
+  const defence = (value: string | null | undefined, open: string): Field<string | null> => ((value ?? null) === null ? { value: null, ...empty(open) } : given(value!, "The skill list does not use the defences. The passive tree uses them."));
   const playstyle = (value: boolean | string): Field<never> => ({ value: value as never, ...waits("The tool does not apply the playstyle.") });
   const campaign = (value: boolean | string): Field<never> => ({ value: value as never, ...waits("The tool does not model the campaign yet.") });
 
@@ -404,6 +408,11 @@ export function makeBlueprint(intent: BuildIntent, mapped: MappedIntent, objects
     hardRequirements: listEntry(requirements),
     exclusions: listEntry(exclusions),
     preferences: listEntry(preferences),
+    defences: {
+      main: defence(intent.defences?.main, "The tool selects."),
+      second: defence(intent.defences?.second, "You selected no second defence."),
+    },
+    lockedPassives: (intent.lockedPassives ?? []).length === 0 ? { value: [], ...empty("The list is empty.") } : given(intent.lockedPassives!, "The skill list does not use the locked passives. The passive tree uses them."),
     playstyle: {
       manualCombatActionLimit: h.manualCombatActionLimit === null ? { value: null, ...empty("The file gives no limit.") } : given(h.manualCombatActionLimit, "The tool does not apply the manual combat action limit."),
       preferSimpleRotation: playstyle(intent.playstyle.preferSimpleRotation),
@@ -503,6 +512,10 @@ export function listEntries(bp: Blueprint): FlatEntry[] {
     const match = e.match === "text" ? ", scores by skill text" : e.match === "effect" ? ", scores by skill effect" : e.match === "causes" ? ", scores the skills that can cause it or use it" : e.match === "build" ? ", scores by build tag" : "";
     add(prefs, `${i + 1}. Mechanic`, [`${p}.mechanic`, `${p}.weight`, `${p}.resolvedMechanicId`], e, `"${e.requestedName}" (${e.level}, ${e.points} ${e.points === 1 ? "point" : "points"})${found(e)}${ids}${match}`);
   });
+
+  field("Defences", "Main defence", "defences.main", bp.defences.main);
+  field("Defences", "Second defence", "defences.second", bp.defences.second);
+  add("Passive tree", "Locked passives", ["lockedPassives"], bp.lockedPassives, bp.lockedPassives.value.length === 0 ? "(empty)" : words(bp.lockedPassives.value));
 
   const s = bp.playstyle;
   field("Playstyle", "Maximum manual combat actions", "playstyle.manualCombatActionLimit", s.manualCombatActionLimit);

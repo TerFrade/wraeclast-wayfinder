@@ -6,12 +6,14 @@ import { CharacterSection } from "./character-section.js";
 import { GGG_NOTICE, type DataState } from "./feedback.js";
 import { BuildNotices } from "./form-parts.js";
 import { InfoBox } from "./info-box.js";
+import { DefenceSection } from "./defence-section.js";
 import type { Patch } from "./planner-actions.js";
 import { PreferencesSection } from "./preferences-section.js";
 import { loadPreviewData } from "./preview-data.js";
 import { PreviewSection } from "./preview-section.js";
 import { SampleGuideView } from "./sample-guide.js";
 import { SkillsEquipmentSection } from "./skills-equipment-section.js";
+import { TreeStep } from "./tree-tab.js";
 import { Badge } from "./ui.js";
 import { usePlanner, VIEW_HEADING_ID } from "./use-planner.js";
 
@@ -43,7 +45,7 @@ export function App({
   }, []);
 
   /** The passive tree uses the full width of the content. The build panel is then below it. */
-  const isTree = planner.guide?.tab === "tree";
+  const isTree = planner.tree !== undefined;
   return (
     <main className="py-16">
       <div className={COLUMN}>
@@ -80,6 +82,8 @@ export function App({
         >
           {planner.guide !== undefined ? (
             <SampleGuideView guide={planner.guide} />
+          ) : planner.tree !== undefined ? (
+            <TreeStep tree={planner.tree} />
           ) : planner.list === undefined ? (
             <form
               id="build-choices"
@@ -94,6 +98,7 @@ export function App({
               <div className="space-y-8">
                 <CharacterSection character={planner.character} />
                 <SkillsEquipmentSection skills={planner.skills} />
+                <DefenceSection defences={planner.defences} />
                 <AdditionalSkillsSection additional={planner.additional} />
                 <PreferencesSection preferences={planner.preferences} neverUse={planner.neverUse} />
               </div>

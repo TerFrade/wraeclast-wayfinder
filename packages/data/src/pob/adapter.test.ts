@@ -164,6 +164,25 @@ describe("a .build file", () => {
   });
 });
 
+describe("the comparison of passive nodes", () => {
+  const compare = (change: Record<string, unknown>) => {
+    const asked: unknown[] = [];
+    const adapter = createAdapter(set, { request: (method, own) => { asked.push(method, (own as { nodeIds: number[] }).nodeIds); return Promise.resolve(answer(change)); } });
+    return adapter.comparePassives(input, [7]).then((result) => ({ result, asked }));
+  };
+  it("gives the values before and with each node, and the lines that PoB does not read", async () => {
+    const nodes = [{ id: 7, name: "One", unread: ["A line"], values: { averageHit: 30, resistances: [], maximumHit: [] } }, { id: 8, name: "Two", unread: {}, values: { averageHit: 25, resistances: [], maximumHit: [] } }];
+    const { result, asked } = await compare({ nodes });
+    expect(asked).toEqual(["comparePassives", [7]]);
+    expect(result).toMatchObject({ before: { averageHit: 25 }, nodes: [{ id: 7, name: "One", unread: ["A line"], values: { averageHit: 30, critChance: null } }, { id: 8, unread: [], values: { averageHit: 25 } }] });
+  });
+
+  it("gives an error for a skill that PoB does not calculate, and for a different setup", async () => {
+    await expect(compare({ nodes: [], disabled: "no weapon" })).rejects.toThrow("PoB does not calculate the skill: no weapon.");
+    await expect(compare({ nodes: [], class: "Monk" })).rejects.toThrow("PoB uses the class Monk");
+  });
+});
+
 describe("unknown IDs", () => {
   const refuses = async (own: SetupInput, text: string): Promise<void> => {
     let requests = 0;

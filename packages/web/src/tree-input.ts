@@ -2,7 +2,8 @@
 // Mouse and pen: the tree becomes active when the mouse moves over it. The wheel then zooms. The tree stops when the mouse leaves it.
 // A scroll of the page goes past the tree: the tree becomes active only when the wheel stopped for a short time and the mouse then moves.
 // Escape gives the wheel to the page until the mouse leaves the tree. A click or a drag always makes the tree active.
-// Touch: the page scrolls until a tap makes the tree active. The fingers then move it. A tap outside stops it.
+// A click or a tap that closes the menu "Show" or the list of the search only closes it. It can show the information, but it locks nothing. A drag moves the tree as usual.
+// Touch: the page scrolls until a tap makes the tree active. The fingers then move it. A tap outside stops it. This first tap only shows the information. The next tap locks a node (decision 27).
 
 export interface Point {
   x: number;
@@ -30,12 +31,15 @@ export interface TreeInput {
   pointers: readonly PressedPointer[];
   /** The press can still be a click or a tap: one pointer, almost no movement and no hold. */
   isClick: boolean;
+  /** The menu "Show" or the list of the search was open at the start of the press, so the press closes it. */
+  closes: boolean;
   /** The finger showed the information of a node. Until it goes up, no finger moves or zooms the tree. A second finger outside the information closes the information. */
   held: boolean;
 }
 
 export type InputEvent =
-  | { type: "down"; id: number; kind: PointerKind; at: Point }
+  /** closes: the press closes the menu "Show" or the list of the search. */
+  | { type: "down"; id: number; kind: PointerKind; at: Point; closes?: boolean }
   | { type: "move"; id: number; at: Point }
   /** outside: the pointer is not on the tree at the end of the press. */
   | { type: "up"; id: number; outside: boolean }
@@ -58,7 +62,7 @@ export type InputEvent =
 /** What the tree must do after an event. */
 export type InputEffect = { type: "move"; right: number; down: number } | { type: "pinch"; before: readonly [Point, Point]; after: readonly [Point, Point] };
 
-export const START_INPUT: TreeInput = { active: false, fingers: false, stopped: false, wheelAt: -Infinity, pointers: [], isClick: false, held: false };
+export const START_INPUT: TreeInput = { active: false, fingers: false, stopped: false, wheelAt: -Infinity, pointers: [], isClick: false, closes: false, held: false };
 
 /** A scroll of the page stopped when no wheel event came for this time, in ms. */
 export const WHEEL_PAUSE = 250;
@@ -76,7 +80,7 @@ export function nextInput(input: TreeInput, event: InputEvent): { input: TreeInp
       if (input.held) return { input };
       const others = pointers.filter(({ id }) => id !== event.id);
       if (others.length === 2 || others.some(({ kind }) => kind !== event.kind)) return { input };
-      return { input: { ...input, active: input.active && (event.kind === "mouse" || input.fingers), pointers: [...others, { id: event.id, kind: event.kind, at: event.at }], isClick: others.length === 0 } };
+      return { input: { ...input, active: input.active && (event.kind === "mouse" || input.fingers), pointers: [...others, { id: event.id, kind: event.kind, at: event.at }], isClick: others.length === 0, closes: event.closes === true } };
     }
     case "move": {
       const from = pointers.find(({ id }) => id === event.id);
@@ -101,7 +105,7 @@ export function nextInput(input: TreeInput, event: InputEvent): { input: TreeInp
       const pointer = pointers.find(({ id }) => id === event.id);
       if (pointer === undefined) return { input };
       const rest = pointers.filter((one) => one !== pointer);
-      // A click or a tap ends here. A later phase can select a node at pointer.at.
+      // A click or a tap ends here. The view (tree-view.tsx) locks the node at this position or removes its lock.
       if (input.isClick) return { input: { ...input, active: true, fingers: input.fingers || pointer.kind === "touch", stopped: false, pointers: rest, isClick: false } };
       const next: TreeInput = { ...input, pointers: rest, held: false };
       return { input: pointer.kind === "mouse" && event.outside ? { ...next, ...LEFT } : next };
@@ -129,6 +133,9 @@ export function nextInput(input: TreeInput, event: InputEvent): { input: TreeInp
       return { input: { ...input, active: false, fingers: false, isClick: false } };
   }
 }
+
+/** A click or a tap can lock a node or remove its lock. "before" is the state before the event "up". The first tap of a finger only makes the tree active. */
+export const pressLocks = (before: TreeInput, kind: PointerKind): boolean => !before.closes && (kind === "mouse" || before.fingers);
 
 /** The browser gives a pinch on a touchpad as a wheel with the Ctrl key. */
 export const wheelZooms = ({ active }: TreeInput, ctrlKey: boolean): boolean => active || ctrlKey;

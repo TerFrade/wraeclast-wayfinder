@@ -1,5 +1,5 @@
 // Finds the nodes of the passive tree: at a position of the view, and by text. It also gives the texts and the place of the information. It draws nothing.
-import type { PassiveTree, TreeNode } from "../../data/src/tree/tree.js";
+import type { SharedTree, TreeNode } from "../../data/src/tree/tree.js";
 import { treePosition, type TreeCamera, type ViewSize } from "./tree-camera.js";
 
 export type NodeShape = "small" | "notable" | "keystone" | "jewel";
@@ -10,7 +10,7 @@ export function shapeOf({ kind }: TreeNode): NodeShape | undefined {
   return kind === "attribute" ? "small" : kind;
 }
 
-export const playerNodes = (tree: PassiveTree): TreeNode[] => [...tree.nodes.values()].filter((node) => shapeOf(node) !== undefined);
+export const playerNodes = (tree: SharedTree): TreeNode[] => [...tree.nodes.values()].filter((node) => shapeOf(node) !== undefined);
 
 /** The distance from the middle to the edge of the art, in tree units. */
 const RADIUS: Readonly<Record<NodeShape, number>> = { small: 51, notable: 76, keystone: 109, jewel: 76 };
@@ -42,14 +42,36 @@ const KIND_NAMES: Readonly<Record<NodeShape | "attribute", string>> = {
   jewel: "Jewel socket",
 };
 
-export function kindName(tree: PassiveTree, node: TreeNode): string {
+/** One of the nodes at a place that depends on the class (decision 24). */
+export interface PlaceVariant extends Pick<TreeNode, "name" | "stats" | "kind"> {
+  contentIds: readonly number[];
+  classes: readonly string[];
+}
+
+/** The different nodes at a place without a certain node. Classes with a node of the same text are one entry. It is empty for each other node. */
+export function variantsOf({ classNodes = [] }: Pick<TreeNode, "classNodes">): PlaceVariant[] {
+  const found = new Map<string, PlaceVariant & { contentIds: number[]; classes: string[] }>();
+  for (const { contentId, name, stats, kind, classes } of classNodes) {
+    const key = JSON.stringify([name, stats, kind]);
+    const same = found.get(key);
+    if (same === undefined) found.set(key, { name, stats, kind, contentIds: [contentId], classes: [...classes] });
+    else {
+      same.contentIds.push(contentId);
+      same.classes.push(...classes);
+    }
+  }
+  return [...found.values()];
+}
+
+export function kindName(tree: SharedTree, node: TreeNode): string {
+  if (node.classNodes !== undefined) return `${[...new Set(node.classNodes.map(({ kind }) => KIND_NAMES[kind as keyof typeof KIND_NAMES]))].join(" or ")}, depends on the class`;
   if (node.optionOf !== undefined) return `Option of ${nameOf(tree, node.optionOf)}`;
   const name = KIND_NAMES[node.kind as keyof typeof KIND_NAMES];
   return node.ascendancyId === undefined ? name : `Ascendancy ${name.toLowerCase()}`;
 }
 
 /** A lock can name a node, or an option of a node. */
-function nameOf(tree: PassiveTree, id: number): string {
+function nameOf(tree: SharedTree, id: number): string {
   const node = tree.nodes.get(id);
   if (node !== undefined) return node.name;
   for (const parent of tree.nodes.values()) {
@@ -60,7 +82,7 @@ function nameOf(tree: PassiveTree, id: number): string {
 }
 
 /** undefined: the node has no lock. */
-export function lockText(tree: PassiveTree, { lock }: TreeNode): string | undefined {
+export function lockText(tree: SharedTree, { lock }: TreeNode): string | undefined {
   if (lock === undefined) return undefined;
   const names = lock.nodes.map((id) => nameOf(tree, id));
   if (names.length === 1) return `It needs this node: ${names[0]}.`;
@@ -68,12 +90,15 @@ export function lockText(tree: PassiveTree, { lock }: TreeNode): string | undefi
 }
 
 /** The options are a part of the node, or they are nodes near it. */
-export const optionsOf = (tree: PassiveTree, node: TreeNode): readonly { id: number; name: string; stats: readonly string[] }[] =>
+export const optionsOf = (tree: SharedTree, node: TreeNode): readonly { id: number; name: string; stats: readonly string[] }[] =>
   node.options ?? [...tree.nodes.values()].filter(({ optionOf }) => optionOf === node.id);
 
 /** A selection in the list. It is valid only while the tree has the same node object. Each change of the tree makes new nodes, so it removes the selection. */
-export const validSelection = <T extends { node: TreeNode }>(tree: PassiveTree, selection: T | undefined): T | undefined =>
+export const validSelection = <T extends { node: TreeNode }>(tree: SharedTree, selection: T | undefined): T | undefined =>
   selection !== undefined && tree.nodes.get(selection.node.id) === selection.node ? selection : undefined;
+
+/** A click on a different node removes the selection. Its ring would else stay on a node that is not in the information. */
+export const selectionAfterClick = <T extends { node: TreeNode }>(selection: T | undefined, clicked: TreeNode): T | undefined => (selection?.node === clicked ? selection : undefined);
 
 export interface TreeResult {
   node: TreeNode;
@@ -87,18 +112,19 @@ const searchable = (text: string): string => text.normalize("NFD").replace(/\p{M
 const SHAPE_ORDER: readonly NodeShape[] = ["keystone", "notable", "jewel", "small"];
 
 /** The nodes with the text in the name, the game text or an option. The names come first. undefined: the field is empty. */
-export function searchNodes(tree: PassiveTree, text: string): TreeResult[] | undefined {
+export function searchNodes(tree: SharedTree, text: string): TreeResult[] | undefined {
   const searched = searchable(text);
   if (searched === "") return undefined;
   const found: (TreeResult & { order: number })[] = [];
   for (const node of playerNodes(tree)) {
-    const name = searchable(node.name);
+    const variants = variantsOf(node);
+    const names = (variants.length === 0 ? [node] : variants).map((one) => searchable(one.name));
     const shape = SHAPE_ORDER.indexOf(shapeOf(node)!);
-    if (name.includes(searched)) {
-      found.push({ node, order: (name === searched ? 0 : name.startsWith(searched) ? 10 : 20) + shape });
+    if (names.some((name) => name.includes(searched))) {
+      found.push({ node, order: (names.includes(searched) ? 0 : names.some((name) => name.startsWith(searched)) ? 10 : 20) + shape });
       continue;
     }
-    const texts = [...node.stats, ...(node.options ?? []).flatMap((option) => [option.name, ...option.stats.map((stat) => `${option.name}: ${stat}`)])];
+    const texts = [...node.stats, ...variants.flatMap(({ stats }) => stats), ...(node.options ?? []).flatMap((option) => [option.name, ...option.stats.map((stat) => `${option.name}: ${stat}`)])];
     const match = texts.find((one) => searchable(one).includes(searched));
     if (match !== undefined) found.push({ node, text: match, order: 30 + shape });
   }

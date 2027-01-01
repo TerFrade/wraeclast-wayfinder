@@ -1,21 +1,22 @@
-// The tab "Tree": the view calculations, the parts that the page draws, the texts and a failed load. It makes no picture.
+// The passive tree of step 3: the view calculations, the parts that the page draws and the texts of a node. It makes no picture. tree-step.test.tsx has the step.
 import { readFileSync } from "node:fs";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readEffects } from "../../data/src/tree/effects-file.js";
+import { matchTree } from "../../data/src/tree/match.js";
 import { treeDataSchema } from "../../data/src/tree/schema.js";
-import { passiveTree, type PassiveTree, type TreeNode } from "../../data/src/tree/tree.js";
+import { passiveTree, sharedTree, type PassiveTree, type SharedTree, type TreeNode } from "../../data/src/tree/tree.js";
 import { pinnedCommits } from "./local-preview-data.js";
 import { areaOf, isCovered, LARGEST_ZOOM, leftSide, limitCamera, moveBy, NODE_ZOOM, pinch, resized, showAll, showPosition, smallestZoom, treePosition, WIDE_VIEW, zoomAt, type TreeCamera, type ViewSize } from "./tree-camera.js";
-import { DETAIL_ZOOM, drawTree, lineBox, ringArt, selectedReach, treeMarks, treeScene } from "./tree-draw.js";
-import { CLICK_MOVEMENT, keyAction, nextInput, START_INPUT, WHEEL_PAUSE, wheelFactor, wheelZooms, type InputEvent, type PointerKind } from "./tree-input.js";
-import { boxPlace, nodeAt, playerNodes, radiusOf, REACH, searchNodes, shapeOf, validSelection } from "./tree-nodes.js";
+import { answerMarks, DETAIL_ZOOM, drawSelected, drawTree, lineBox, ringArt, ringMarks, selectedMark, selectedReach, treeMarks, treeScene, type TreeMarks } from "./tree-draw.js";
+import { CLICK_MOVEMENT, keyAction, nextInput, pressLocks, START_INPUT, WHEEL_PAUSE, wheelFactor, wheelZooms, type InputEvent, type PointerKind } from "./tree-input.js";
+import { boxPlace, nodeAt, playerNodes, radiusOf, REACH, searchNodes, selectionAfterClick, shapeOf, validSelection, variantsOf } from "./tree-nodes.js";
 import { LIST_STEP, NodeInfo, ResultList, resultText, SearchField } from "./tree-parts.js";
-import { loadTree, TreeTabContent } from "./tree-tab.js";
-import { loadTreeData, TreeView } from "./tree-view.js";
 
 const file = JSON.parse(readFileSync(new URL("../public/build/tree-data.json", import.meta.url), "utf8")) as unknown;
 const data = treeDataSchema.parse(file);
+const effects = readEffects(JSON.parse(readFileSync(new URL("../public/build/tree-effects.json", import.meta.url), "utf8")));
 const text = (markup: string): string => markup.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replace(/\s+/g, " ").trim();
 
 it("has the tree of the pinned snapshot", () => {
@@ -303,6 +304,40 @@ describe("the mouse, the fingers and the keys", () => {
     expect(play(...tap, down("touch"), move(0, 40), up(true)).input.active).toBe(true);
   });
 
+  it("locks with each mouse click, but not with the first tap of a finger (decision 27)", () => {
+    /** Can the press that ends after these events lock a node? */
+    const locks = (kind: PointerKind, ...events: InputEvent[]): boolean => pressLocks(play(...events, down(kind)).input, kind);
+    const tap = [down("touch"), up()];
+    expect(locks("mouse")).toBe(true);
+    expect(locks("mouse", ...tap)).toBe(true);
+    expect(locks("touch")).toBe(false);
+    expect(locks("touch", ...tap)).toBe(true);
+    // A movement or a pinch of the active tree changes nothing. A mouse that made the tree active does not count for the fingers.
+    expect(locks("touch", ...tap, down("touch"), move(0, 40), up())).toBe(true);
+    expect(locks("touch", hover(1000))).toBe(false);
+    // A swipe is not a tap.
+    expect(locks("touch", down("touch"), move(0, 40), up())).toBe(false);
+    // After a stop, the next tap is the first one again.
+    for (const type of ["stop", "escape"] as const) expect(locks("touch", ...tap, { type })).toBe(false);
+  });
+
+  it("only closes the menu “Show” or the list with a click or a tap, and the next one locks", () => {
+    const press = (kind: PointerKind): InputEvent => ({ type: "down", id: 1, kind, at: { x: 0, y: 0 }, closes: true });
+    const tap = [down("touch"), up()];
+    // The tree is active, so without the menu each of these presses locks a node.
+    for (const [kind, before] of [["mouse", []], ["touch", tap]] as const) {
+      const closing = play(...before, press(kind));
+      expect(closing.input.isClick, "it can show the information").toBe(true);
+      expect(pressLocks(closing.input, kind)).toBe(false);
+      expect(pressLocks(play(...before, press(kind), up(), down(kind)).input, kind)).toBe(true);
+      // The start of a drag moves the tree.
+      expect(play(...before, press(kind), move(30)).effects).toEqual([{ type: "move", right: 30, down: 0 }]);
+      expect(pressLocks(play(...before, press(kind), { type: "cancel", id: 1 }, down(kind)).input, kind)).toBe(true);
+    }
+    // This tap is also the first tap of a finger, so it makes the tree active.
+    expect(pressLocks(play(press("touch"), up(), down("touch")).input, "touch")).toBe(true);
+  });
+
   it("does not take a hold as a tap", () => {
     expect(play(down("touch"), { type: "hold" }, up()).input.active).toBe(false);
   });
@@ -480,6 +515,15 @@ describe("the search", () => {
     expect([...again.matchAll(/<button[^>]*aria-current="true"[^>]*>(.*?)<\/button>/gs)].map((match) => text(match[1]!))).toEqual([expect.stringContaining(results[250]!.node.name.replace(/\s+/g, " "))]);
   });
 
+  it("removes the selection with a click on a different node", () => {
+    const tree = passiveTree(data, "Sorceress", null);
+    const [first, second] = searchNodes(tree, "energy shield")!.map(({ node }) => node);
+    const selection = { node: first! };
+    expect(selectionAfterClick(selection, first!)).toBe(selection);
+    expect(selectionAfterClick(selection, second!)).toBeUndefined();
+    expect(selectionAfterClick(undefined, second!)).toBeUndefined();
+  });
+
   it("removes the selection with each change of the tree", () => {
     const before = passiveTree(data, "Sorceress", "Sorceress1");
     for (const node of [searchNodes(before, "damage")!.find((one) => one.node.ascendancyId !== undefined)!.node, before.nodes.get(18684)!]) {
@@ -512,18 +556,21 @@ describe("the search", () => {
 });
 
 describe("the information of a node", () => {
-  const show = (tree: PassiveTree, id: number) => text(renderToStaticMarkup(<NodeInfo tree={tree} node={tree.nodes.get(id)!} />));
+  /** The information of a hover, for a build without a skill. */
+  const show = (tree: SharedTree, id: number, match = matchTree(effects, tree.nodes.values(), { set: { main: null, offHand: null }, mainSkill: null, otherSkills: [], mainDefence: null, secondDefence: null, preferences: [] })) =>
+    text(renderToStaticMarkup(<NodeInfo tree={tree} node={tree.nodes.get(id)!} match={match} locks={new Set()} isOpen={false} onLock={() => undefined} onShow={() => undefined} />));
   const named = (tree: PassiveTree, name: string) => [...tree.nodes.values()].find((one) => one.name === name)!.id;
   const druid = passiveTree(data, "Druid", "Druid1");
 
   it("has the name, the kind and the full game text without link marks", () => {
-    expect(show(druid, 18684)).toBe("Avatar of Fire Keystone 75% of Damage Converted to Fire Damage Deal no Non-Fire Damage");
+    expect(show(druid, 18684)).toMatch(/^Avatar of Fire Keystone Click to lock this node\. 75% of Damage Converted to Fire Damage Deal no Non-Fire Damage No answer yet Select a main skill to get this answer\.$/);
     for (const { id, className } of data.ascendancies) {
       const tree = passiveTree(data, className, id);
+      const match = matchTree(effects, tree.nodes.values(), { set: { main: null, offHand: null }, mainSkill: null, otherSkills: [], mainDefence: null, secondDefence: null, preferences: [] });
       for (const { id: nodeId, name, stats, ascendancyId } of playerNodes(tree)) {
         // The main tree is the same for each class, except for the replacements.
         if (ascendancyId === undefined && id !== "Druid1" && tree.nodes.get(nodeId)!.contentId === nodeId) continue;
-        const shown = show(tree, nodeId);
+        const shown = show(tree, nodeId, match);
         expect(shown).not.toMatch(/\[[^\]]*\||<[a-z]+>\{|undefined|that is not on this tree/);
         for (const one of [name, ...stats]) expect(shown.replaceAll("&amp;", "&").replaceAll("&quot;", '"')).toContain(one.replace(/\s+/g, " ").trim());
       }
@@ -533,20 +580,44 @@ describe("the information of a node", () => {
   it("shows the lock of an Oracle node and the name of the necessary node", () => {
     const oracle = playerNodes(druid).filter(({ lock }) => lock?.ascendancyId === "Druid1");
     expect(oracle).toHaveLength(176);
-    for (const { id } of oracle) expect(show(druid, id)).toContain("Locked It needs this node: The Unseen Path.");
+    for (const { id } of oracle) expect(show(druid, id)).toContain("Needs a different node first It needs this node: The Unseen Path.");
   });
 
   it("does not say if one or all nodes are necessary, and names an option with its node", () => {
-    expect(show(druid, named(druid, "Master of the Arena"))).toMatch(/Locked The data names these nodes for the lock: Champion of \w+, Champion of \w+\. It does not show if one or all of them are necessary\.$/);
+    expect(show(druid, named(druid, "Master of the Arena"))).toMatch(/Needs a different node first The data names these nodes for the lock: Champion of \w+, Champion of \w+\. It does not show if one or all of them are necessary\.$/);
     const arms = passiveTree(data, "Duelist", "Duelist1");
     expect(show(arms, 29066)).toContain("It needs this node: Redblade (option of Lessons in War).");
   });
 
   it("shows the options, also when they are nodes near the node", () => {
-    expect(show(passiveTree(data, "Witch", "Witch1"), 18158)).toMatch(/^Infernal Covenant Ascendancy notable Options Surrender to Beidat .+ Surrender to Ghorr .+ Surrender to K'Tash /);
+    expect(show(passiveTree(data, "Witch", "Witch1"), 18158)).toMatch(/^Infernal Covenant Ascendancy notable Click to lock this node\. Options Surrender to Beidat .+ Surrender to Ghorr .+ Surrender to K'Tash /);
     const pathfinder = passiveTree(data, "Ranger", "Ranger3");
     expect(show(pathfinder, 16433)).toMatch(/Options .*Path of the Sorceress/);
     expect(show(pathfinder, 12795)).toContain("Path of the Sorceress Option of Path Seeker");
+  });
+
+  it("shows each node of a place that depends on the class, with its classes and without a lock (decision 24)", () => {
+    const tree = sharedTree(data);
+    const places = playerNodes(tree).filter(({ classNodes }) => classNodes !== undefined);
+    expect(places).toHaveLength(156);
+    const match = matchTree(effects, tree.nodes.values(), { set: { main: null, offHand: null }, mainSkill: null, otherSkills: [], mainDefence: null, secondDefence: null, preferences: [] });
+    for (const node of places) {
+      const shown = show(tree, node.id, match);
+      expect(shown).toContain("depends on the class The classes have different nodes at this place");
+      expect(shown).not.toMatch(/Click to lock|has no game text|undefined/);
+      const variants = variantsOf(node);
+      expect(variants.flatMap(({ classes }) => classes).sort()).toEqual(data.classes.map(({ name }) => name).sort());
+      if (variants.length > 1) for (const { classes, name } of variants) expect(shown).toContain(`${classes.join(", ")} ${name}`);
+      else expect(shown).toContain("the text is the same. ".trim());
+    }
+    // The Huntress has Reflex Action at the place of Eagle Eye. The search finds the place by both names and by a text of one class.
+    const place = places.find(({ classNodes }) => classNodes!.some(({ name }) => name === "Reflex Action"))!;
+    expect(show(tree, place.id, match)).toMatch(/Huntress Reflex Action/);
+    expect(show(tree, place.id, match)).toContain("Select a class to lock its node.");
+    for (const { name, stats } of place.classNodes!) {
+      expect(searchNodes(tree, name)!.map(({ node }) => node)).toContain(place);
+      expect(searchNodes(tree, stats[0]!)!.map(({ node }) => node)).toContain(place);
+    }
   });
 
   it("says that a jewel socket has no game text", () => {
@@ -564,11 +635,11 @@ describe("the parts that the page draws", () => {
   beforeEach(() => void vi.stubGlobal("Path2D", FakePath));
   afterEach(() => void vi.unstubAllGlobals());
 
-  const draw = (className: string, ascendancyId: string | null, camera: TreeCamera, size: ViewSize, searched = "", selected?: number) => {
+  const draw = (className: string, ascendancyId: string | null, camera: TreeCamera, size: ViewSize, searched = "", selected?: number, own?: (tree: PassiveTree, art: CanvasImageSource) => TreeMarks) => {
     const tree = passiveTree(data, className, ascendancyId);
     const picture = (ascendancyId === null ? data.classes.find(({ name }) => name === className) : data.ascendancies.find(({ id }) => id === ascendancyId))!.picture;
     const scene = treeScene(tree, data, picture);
-    const images = new Map([data.art.background, data.art.circle.file, data.art.frames.file, data.art.icons.file, data.art.masteryIcons.file, picture!.file].map((name) => [name, { name } as unknown as CanvasImageSource]));
+    const images = new Map([data.art.circle.file, data.art.frames.file, data.art.icons.file, data.art.masteryIcons.file, picture!.file].map((name) => [name, { name } as unknown as CanvasImageSource]));
     const drawn: { name: string; from: number; cell: number; x: number; y: number; width: number; height: number; alpha: number }[] = [];
     const circles: { x: number; y: number; radius: number }[] = [];
     const strokes: { colour: string; width: number }[] = [];
@@ -580,16 +651,19 @@ describe("the parts that the page draws", () => {
       globalAlpha: 1,
       strokeStyle: "",
       lineWidth: 0,
-      setTransform() {}, fillRect() {}, createPattern: () => null, beginPath() { circles.length = 0; },
+      setTransform() {}, fillRect() {}, beginPath() { circles.length = 0; },
       stroke: () => void strokes.push({ colour: context.strokeStyle, width: context.lineWidth }),
       fill: (path: unknown) => void filled.push({ path, alpha: context.globalAlpha }),
       arc: (x: number, y: number, radius: number) => void circles.push({ x, y, radius }),
       drawImage: (image: { name: string }, ...[from, , cell, , x, y, width, height]: [number, number, number, number, number, number, number, number]) => void drawn.push({ name: image.name, from, cell, x, y, width, height, alpha: context.globalAlpha }),
     });
     Object.defineProperty(context, "globalAlpha", { get: () => alpha, set: (next: number) => { alpha = next; alphaChanges += 1; } });
-    drawTree(context as unknown as CanvasRenderingContext2D, scene, images, camera, size, 1, results && treeMarks(results, selected === undefined ? undefined : tree.nodes.get(selected), { name: "rings" } as unknown as CanvasImageSource));
+    const art = { name: "rings" } as unknown as CanvasImageSource;
+    drawTree(context as unknown as CanvasRenderingContext2D, scene, images, camera, size, 1, own ? own(tree, art) : results && treeMarks(results, selected !== undefined, art));
+    if (selected !== undefined) drawSelected(context as unknown as CanvasRenderingContext2D, selectedMark(tree.nodes.get(selected)!), camera, size, 1);
     const rings = drawn.filter(({ name }) => name === "rings").map(({ from, cell, x, y, width }) => ({ x: Math.round(x + width / 2), y: Math.round(y + width / 2), width, from, cell }));
-    return { tree, scene, drawn: drawn.filter(({ name }) => name !== "rings"), rings, circles, strokes, filled, results, alphaChanges, lines: context.parts };
+    const ringAlphas = drawn.filter(({ name }) => name === "rings").map((ring) => ring.alpha);
+    return { ringAlphas, tree, scene, drawn: drawn.filter(({ name }) => name !== "rings"), rings, circles, strokes, filled, results, alphaChanges, lines: context.parts };
   };
 
   it("puts a ring around each result and dims the other nodes, with the art and with the dots", () => {
@@ -662,6 +736,44 @@ describe("the parts that the page draws", () => {
     }
   });
 
+  it("gives a clear mark, a weaker mark and a ring for each lock", () => {
+    const size = { width: 1880, height: 860 };
+    const nodesOf = (tree: PassiveTree) => {
+      const inView = playerNodes(tree).filter(({ x, y }) => Math.abs(x) < 4000 && Math.abs(y) < 4000);
+      return { clear: inView.slice(0, 20), weak: inView.slice(20, 50), locked: inView.slice(60, 62) };
+    };
+    const own = (tree: PassiveTree, art: CanvasImageSource) => {
+      const { clear, weak, locked } = nodesOf(tree);
+      return answerMarks(clear, weak, art, locked);
+    };
+    const { clear, weak, locked } = nodesOf(passiveTree(data, "Witch", null));
+    const detailed = draw("Witch", null, { x: 0, y: 0, zoom: DETAIL_ZOOM }, size, "", undefined, own);
+    expect(detailed.rings).toHaveLength(50);
+    const ringAlphas = detailed.ringAlphas;
+    expect(ringAlphas.filter((alpha) => alpha === 1)).toHaveLength(clear.length);
+    expect(ringAlphas.filter((alpha) => alpha === 0.5)).toHaveLength(weak.length);
+    expect(detailed.circles.map(({ x, y }) => [x, y])).toEqual(locked.map(({ x, y }) => [x, y]));
+    expect(detailed.strokes.at(-1)!.colour).toBe("#fff1d6");
+    expect(detailed.alphaChanges).toBeLessThanOrEqual(8);
+
+    // With the full tree in the view, only the dots show the answers, and each lock has a ring of 9 pixels or more.
+    const small = draw("Witch", null, { x: 0, y: 0, zoom: 0.03 }, size, "", undefined, own);
+    expect(small.rings).toEqual([]);
+    expect(small.filled.map(({ alpha }) => alpha)).toEqual([0.3, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5, 0.5, 1, 1, 1, 1]);
+    const parts = (from: number, to: number) => small.filled.slice(from, to).reduce((sum, { path }) => sum + (path as FakePath).parts, 0);
+    expect([parts(4, 8), parts(8, 12)]).toEqual([weak.length, clear.length]);
+    for (const { radius } of small.circles) expect(radius * 0.03).toBeGreaterThanOrEqual(9 - 1e-9);
+  });
+
+  it("keeps the ring of a lock without another mark, and then no node is dim", () => {
+    for (const zoom of [0.03, DETAIL_ZOOM]) {
+      const { drawn, filled, circles } = draw("Witch", null, { x: 0, y: 0, zoom }, { width: 1880, height: 860 }, "", undefined, (tree, art) => ringMarks(art, [tree.nodes.get(18684)!]));
+      expect(drawn.every(({ alpha }) => alpha === 1)).toBe(true);
+      expect(filled.every(({ alpha }) => alpha === 1)).toBe(true);
+      expect(circles).toHaveLength(1);
+    }
+  });
+
   it("draws the nodes and the lines in the view, and no others", () => {
     const [camera, size] = [{ x: 3000, y: -2000, zoom: 0.2 }, { width: 1000, height: 600 }];
     const { tree, drawn, lines } = draw("Witch", "Witch3b", camera, size);
@@ -708,55 +820,5 @@ describe("the parts that the page draws", () => {
         expect(atX > left - 0.2 && atX < right + 0.2 && atY > top - 0.2 && atY < bottom + 0.2).toBe(true);
       }
     }
-  });
-});
-
-describe("the tab", () => {
-  const props = { sampleClass: "Sorceress", tree: null, onChange: () => undefined };
-  const selects = (markup: string): string[] => [...markup.matchAll(/<button[^>]*role="combobox"[^>]*>(.*?)<\/button>/gs)].map((match) => text(match[1]!));
-
-  it("shows the selection with the class of the sample and no ascendancy", () => {
-    const markup = renderToStaticMarkup(<TreeTabContent state={{ status: "ready", TreeView, data }} {...props} />);
-    // The bar with the controls is inside the frame, before the tree.
-    expect(markup).toMatch(/<div class="flex h-\[80dvh\][^"]*"><div role="group" aria-label="Search and character of the tree"/);
-    expect(text(markup)).toMatch(/Search the tree Class Sorceress Ascendancy No ascendancy/);
-    expect(selects(markup)).toEqual(["Sorceress", "No ascendancy"]);
-    expect(markup).toContain('aria-label="Passive tree of Sorceress"');
-    for (const name of ["Zoom in", "Zoom out"]) expect(markup).toContain(`aria-label="${name}"`);
-    expect(text(markup)).toContain("Show all");
-    // The keys and the text for a tree that is not active. The text does not take the pointer.
-    expect(markup).toMatch(/<canvas role="application" tabindex="0"[^>]*touch-auto/);
-    expect(markup).toMatch(/<p aria-hidden="true" class="pointer-events-none[^"]* hidden [^"]*pointer-coarse:block"><span[^>]*>Tap the tree to move it</);
-    expect(text(markup)).not.toContain("Click the tree");
-  });
-
-  it("shows the selected class and ascendancy", () => {
-    const markup = renderToStaticMarkup(<TreeView data={data} {...props} tree={{ className: "Witch", ascendancyId: "Witch3b" }} />);
-    expect(selects(markup)).toEqual(["Witch", "Abyssal Lich"]);
-    expect(markup).toContain('aria-label="Passive tree of Witch, Abyssal Lich"');
-  });
-
-  describe("a load that fails", () => {
-    afterEach(() => void vi.unstubAllGlobals());
-    const answer = (ok: boolean, body: unknown) => vi.stubGlobal("fetch", async () => ({ ok, status: ok ? 200 : 404, json: async () => body }));
-
-    it("reads a valid file", async () => {
-      answer(true, file);
-      expect(await loadTree()).toMatchObject({ status: "ready", data: { commit: data.commit } });
-    });
-
-    it("shows a message for a missing file, an old file and missing code", async () => {
-      answer(false, null);
-      await expect(loadTreeData()).rejects.toThrow("Passive tree request failed (404)");
-      const results = [await loadTree()];
-      answer(true, { ...(file as object), schemaVersion: "0.9" });
-      results.push(await loadTree(), await loadTree(() => Promise.reject(new Error("no code"))));
-      for (const state of results) {
-        expect(state).toEqual({ status: "failed" });
-        const markup = renderToStaticMarkup(<TreeTabContent state={state} {...props} />);
-        expect(markup).toContain('role="alert"');
-        expect(text(markup)).toBe("The passive tree did not load. Load the page again. The other parts of the guide still work.");
-      }
-    });
   });
 });

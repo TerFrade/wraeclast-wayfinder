@@ -1,4 +1,4 @@
-import { WEIGHT_LEVELS } from "../../data/src/intent/schema.js";
+import { MAIN_DEFENCES, SECOND_DEFENCES, WEIGHT_LEVELS } from "../../data/src/intent/schema.js";
 import type { PreviewData } from "../../data/src/preview/browser.js";
 import { additionalSkillRecords, resolveAdditionalOption, type SkillOption } from "./additional-skills.js";
 import { alreadyAdditionalMessage, blockingMessages, type Submission } from "./feedback.js";
@@ -20,8 +20,8 @@ import {
   type SkillMenus,
 } from "./suggestions.js";
 
-/** The page shows the form (step 1), the skill list (step 2) or the sample guide, which is not a step. */
-export type View = "form" | "list" | "guide";
+/** The page shows the form (step 1), the skill list (step 2), the passive tree (step 3) or the sample guide, which is not a step. */
+export type View = "form" | "list" | "tree" | "guide";
 
 /** What the player selected in the sample guide. It stays while the page is open. */
 export interface GuideState {
@@ -31,10 +31,12 @@ export interface GuideState {
   act: number;
   /** The act of the campaign rewards. It does not change the act of the sample setup. */
   rewardsAct: number;
-  tab: "setup" | "tree" | "rewards";
-  /** The class and the ascendancy of the passive tree. null: the class of the sample, with no ascendancy. */
-  tree: { className: string; ascendancyId: string | null } | null;
+  tab: "setup" | "rewards";
 }
+
+/** The answers that a switch of the passive tree shows or hides. */
+export const TREE_GROUPS = ["works", "works sometimes", "possible"] as const;
+export type TreeGroup = (typeof TREE_GROUPS)[number];
 
 /** What the player changed in the skill list. It stays while the page is open. */
 export interface ListState {
@@ -68,6 +70,10 @@ export interface PlannerState {
   view: View;
   list: ListState;
   guide: GuideState;
+  /** The groups that the passive tree does not mark. It stays while the page is open. */
+  hiddenGroups: readonly TreeGroup[];
+  /** The words of the menu "Show" that the player switched, by their ID. The other words follow the start of the menu. */
+  treeWords: Readonly<Record<string, boolean>>;
 }
 
 /** The part of the state that an action changes. */
@@ -93,7 +99,9 @@ export const initialState: PlannerState = {
   classNotice: "",
   view: "form",
   list: { isOpen: false, filters: initialListFilters, open: {}, limits: {}, error: "", added: null },
-  guide: { sampleId: null, act: 1, rewardsAct: 1, tab: "setup", tree: null },
+  guide: { sampleId: null, act: 1, rewardsAct: 1, tab: "setup" },
+  hiddenGroups: [],
+  treeWords: {},
 };
 
 /** A change makes the last preview old. Before the first preview there is nothing to update. */
@@ -107,6 +115,22 @@ export function changeChoice<K extends "acquisitionMode" | "weapon" | "offHand" 
   value: BuildChoices[K],
 ): Patch {
   return { choices: { ...state.choices, [key]: value }, submission: edited(state.submission) };
+}
+
+/** A text that is not a defence is the open choice. The second defence goes away when it becomes the main defence. */
+export function chooseDefence({ choices, submission }: PlannerState, place: "main" | "second", value: string): Patch {
+  const mainDefence = place === "main" ? (MAIN_DEFENCES.find((one) => one === value) ?? null) : choices.mainDefence;
+  const secondDefence = place === "second" ? (SECOND_DEFENCES.find((one) => one === value) ?? null) : choices.secondDefence;
+  return {
+    choices: { ...choices, mainDefence, secondDefence: secondDefence === mainDefence ? null : secondDefence },
+    submission: edited(submission),
+  };
+}
+
+/** Locks a node of the passive tree, or removes its lock. The skill list does not use the locks, so its result stays. */
+export function toggleLock({ choices }: PlannerState, { id, name }: BuildChoices["locks"][number]): Patch {
+  const others = choices.locks.filter((lock) => lock.id !== id);
+  return { choices: { ...choices, locks: others.length < choices.locks.length ? others : [...others, { id, name }] } };
 }
 
 /** An ascendancy of another class goes away. */
@@ -441,7 +465,7 @@ export function removeSkill(state: PlannerState, index: number, plannerData: Pla
   return changeSkills(state, { ...state.choices, additionalSkills }, plannerData);
 }
 
-/** Commits the open main skill text and opens the list, or stops at the first problem. focus is the ID of its field. */
+/** Commits the open main skill text and opens the list (or a later view, which the caller sets), or stops at the first problem. focus is the ID of its field. */
 export function startPreview(
   state: PlannerState,
   data: PreviewData,
@@ -491,33 +515,38 @@ export function submissionOf(choices: BuildChoices, data: PreviewData): Submissi
 /** Shows the form again. current is the last result of the list, so the form does not ask for an update. */
 export const showForm = (current: Submission): Patch => ({ view: "form", submission: current });
 
-/** Shows the skill list again. Its filters, its open groups and the choices stay. */
-export const showList = (): Patch => ({ view: "list" });
+/** Shows a view after the form again. The filters and the open groups of the list, and the choices, stay. */
+export const showView = (view: Exclude<View, "form">): Patch => ({ view });
 
-export const showGuide = (): Patch => ({ view: "guide" });
+export const changeGuide = ({ guide }: PlannerState, change: Partial<GuideState>): Patch => ({ guide: { ...guide, ...change } });
 
-/** Another sample starts with the tree of its own class. */
-export const changeGuide = ({ guide }: PlannerState, change: Partial<GuideState>): Patch => ({
-  guide: { ...guide, ...(change.sampleId === undefined || change.sampleId === guide.sampleId ? {} : { tree: null }), ...change },
+export const toggleTreeGroup = ({ hiddenGroups }: PlannerState, group: TreeGroup): Patch => ({
+  hiddenGroups: hiddenGroups.includes(group) ? hiddenGroups.filter((one) => one !== group) : [...hiddenGroups, group],
 });
 
-/** The views in the order of the browser history. Each view has one entry. The entry of the form has no state. */
-const VIEW_ORDER: readonly View[] = ["form", "list", "guide"];
+/** null: the menu goes back to its start. */
+export const switchTreeWords = ({ treeWords }: PlannerState, change: Readonly<Record<string, boolean>> | null): Patch => ({ treeWords: change === null ? {} : { ...treeWords, ...change } });
+
+/** The place of each view in the browser history. The entry of the form has no state. The tree and the guide are both after the list, so only one of them has an entry. */
+const VIEW_PLACE: Readonly<Record<View, number>> = { form: 0, list: 1, tree: 2, guide: 2 };
 
 /** The view of the current history entry. After a reload, the page shows the form, but the entry stays. */
 export const viewOfEntry = (entry: unknown): View => {
   const view = (entry as { view?: unknown } | null)?.view;
-  return VIEW_ORDER.find((known) => known === view) ?? "form";
+  return typeof view === "string" && Object.hasOwn(VIEW_PLACE, view) ? (view as View) : "form";
 };
 
 /**
- * Moves the history to the entry of a view. It makes a new entry only for a later view, so the history does not become longer.
+ * Moves the history to the entry of a view. It makes a new entry only for a later view, and also for the list between the form and that view.
  * True when the browser goes back. That is not immediate: "popstate" comes later.
  */
-export function moveHistory(history: Pick<History, "state" | "pushState" | "go">, view: View): boolean {
-  const steps = VIEW_ORDER.indexOf(view) - VIEW_ORDER.indexOf(viewOfEntry(history.state));
+export function moveHistory(history: Pick<History, "state" | "pushState" | "replaceState" | "go">, view: View): boolean {
+  const now = viewOfEntry(history.state);
+  const steps = VIEW_PLACE[view] - VIEW_PLACE[now];
+  if (steps === 2) history.pushState({ view: "list" }, "");
   if (steps > 0) history.pushState({ view }, "");
   else if (steps < 0) history.go(steps);
+  else if (now !== view) history.replaceState({ view }, "");
   return steps < 0;
 }
 

@@ -7,7 +7,7 @@ import { sampleGuideSchema } from "../guide/sample-guide-schema.js";
 import { ruleProblems, skillRules, type RuleProblem, type SkillRole } from "../blueprint/skill-rules.js";
 import { mapIntent, snapshotIdOf, type Mapped } from "../intent/map.js";
 import { parseBuildIntent } from "../intent/schema.js";
-import { AILMENTS } from "../mechanics/ailments.js";
+import { AILMENTS } from "../mechanics/ailment-names.js";
 import { combinationSkillSchema } from "../mechanics/combination-schema.js";
 import { modifierSet } from "../objects/modifier-schemas.js";
 import { objectSet } from "../objects/schemas.js";

@@ -4,7 +4,8 @@
 // An unknown fact gives "not known", never "no direct link".
 
 import type { WeaponState } from "../rank/weapons.js";
-import { CAUSED_BY, isMinionPart, type Ailment, type SkillFacts, type SkillPart } from "./ailments.js";
+import { CAUSED_BY, isMinionPart, type Ailment } from "./ailment-names.js";
+import type { SkillFacts, SkillPart } from "./ailments.js";
 import type { AilmentUse, EmpowerEntry, GloryAction, GloryEntry, NameEntry, TypeCondition } from "./reviewed-lists.js";
 
 export type LinkRule = "L1" | "L2" | "L3" | "L4";
