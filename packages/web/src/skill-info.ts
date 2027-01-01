@@ -3,7 +3,7 @@
 import type { makeFilters } from "../../data/src/blueprint/filters.js";
 import { ailmentOf, buildMatchSource } from "../../data/src/blueprint/rules.js";
 import { BUILD_TAGS } from "../../data/src/build-tags/definitions.js";
-import { AILMENTS, type Ailment } from "../../data/src/mechanics/ailments.js";
+import { AILMENTS, type Ailment } from "../../data/src/mechanics/ailment-names.js";
 import type { Combination, Link } from "../../data/src/mechanics/combinations.js";
 import { weaponTextOf, withoutLinkMarks, type PreviewData, type WeaponText } from "../../data/src/preview/browser.js";
 import { hasTriggeredPart, hidesUnstatedWeaponNeed, isTriggeredSkill, skillNeeds, skillSourceWays, UNSTATED_WEAPON_NEED } from "../../data/src/rank/needs.js";

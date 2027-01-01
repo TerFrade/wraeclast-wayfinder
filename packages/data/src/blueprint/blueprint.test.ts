@@ -79,6 +79,7 @@ function make(changes: Record<string, unknown> = {}): { intent: BuildIntent; bp:
 
 /** Each input field has a value, and each list has an item. */
 const full = {
+  schemaVersion: "4.2b.1",
   exampleOnly: false,
   gamePatch: "1.0.0",
   character: { class: { mode: "must_use", requestedName: "Ranger" }, ascendancy: { mode: "must_not_use", requestedName: "Deadeye" } },
@@ -89,6 +90,8 @@ const full = {
   hardRequirements: [rule("Projectile", ["skills", "passives"])],
   exclusions: [rule("Minions")],
   preferences: [{ mechanic: "Chaining", weight: "high" }],
+  defences: { main: "Evasion", second: "Block" },
+  lockedPassives: [4850, 17303],
   playstyle: { manualCombatActionLimit: 0, preferSimpleRotation: true, clearFocus: "high", bossFocus: "medium", defensivePreference: "defensive" },
   campaign: { scope: "endgame_only", generateMilestones: false, allowTemporaryBridgeSetup: false },
   playerDescription: "My text.",
@@ -143,7 +146,7 @@ describe("each input field", () => {
   it("keeps each value that the player entered", () => {
     const { bp } = make(full);
     const text = formatBlueprint(bp);
-    for (const v of ["1.0.0", "Ranger", "Deadeye", "Bow", "Lightning Arrow", "gem", "Spark", "Arc", "Projectile", "skills, passives", "Minions", "Chaining", "high, 4 points", "defensive", "endgame_only", "My text."]) expect(text, v).toContain(v);
+    for (const v of ["1.0.0", "Ranger", "Deadeye", "Bow", "Lightning Arrow", "gem", "Spark", "Arc", "Projectile", "skills, passives", "Minions", "Chaining", "high, 4 points", "Evasion", "Block", "4850", "17303", "defensive", "endgame_only", "My text."]) expect(text, v).toContain(v);
   });
 });
 
@@ -152,7 +155,7 @@ describe("states", () => {
 
   it("says not given for each empty field", () => {
     const { bp } = make();
-    for (const e of [bp.file.exampleOnly, bp.file.gamePatch, bp.character.class, bp.character.ascendancy, bp.weapon, bp.unarmed, bp.mainSkill, bp.mainSkill.sourceType, bp.likedSkills, bp.hardRequirements, bp.exclusions, bp.preferences, bp.playstyle.manualCombatActionLimit, bp.playerDescription]) expect(e.state).toBe("not given");
+    for (const e of [bp.file.exampleOnly, bp.file.gamePatch, bp.character.class, bp.character.ascendancy, bp.weapon, bp.unarmed, bp.mainSkill, bp.mainSkill.sourceType, bp.likedSkills, bp.hardRequirements, bp.exclusions, bp.preferences, bp.defences.main, bp.defences.second, bp.lockedPassives, bp.playstyle.manualCombatActionLimit, bp.playerDescription]) expect(e.state).toBe("not given");
     // A value of no or 0 is a value.
     expect(bp.playstyle.preferSimpleRotation.state).toBe("not used yet");
   });
@@ -164,6 +167,15 @@ describe("states", () => {
     expect(bp.exclusions.items[0]!.reason).not.toBeNull();
     expect([bp.character.class.state, bp.character.ascendancy.state, bp.unarmed.state, bp.likedSkills.state]).toEqual(["not used yet", "not used yet", "not used yet", "not used yet"]);
     expect(bp.hardRequirements.items[0]!.scope.note).toContain("Only the part");
+  });
+
+  it("shows the defences and the locked passives, and says that the skill list does not use them", () => {
+    const { bp } = make(full);
+    expect([bp.defences.main, bp.defences.second].map(({ value, state }) => [value, state])).toEqual([["Evasion", "not used yet"], ["Block", "not used yet"]]);
+    expect(bp.lockedPassives).toMatchObject({ value: [4850, 17303], state: "not used yet" });
+    // null is a choice of its own, but it gives nothing to apply.
+    const open = make({ schemaVersion: "4.2b.1", defences: { main: null, second: null }, lockedPassives: [] }).bp;
+    expect([open.defences.main.state, open.defences.second.state, open.lockedPassives.state]).toEqual(["not given", "not given", "not given"]);
   });
 
   it("does not apply an excluded weapon", () => {
@@ -399,7 +411,7 @@ describe("output", () => {
       execFileSync(process.execPath, ["--import", "tsx", join(here, "blueprint-cli.ts"), "--file", join(fixtures, "lightning-bow.json"), "--allow-unverified", ...args], { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const json = run("--json");
     expect(run("--json")).toBe(json);
-    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.1c.4");
+    expect((JSON.parse(json) as Blueprint).blueprintSchemaVersion).toBe("4.2b.1");
     expect(run()).toContain('Weapon: "Bow" (must use) -> Bows [ID Bow] [used]');
     expect(() => run("--tpo")).toThrow(/Unknown option: --tpo/);
   }, 120_000);

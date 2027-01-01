@@ -179,6 +179,15 @@ end
 local ITEM_HEADERS = {}
 for _, name in ipairs({ "Base ID", "Implicits", "Item Level", "LevelReq", "Limited to", "Prefix", "Quality", "Rare Name Word IDs", "Rune", "Sockets", "Suffix", "Unique ID", "UniqueID" }) do ITEM_HEADERS[name] = true end
 
+local function unreadLines(node)
+	local unread = {}
+	for index, line in ipairs(node.sd or {}) do
+		local mod = node.mods and node.mods[index]
+		if not mod or not mod.list or mod.extra then table.insert(unread, line) end
+	end
+	return unread
+end
+
 -- The second check: the text that PoB does not fully understand.
 local function readTexts()
 	local texts = {}
@@ -198,10 +207,7 @@ local function readTexts()
 		end
 	end
 	for _, node in pairs(build.spec.allocNodes) do
-		for index, line in ipairs(node.sd or {}) do
-			local mod = node.mods and node.mods[index]
-			if not mod or not mod.list or mod.extra then add("passive " .. node.dn, line) end
-		end
+		for _, line in ipairs(unreadLines(node)) do add("passive " .. node.dn, line) end
 	end
 	table.sort(texts, function(a, b) return a.source .. a.line < b.source .. b.line end)
 	return texts
@@ -267,6 +273,21 @@ end
 function methods.calculate(input)
 	loadBuildFromXML(buildXml(input), "setup")
 	return readResult()
+end
+
+-- Adds one passive node at a time to the same setup, with the function that PoB uses to compare nodes. The tree of the setup does not change.
+function methods.comparePassives(input)
+	loadBuildFromXML(buildXml(input), "setup")
+	local result = readResult()
+	local calculate = build.calcsTab:GetMiscCalculator()
+	local skill = build.calcsTab.mainEnv.player.mainSkill
+	result.nodes = {}
+	for _, id in ipairs(input.nodeIds) do
+		local node = build.spec.nodes[id]
+		if not node then error("PoB does not know the passive node " .. id .. ".", 0) end
+		table.insert(result.nodes, { id = id, name = node.dn, unread = unreadLines(node), values = readValues({ player = { output = calculate({ addNodes = { [node] = true } }) } }, skill) })
+	end
+	return result
 end
 
 -- The group with the skill to calculate. With two groups, the result would not say which one it shows.

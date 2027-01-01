@@ -1,10 +1,18 @@
-// Makes the tree of one class and one ascendancy from the page file: the replacements, the visible nodes, the connections and the lines.
+// Makes the tree of one class and one ascendancy from the page file: the replacements, the visible nodes, the connections and the lines. It also makes the tree that all classes share.
 // It has no file access, so the page and a Web Worker can use it.
 import type { TreeData, TreeDataNode, TreeReplacement } from "./schema.js";
 
 export interface TreeNode extends TreeDataNode {
   /** The ID of the replacement, or the same as "id". The field "id" is always the ID of the place. */
   contentId: number;
+  /** Only on a tree without a class: the classes have different nodes at this place. The fields of the node then have only what all of them have, and "stats" is empty. */
+  classNodes?: readonly ClassNode[];
+}
+
+/** One of the nodes at a place that depends on the class. */
+export interface ClassNode extends Pick<TreeDataNode, "name" | "stats" | "kind"> {
+  contentId: number;
+  classes: readonly string[];
 }
 
 export interface TreeArc {
@@ -23,12 +31,8 @@ export interface TreeLine {
   arc?: TreeArc;
 }
 
-export interface PassiveTree {
-  className: string;
-  ascendancyId: string | null;
-  start: number;
-  /** null: no ascendancy is selected. */
-  ascendancyStart: number | null;
+/** The parts of a tree that the page draws. The rules of a character need a PassiveTree. */
+export interface SharedTree {
   nodes: ReadonlyMap<number, TreeNode>;
   /** The connections inside the main tree and inside the ascendancy. */
   neighbours: ReadonlyMap<number, readonly number[]>;
@@ -37,6 +41,14 @@ export interface PassiveTree {
   /** The lines that the page draws. */
   lines: readonly TreeLine[];
   bounds: { left: number; top: number; right: number; bottom: number };
+}
+
+export interface PassiveTree extends SharedTree {
+  className: string;
+  ascendancyId: string | null;
+  start: number;
+  /** null: no ascendancy is selected. */
+  ascendancyStart: number | null;
 }
 
 const FULL_TURN = 2 * Math.PI;
@@ -53,7 +65,7 @@ function arcBetween(from: { x: number; y: number }, to: { x: number; y: number }
   return { x, y, radius: Math.hypot(from.x - x, from.y - y), start, end: start + sweep };
 }
 
-function boundsOf(points: Iterable<{ x: number; y: number }>): PassiveTree["bounds"] {
+function boundsOf(points: Iterable<{ x: number; y: number }>): SharedTree["bounds"] {
   const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (const { x, y } of points) {
     bounds.left = Math.min(bounds.left, x);
@@ -83,6 +95,47 @@ export function passiveTree(data: TreeData, className: string, ascendancyId: str
     return [node.id, { ...node, ...content, ...at, contentId }];
   }));
 
+  const ascendancyStart = [...nodes.values()].find(({ kind }) => kind === "ascendancyStart")?.id ?? null;
+  return { className, ascendancyId, start: ownClass.start, ascendancyStart, ...connected(data, nodes, move) };
+}
+
+/**
+ * The main tree without a class (decision 24). It has no start, so no rule can use it.
+ * A place where at least one class has a different node has all of these nodes. The tree does not select one of them.
+ */
+export function sharedTree(data: TreeData): SharedTree {
+  const replaced = new Map<number, Map<string, TreeReplacement>>();
+  for (const { name, replacements } of data.classes)
+    for (const one of replacements) replaced.set(one.place, (replaced.get(one.place) ?? new Map<string, TreeReplacement>()).set(name, one));
+  const nodes = new Map(data.nodes.filter(({ ascendancyId, lock }) => ascendancyId === undefined && lock?.ascendancyId === undefined).map((node): [number, TreeNode] => {
+    const others = replaced.get(node.id);
+    if (others === undefined) return [node.id, { ...node, contentId: node.id }];
+    const found = new Map<number, ClassNode & { icon?: number | undefined; classes: string[] }>();
+    for (const { name } of data.classes) {
+      const { id, name: title, stats, kind, icon } = others.get(name) ?? node;
+      const known = found.get(id);
+      if (known === undefined) found.set(id, { contentId: id, name: title, stats, kind, icon, classes: [name] });
+      else known.classes.push(name);
+    }
+    const all = [...found.values()];
+    const [first] = all;
+    const same = (key: "kind" | "icon"): boolean => all.every((one) => one[key] === first![key]);
+    const { icon: _icon, options: _options, ...place } = node;
+    return [node.id, {
+      ...place,
+      name: [...new Set(all.map((one) => one.name))].join(" or "),
+      stats: [],
+      kind: same("kind") ? first!.kind : "small",
+      ...(same("icon") && first!.icon !== undefined ? { icon: first!.icon } : {}),
+      contentId: node.id,
+      classNodes: all.map(({ icon: _own, ...one }) => one),
+    }];
+  }));
+  return connected(data, nodes, { x: 0, y: 0 });
+}
+
+/** The connections and the lines between the nodes. "move": how far the ascendancy moved. */
+function connected(data: TreeData, nodes: ReadonlyMap<number, TreeNode>, move: { x: number; y: number }): SharedTree {
   const neighbours = new Map([...nodes.keys()].map((id): [number, number[]] => [id, []]));
   const otherEntries = new Map<number, number[]>();
   const lines: TreeLine[] = [];
@@ -101,6 +154,5 @@ export function passiveTree(data: TreeData, className: string, ascendancyId: str
     const moved = from.ascendancyId === undefined ? centre : centre && ([centre[0] - move.x, centre[1] - move.y] as const);
     lines.push({ from, to, ...(moved === undefined ? {} : { arc: arcBetween(from, to, moved) }) });
   }
-  const ascendancyStart = [...nodes.values()].find(({ kind }) => kind === "ascendancyStart")?.id ?? null;
-  return { className, ascendancyId, start: ownClass.start, ascendancyStart, nodes, neighbours, otherEntries, lines, bounds: boundsOf(nodes.values()) };
+  return { nodes, neighbours, otherEntries, lines, bounds: boundsOf(nodes.values()) };
 }

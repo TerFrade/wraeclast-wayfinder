@@ -1,6 +1,6 @@
 // The form of the combination facts in the prepared page data. The types are in ailments.ts, reviewed-lists.ts and combinations.ts.
 import { z } from "zod";
-import { AILMENTS, DAMAGE_TYPES } from "./ailments.js";
+import { AILMENTS, DAMAGE_TYPES } from "./ailment-names.js";
 import type { CombinationSkill } from "./combinations.js";
 
 const text = z.string();

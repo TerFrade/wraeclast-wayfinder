@@ -2,11 +2,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildObjects } from "../objects/build.js";
 import { loadSnapshotSet, readSnapshotJson, readSnapshotSetFile } from "../set.js";
+import { checkLocks } from "./locks.js";
 import { loadTree, readTreeArt, type LoadedTree } from "./load.js";
 import { PAIRS_WITHOUT_PLACE, readTree, type OfferedCharacters, type TreeArt } from "./read.js";
 import { checkAllocation, reachableFrom } from "./rules.js";
 import { TREE_DATA_VERSION, treeDataSchema, type TreeData, type TreeNodeKind } from "./schema.js";
-import { passiveTree, type PassiveTree } from "./tree.js";
+import { passiveTree, sharedTree, type PassiveTree } from "./tree.js";
 
 interface RawNode { name: string; stats: string[]; x: number; y: number; group: number; orbit: number; out: string[]; ascendancyId?: string; isMastery?: boolean; unlockConstraint?: { nodes: number[]; ascendancy?: string } }
 interface RawTree { nodes: Record<string, RawNode>; groups: Record<string, { x: number; y: number }>; skillOverrides: Record<string, { name: string; stats: string[] }>; classes: { name: string; overridePairs: Record<string, number>; ascendancies: { id: string; overridePairs: Record<string, number> }[] }[] }
@@ -115,6 +116,34 @@ describe("the tree of a character", () => {
       expect(locked.some((node) => tree.nodes.has(node.id))).toBe(false);
       for (const { from, to } of tree.lines) expect(tree.nodes.has(from.id) && tree.nodes.has(to.id)).toBe(true);
     }
+  });
+});
+
+describe("the tree without a class", () => {
+  it("has the main tree, and each node of each class at the 156 places that differ", () => {
+    const shared = sharedTree(data);
+    const trees = data.classes.map(({ name }) => passiveTree(data, name, null));
+    let different = 0;
+    expect([...shared.nodes.keys()]).toEqual([...trees[0]!.nodes.keys()]);
+    for (const node of shared.nodes.values()) {
+      const own = trees.map((tree) => ({ className: tree.className, node: tree.nodes.get(node.id)! }));
+      const ids = new Set(own.map((one) => one.node.contentId));
+      if (ids.size === 1) {
+        // The same node as each class has.
+        expect(node.classNodes).toBeUndefined();
+        for (const one of own) expect(one.node).toEqual(node);
+        continue;
+      }
+      different += 1;
+      expect(node.stats).toEqual([]);
+      expect(node.classNodes!.map(({ contentId }) => contentId).sort()).toEqual([...ids].sort());
+      for (const { className, node: { contentId, name, stats, kind } } of own) expect(node.classNodes!.filter(({ classes }) => classes.includes(className))).toMatchObject([{ contentId, name, stats, kind }]);
+      expect(node.name.split(" or ")).toEqual([...new Set(node.classNodes!.map(({ name }) => name))]);
+    }
+    expect(different).toBe(156);
+    expect(shared.lines).toHaveLength(trees[0]!.lines.length);
+    expect(shared.bounds).toEqual(trees[0]!.bounds);
+    expect(shared).not.toHaveProperty("start");
   });
 });
 
@@ -275,5 +304,40 @@ describe("an invalid reference", () => {
     expect(() => read((tree) => { delete tree.skillOverrides["20051"]; })).toThrow("the node 635 names the replacement 20051");
     expect(() => read((tree) => { (tree.nodes["1755"] as RawNode & { connections: { orbitX: number }[] }).connections[0]!.orbitX += 50; })).toThrow("the line from 1755 to 18845 is not an arc around its centre.");
     expect(() => read(() => undefined, { ...art(), icons: { file: "icons.webp", frames: {} } })).toThrow('but icons.webp does not have it.');
+  });
+});
+
+describe("the check of the locks with the pinned tree", () => {
+  const character = { passive: 123, ascendancy: 8 };
+  const idsOf = (tree: PassiveTree, names: readonly string[]): number[] => names.map((name) => [...tree.nodes.values()].find((node) => node.name === name)!.contentId);
+
+  it("finds a common route for five notables and a keystone, and a place farther than the points", () => {
+    const tree = passiveTree(data, "Sorceress", "Sorceress1");
+    const main = [...tree.nodes.values()].filter(({ kind, ascendancyId, lock }) => (kind === "notable" || kind === "keystone") && ascendancyId === undefined && lock === undefined);
+    const all = checkLocks(data, tree, main.map(({ contentId }) => contentId), character);
+    expect(all.places.every(({ distance }) => distance !== null && distance.points > 0)).toBe(true);
+    // The shortest path to Viridi's Will goes through nodes that have a lock of the game.
+    expect(all.places.filter(({ distance }) => distance!.atLeast).map(({ name }) => name)).toEqual(["Viridi's Will"]);
+    const near = all.places.filter(({ distance }) => !distance!.atLeast).sort((a, b) => a.distance!.points - b.distance!.points || a.id - b.id);
+    expect(checkLocks(data, tree, near.slice(0, 6).map(({ id }) => id), character)).toMatchObject({ answer: "possible", reasons: [] });
+    const far = near.at(-1)!;
+    expect(checkLocks(data, tree, [far.id], { ...character, passive: far.distance!.points }).answer).toBe("possible");
+    expect(checkLocks(data, tree, [far.id], { ...character, passive: far.distance!.points - 1 }).answer).toBe("not possible");
+  });
+
+  it("refuses two nodes that need different options of Lessons in War", () => {
+    const tree = passiveTree(data, "Duelist", "Duelist1");
+    const [first, second] = idsOf(tree, ["Avalanche", "Deadly Current"]) as [number, number];
+    expect(checkLocks(data, tree, [first], character).answer).toBe("possible");
+    expect(checkLocks(data, tree, [first, second], character)).toMatchObject({ answer: "not possible", reasons: [{ locks: [first, second] }] });
+  });
+
+  it("keeps a lock after a change of the class, and says that the new tree does not have it", () => {
+    const huntress = passiveTree(data, "Huntress", null);
+    const ranger = passiveTree(data, "Ranger", null);
+    // The Huntress has a different node at the place of Eagle Eye.
+    const [own] = idsOf(huntress, ["Reflex Action"]) as [number];
+    expect(checkLocks(data, huntress, [own], character).places[0]!.node).toMatchObject({ name: "Reflex Action" });
+    expect(checkLocks(data, ranger, [own], character)).toMatchObject({ answer: "not possible", reasons: [{ text: "Reflex Action is not on the tree of Ranger.", locks: [own] }], places: [{ id: own, name: "Reflex Action", node: null, distance: null }] });
   });
 });

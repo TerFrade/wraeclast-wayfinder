@@ -107,8 +107,18 @@ export function areaMeaning(skill: SkillRecord, gemLevel: number, stat: string):
   return texts[stat]?.match(/^(.+) is [\d.]+ metres?$/)?.[1] ?? null;
 }
 
+/** The values of the setup with one more passive node. unread: the lines of the node that PoB does not read completely. */
+export interface AddedPassive {
+  id: number;
+  name: string;
+  unread: string[];
+  values: SetupValues;
+}
+
 export interface Adapter {
   calculate: (input: SetupInput) => Promise<SetupResult>;
+  /** Adds each passive node alone to the same setup. It is only for the check of the passive tree (docs/phases/04.2b-brief.md, task 6), so it gives an error and not a partial result. */
+  comparePassives: (input: SetupInput, nodeIds: readonly number[]) => Promise<{ before: SetupValues; nodes: AddedPassive[] }>;
   /** Reads the passives and the skills of a .build file with the import of PoB. The input gives the skill to calculate, its supports for the report, and all other values. */
   calculateBuildFile: (input: SetupInput, file: string) => Promise<{ result: SetupResult; imported: FileImport | null }>;
   /** Loads an exported PoB file with its items, jewels and passives. The input gives the skill to calculate, the enemy, the resistance penalty and the extra lines. */
@@ -196,7 +206,7 @@ export function createAdapter(set: LoadedSnapshotSet, engine: Pick<Engine, "requ
   };
 
   /** file: the text of a file, and the options for it. ownItems: the file has its own items. */
-  const ask = async (method: string, input: SetupInput, skill: Part, supports: readonly Part[], extra: Record<string, SettingValue> = {}, file?: { text: string; ownItems: boolean; options?: XmlOptions & { without?: string } }): Promise<PobAnswer> => {
+  const ask = async (method: string, input: SetupInput, skill: Part, supports: readonly Part[], extra: Record<string, SettingValue> = {}, file?: { text: string; ownItems: boolean; options?: XmlOptions & { without?: string } }, nodeIds?: readonly number[]): Promise<PobAnswer> => {
     const answer = (await engine.request(method, {
       characterClass: input.characterClass,
       characterLevel: input.characterLevel,
@@ -205,6 +215,7 @@ export function createAdapter(set: LoadedSnapshotSet, engine: Pick<Engine, "requ
       modifierLines: input.modifierLines,
       settings: { ...FIXED_SETTINGS, enemyIsBoss: input.enemy.type, enemyLevel: input.enemy.level, resistancePenalty: input.resistancePenalty, ...extra },
       ...(file === undefined ? {} : { file: file.text, skillId: skill.skillId, ...file.options }),
+      ...(nodeIds === undefined ? {} : { nodeIds }),
     })) as PobAnswer;
     // PoB must calculate the setup that we asked for, with settings that we know.
     const wrong = (what: string, value: unknown, expected: unknown): void => {
@@ -286,6 +297,14 @@ export function createAdapter(set: LoadedSnapshotSet, engine: Pick<Engine, "requ
       } catch (error) {
         return failed(input, SETUP_ASSUMPTIONS, error);
       }
+    },
+    comparePassives: async (raw, nodeIds) => {
+      const { input, skill, supports } = prepare(raw);
+      const answer = (await ask("comparePassives", input, skill, supports, {}, undefined, nodeIds)) as PobAnswer & { nodes: (Omit<AddedPassive, "values" | "unread"> & { unread: unknown; values: PobAnswer["values"] })[] };
+      if (answer.disabled !== undefined) throw new Error(`PoB does not calculate the skill: ${answer.disabled}.`);
+      const read = (values: PobAnswer["values"]): SetupValues => readValues({ ...answer, values }, skill.skill, input.skill.gemLevel);
+      // Lua gives an empty list and an empty table the same form.
+      return { before: read(answer.values), nodes: answer.nodes.map(({ unread, values, ...node }) => ({ ...node, unread: Array.isArray(unread) ? (unread as string[]) : [], values: read(values) })) };
     },
     calculateBuildFile: async (raw, file) => {
       const { input, skill, supports } = prepare(raw);

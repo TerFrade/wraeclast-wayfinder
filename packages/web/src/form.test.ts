@@ -58,6 +58,14 @@ describe("the build form", () => {
     expect(parseBuildIntent(input)).toMatchObject({ ok: false, errors: [{ path: "preferences[0].mechanic" }] });
   });
 
+  it("sends the defences and the locks, also when the player selected none", () => {
+    expect(toBuildIntent(initialChoices)).toMatchObject({ schemaVersion: "4.2b.1", defences: { main: null, second: null }, lockedPassives: [] });
+    const input = toBuildIntent({ ...initialChoices, secondDefence: "Block", locks: [{ id: 18684, name: "Avatar of Fire" }] });
+    expect(input.defences).toEqual({ main: null, second: "Block" });
+    expect(input.lockedPassives).toEqual([18684]);
+    expect(parseBuildIntent(input).ok).toBe(true);
+  });
+
   it("preserves character choices and keeps required skills separate from interests", () => {
     const input = toBuildIntent({
       ...initialChoices,

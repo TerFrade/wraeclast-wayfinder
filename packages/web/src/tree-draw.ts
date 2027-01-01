@@ -1,6 +1,6 @@
-// Draws the passive tree on a canvas. It draws only the parts in the view.
+// Draws the passive tree on a canvas. It draws only the parts in the view. tree-picture.ts calls it for a prepared picture, not for each movement.
 import type { ArtFrame, TreeData, TreePicture } from "../../data/src/tree/schema.js";
-import type { PassiveTree, TreeLine, TreeNode } from "../../data/src/tree/tree.js";
+import type { SharedTree, TreeLine, TreeNode } from "../../data/src/tree/tree.js";
 import type { TreeCamera, ViewSize } from "./tree-camera.js";
 import { playerNodes, radiusOf, shapeOf, type NodeShape } from "./tree-nodes.js";
 
@@ -39,7 +39,6 @@ export interface TreeScene {
   /** From the back to the front. The lines are between the pictures and the circle. */
   picture: Sprite | undefined;
   circle: Sprite;
-  background: string;
   masteries: readonly SceneNode[];
   mainLines: readonly SceneLine[];
   ascendancyLines: readonly SceneLine[];
@@ -50,19 +49,23 @@ export interface TreeScene {
   dots: Dots;
 }
 
-interface Ring {
+export interface Ring {
   x: number;
   y: number;
   radius: number;
 }
 
-/** The results of the search. The page dims the other nodes. */
+/** The nodes that the page marks: the results of the search, or the nodes that help the build. The page dims the other nodes. */
 export interface TreeMarks {
-  ids: ReadonlySet<number>;
+  /** undefined: only rings, and no node is dim. */
+  ids: ReadonlySet<number> | undefined;
   dots: Dots;
-  /** A result has a ring around it, so that the mark is not only a difference of colour. After a selection, only the selected node has a ring. */
+  /** A marked node has a ring around it, so that the mark is not only a difference of colour. After a selection in a search, only the selected node has a ring. */
   rings: readonly Ring[];
-  selected: Ring | undefined;
+  /** Only for the nodes that help the build: the nodes with a weaker mark. The rings are then only on the art, because more than 1,000 rings hide a small tree. */
+  weak?: { dots: Dots; rings: readonly Ring[] };
+  /** The nodes that the player locked. */
+  locked: readonly Ring[];
   /** The picture from ringArt(). */
   art: CanvasImageSource;
 }
@@ -84,6 +87,14 @@ const SELECTED_RADIUS = 13;
 const SELECTED_WIDTH = 4;
 /** The ring of a selected node, as a part of the radius of the node. */
 const SELECTED_SIZE = 1.4;
+const LOCKED_COLOUR = "#fff1d6";
+const LOCKED_RADIUS = 9;
+const LOCKED_WIDTH = 3;
+const LOCKED_SIZE = 1.2;
+/** The rings of the nodes that help the build. */
+const ANSWER_WIDTH = 1.5;
+/** How clear a weaker mark is. */
+const WEAK = 0.5;
 /** How much of a node stays visible when it is not a result. */
 const DIMMED = 0.3;
 
@@ -94,7 +105,8 @@ const DOTS: Readonly<Record<NodeShape, { radius: number; colour: string }>> = {
   jewel: { radius: 62, colour: "#80a8c8" },
 };
 
-const dotsOf = (nodes: readonly TreeNode[]): Dots =>
+/** ownColour: one colour for all kinds. */
+const dotsOf = (nodes: readonly TreeNode[], ownColour?: string): Dots =>
   Object.entries(DOTS).map(([shape, { radius, colour }]) => {
     const path = new Path2D();
     for (const node of nodes) {
@@ -103,7 +115,7 @@ const dotsOf = (nodes: readonly TreeNode[]): Dots =>
       path.moveTo(node.x + radius, node.y);
       path.arc(node.x, node.y, radius, 0, 2 * Math.PI);
     }
-    return { colour, path };
+    return { colour: ownColour ?? colour, path };
   });
 
 const ringOf = (node: TreeNode, size: number): Ring => ({ x: node.x, y: node.y, radius: radiusOf(node) * size });
@@ -117,12 +129,27 @@ export function selectedReach(node: TreeNode, zoom: number): number {
   return (radius + width) * zoom;
 }
 
-export const treeMarks = (results: readonly TreeNode[], selected: TreeNode | undefined, art: CanvasImageSource): TreeMarks => ({
+/** The ring of the selected node. It is not a part of the marks, so a new selection does not change the prepared picture of the answers. */
+export const selectedMark = (node: TreeNode): Ring => ringOf(node, SELECTED_SIZE);
+
+export const treeMarks = (results: readonly TreeNode[], hasSelected: boolean, art: CanvasImageSource, locked: readonly TreeNode[] = []): TreeMarks => ({
   ids: new Set(results.map(({ id }) => id)),
   dots: dotsOf(results),
-  rings: selected === undefined ? results.map((node) => ringOf(node, 1.2)) : [],
-  selected: selected && ringOf(selected, SELECTED_SIZE),
+  rings: hasSelected ? [] : results.map((node) => ringOf(node, 1.2)),
+  locked: locked.map((node) => ringOf(node, LOCKED_SIZE)),
   art,
+});
+
+/** The marks without a search and without an answer to show: only the locked nodes have a ring. */
+export const ringMarks = (art: CanvasImageSource, locked: readonly TreeNode[]): TreeMarks => ({ ...treeMarks([], false, art, locked), ids: undefined });
+
+/** The marks without a search. The nodes that work have a clear mark, and the nodes that work sometimes or with one more thing have a weaker mark. */
+export const answerMarks = (clear: readonly TreeNode[], weak: readonly TreeNode[], art: CanvasImageSource, locked: readonly TreeNode[] = []): TreeMarks => ({
+  ...treeMarks([], false, art, locked),
+  ids: new Set([...clear, ...weak].map(({ id }) => id)),
+  dots: dotsOf(clear, RING_COLOUR),
+  rings: clear.map((node) => ringOf(node, 1.2)),
+  weak: { dots: dotsOf(weak, RING_COLOUR), rings: weak.map((node) => ringOf(node, 1.2)) },
 });
 
 /** The rings in the picture. Each number is the width of the line for a radius of 1. */
@@ -194,7 +221,7 @@ function addLine(path: CanvasPath, { from, to, arc }: TreeLine): void {
   }
 }
 
-export function treeScene(tree: PassiveTree, { art }: TreeData, picture: TreePicture | undefined): TreeScene {
+export function treeScene(tree: SharedTree, { art }: TreeData, picture: TreePicture | undefined): TreeScene {
   const spriteAt = (x: number, y: number, file: string, frame: ArtFrame): Sprite => {
     const [width, height] = [frame[2] * art.unitsPerPixel, frame[3] * art.unitsPerPixel];
     return { file, frame, x: x - width / 2, y: y - height / 2, width, height };
@@ -219,7 +246,6 @@ export function treeScene(tree: PassiveTree, { art }: TreeData, picture: TreePic
   return {
     picture: picture && spriteAt(0, 0, picture.file, picture.frame),
     circle: spriteAt(0, 0, art.circle.file, art.circle.frame),
-    background: art.background,
     masteries,
     mainLines,
     ascendancyLines,
@@ -230,26 +256,51 @@ export function treeScene(tree: PassiveTree, { art }: TreeData, picture: TreePic
   };
 }
 
-/** Draws one image of the tree. marks is for a search with results. A picture that is not loaded is left out. */
-export function drawTree(context: CanvasRenderingContext2D, scene: TreeScene, images: TreeImages, { x, y, zoom }: TreeCamera, { width, height }: ViewSize, pixelRatio: number, marks?: TreeMarks): void {
+/** The background of a part of the view, in CSS pixels. It is one colour: the picture of the game data is almost one colour too, and its edges show when it repeats. */
+export function drawBackground(context: CanvasRenderingContext2D, pixelRatio: number, left: number, top: number, width: number, height: number): void {
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  context.fillStyle = BACKGROUND_COLOUR;
+  context.fillRect(left, top, width, height);
+}
+
+const setTreePosition = (context: CanvasRenderingContext2D, { x, y, zoom }: TreeCamera, { width, height }: ViewSize, pixelRatio: number): void => {
+  const scale = zoom * pixelRatio;
+  context.setTransform(scale, 0, 0, scale, -(x - width / 2 / zoom) * scale, -(y - height / 2 / zoom) * scale);
+};
+
+/** The dark edge keeps the ring clear on the art and on the dots. */
+function strokeRings(context: CanvasRenderingContext2D, rings: readonly Ring[], ringColour: string, width: number): void {
+  context.beginPath();
+  for (const ring of rings) {
+    context.moveTo(ring.x + ring.radius, ring.y);
+    context.arc(ring.x, ring.y, ring.radius, 0, 2 * Math.PI);
+  }
+  for (const [colour, lineWidth] of [[BACKGROUND_COLOUR, width * 2], [ringColour, width]] as const) {
+    context.strokeStyle = colour;
+    context.lineWidth = lineWidth;
+    context.stroke();
+  }
+}
+
+/** The ring of the selected node, over the prepared picture. */
+export function drawSelected(context: CanvasRenderingContext2D, ring: Ring, camera: TreeCamera, size: ViewSize, pixelRatio: number): void {
+  setTreePosition(context, camera, size, pixelRatio);
+  const { radius, width } = selectedRing(ring.radius, camera.zoom);
+  strokeRings(context, [{ ...ring, radius }], SELECTED_COLOUR, width);
+}
+
+/** Draws one image of the tree without a background. marks is undefined while nothing is marked. A picture that is not loaded is left out. */
+export function drawTree(context: CanvasRenderingContext2D, scene: TreeScene, images: TreeImages, camera: TreeCamera, size: ViewSize, pixelRatio: number, marks?: TreeMarks): void {
+  const { x, y, zoom } = camera;
+  const { width, height } = size;
   const left = x - width / 2 / zoom;
   const top = y - height / 2 / zoom;
   const right = left + width / zoom;
   const bottom = top + height / zoom;
   const detailed = zoom >= DETAIL_ZOOM;
 
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.fillStyle = BACKGROUND_COLOUR;
-  context.fillRect(0, 0, width, height);
-  const background = images.get(scene.background);
-  const pattern = background && context.createPattern(background, "repeat");
-  if (pattern) {
-    context.fillStyle = pattern;
-    context.fillRect(0, 0, width, height);
-  }
-
   const scale = zoom * pixelRatio;
-  context.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+  setTreePosition(context, camera, size, pixelRatio);
   context.imageSmoothingQuality = "medium";
   const drawSprite = ({ file, frame, x: spriteX, y: spriteY, width: spriteWidth, height: spriteHeight }: Sprite): void => {
     const image = images.get(file);
@@ -257,14 +308,15 @@ export function drawTree(context: CanvasRenderingContext2D, scene: TreeScene, im
     context.drawImage(image, frame[0], frame[1], frame[2], frame[3], spriteX, spriteY, spriteWidth, spriteHeight);
   };
   const isVisible = (at: { x: number; y: number }, edge: number): boolean => at.x >= left - edge && at.x <= right + edge && at.y >= top - edge && at.y <= bottom + edge;
+  const ids = marks?.ids;
   const drawNodes = (nodes: readonly SceneNode[], edge: number): void => {
     // The dim nodes come first, so that the canvas changes its state only two times.
-    if (marks) {
+    if (ids) {
       context.globalAlpha = DIMMED;
-      for (const node of nodes) if (isVisible(node, edge) && !marks.ids.has(node.id)) for (const sprite of node.sprites) drawSprite(sprite);
+      for (const node of nodes) if (isVisible(node, edge) && !ids.has(node.id)) for (const sprite of node.sprites) drawSprite(sprite);
       context.globalAlpha = 1;
     }
-    for (const node of nodes) if (isVisible(node, edge) && (marks === undefined || marks.ids.has(node.id))) for (const sprite of node.sprites) drawSprite(sprite);
+    for (const node of nodes) if (isVisible(node, edge) && (ids === undefined || ids.has(node.id))) for (const sprite of node.sprites) drawSprite(sprite);
   };
   const drawDots = (dots: Dots): void => {
     for (const { colour, path } of dots) {
@@ -293,30 +345,33 @@ export function drawTree(context: CanvasRenderingContext2D, scene: TreeScene, im
   drawLines(scene.ascendancyLines, scene.allAscendancyLines);
   if (detailed) drawNodes(scene.nodes, NODE_EDGE);
   else {
-    context.globalAlpha = marks === undefined ? 1 : DIMMED;
+    context.globalAlpha = ids === undefined ? 1 : DIMMED;
     drawDots(scene.dots);
     context.globalAlpha = 1;
+    if (marks?.weak) {
+      context.globalAlpha = WEAK;
+      drawDots(marks.weak.dots);
+      context.globalAlpha = 1;
+    }
     if (marks) drawDots(marks.dots);
   }
   if (marks) {
-    const line = Math.max(LINE_WIDTH, RING_WIDTH / zoom);
-    for (const ring of marks.rings) {
-      const radius = Math.max(ring.radius, RING_RADIUS / zoom);
-      const index = ringIndex(line / radius);
-      const half = ((RING_CELL / 2) * radius) / ringRadius(RING_LINES[index]!);
-      if (isVisible(ring, half)) context.drawImage(marks.art, index * RING_CELL, 0, RING_CELL, RING_CELL, ring.x - half, ring.y - half, 2 * half, 2 * half);
-    }
-    if (marks.selected) {
-      const { x: ringX, y: ringY } = marks.selected;
-      const { radius, width } = selectedRing(marks.selected.radius, zoom);
-      context.beginPath();
-      context.arc(ringX, ringY, radius, 0, 2 * Math.PI);
-      // The dark edge keeps the ring clear on the art and on the dots.
-      for (const [colour, lineWidth] of [[BACKGROUND_COLOUR, width * 2], [SELECTED_COLOUR, width]] as const) {
-        context.strokeStyle = colour;
-        context.lineWidth = lineWidth;
-        context.stroke();
+    const drawRings = (rings: readonly Ring[], leastRadius: number, leastWidth: number): void => {
+      const line = Math.max(LINE_WIDTH, leastWidth / zoom);
+      for (const ring of rings) {
+        const radius = Math.max(ring.radius, leastRadius / zoom);
+        const index = ringIndex(line / radius);
+        const half = ((RING_CELL / 2) * radius) / ringRadius(RING_LINES[index]!);
+        if (isVisible(ring, half)) context.drawImage(marks.art, index * RING_CELL, 0, RING_CELL, RING_CELL, ring.x - half, ring.y - half, 2 * half, 2 * half);
       }
+    };
+    if (marks.weak === undefined) drawRings(marks.rings, RING_RADIUS, RING_WIDTH);
+    else if (detailed) {
+      context.globalAlpha = WEAK;
+      drawRings(marks.weak.rings, 0, ANSWER_WIDTH);
+      context.globalAlpha = 1;
+      drawRings(marks.rings, 0, ANSWER_WIDTH);
     }
+    if (marks.locked.length > 0) strokeRings(context, marks.locked.map((ring) => ({ ...ring, radius: Math.max(ring.radius, LOCKED_RADIUS / zoom) })), LOCKED_COLOUR, Math.max(LINE_WIDTH * 1.5, LOCKED_WIDTH / zoom));
   }
 }

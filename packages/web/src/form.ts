@@ -1,4 +1,4 @@
-import { INTENT_SCHEMA_VERSION, type BuildIntent, type WeightLevel } from "../../data/src/intent/schema.js";
+import { INTENT_SCHEMA_VERSION, type BuildIntent, type MainDefence, type SecondDefence, type WeightLevel } from "../../data/src/intent/schema.js";
 
 /** "must" exists only on the page. The build intent keeps such a mechanic in hardRequirements, without a weight. */
 export const MUST = "must";
@@ -20,6 +20,12 @@ export interface BuildChoices {
   preferences: { mechanic: string; weight: PreferenceLevel; source?: "manual" | "skill" }[];
   /** The mechanics that no suggested or required skill can have. A mechanic is never also in preferences. */
   neverUse: string[];
+  /** null: the engine decides. */
+  mainDefence: MainDefence | null;
+  /** null: no second defence. It is never the same as mainDefence. */
+  secondDefence: SecondDefence | null;
+  /** The locked notables and keystones of the passive tree. The ID is that of the node itself ("contentId"), so a change of the class keeps the lock. The name is for a tree without the node. */
+  locks: { id: number; name: string }[];
 }
 
 /** The menu entry for an open choice. The choices hold an empty text for it. */
@@ -36,6 +42,9 @@ export const initialChoices: BuildChoices = {
   offHand: "",
   preferences: [],
   neverUse: [],
+  mainDefence: null,
+  secondDefence: null,
+  locks: [],
 };
 
 export function ascendancyOptions(
@@ -112,6 +121,8 @@ export function toBuildIntent(choices: BuildChoices): BuildIntent {
     preferences: choices.preferences.flatMap(({ mechanic, weight }) =>
       weight === MUST ? [] : [{ mechanic: mechanic.trim(), weight }],
     ),
+    defences: { main: choices.mainDefence, second: choices.secondDefence },
+    lockedPassives: choices.locks.map(({ id }) => id),
     playstyle: {
       manualCombatActionLimit: null,
       preferSimpleRotation: false,

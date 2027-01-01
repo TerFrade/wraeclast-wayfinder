@@ -47,20 +47,22 @@ const skillsOf = (markup: string) =>
   }));
 const acts = samples.flatMap((sample) => sample.acts.map((act) => ({ sampleId: sample.id, act: act.act, record: act })));
 const allSupports = [...new Map(acts.flatMap(({ record }) => record.skills.flatMap(({ supports }) => supports.flatMap(({ first, alternative }) => [first, alternative]))).map((support) => [support.id, support])).values()];
-const every = samples.flatMap(({ id, acts }) => acts.flatMap(({ act }) => (["setup", "tree", "rewards"] as const).map((tab) => ({ sampleId: id, act, tab }))));
+const every = samples.flatMap(({ id, acts }) => acts.flatMap(({ act }) => (["setup", "rewards"] as const).map((tab) => ({ sampleId: id, act, tab }))));
 
 describe("the sample guide", () => {
   it("shows the notice and the heading in each sample, act and tab", () => {
-    expect(every).toHaveLength(12);
+    expect(every).toHaveLength(8);
     for (const guide of every) {
       const markup = view(guide);
+      // The passive tree is step 3.
+      expect(markup).not.toContain(">Tree<");
       expect(markup).toMatch(/<h2 id="view-heading" tabindex="-1"[^>]*>Sample guide<\/h2>/i);
       expect(text(markup)).toContain("This is a sample. It is not your build. It does not use your choices.");
     }
   });
 
   it("shows the way back in the steps, the panel and the bar", () => {
-    for (const tab of ["setup", "tree", "rewards"] as const) {
+    for (const tab of ["setup", "rewards"] as const) {
       const markup = page({ tab });
       expect(markup.match(/<button[^>]*>Back to skills<\/button>/g)).toHaveLength(2);
       expect(markup).toMatch(/<button[^>]*>1\. Your choices<\/button>/);
@@ -73,7 +75,7 @@ describe("the sample guide", () => {
 
   it("gives the state of the three selections with aria-pressed and an icon", () => {
     expect(pressed(view())).toEqual(["Sorceress with Spark", "Skill setup", "Act 1"]);
-    expect(pressed(view({ sampleId: "cyclone", act: 2, tab: "tree" }))).toEqual(["Duelist with Cyclone", "Tree"]);
+    expect(pressed(view({ sampleId: "cyclone", act: 2, tab: "rewards" }))).toEqual(["Duelist with Cyclone", "Campaign rewards", "Act 1"]);
     for (const name of ["Sample", "Part of the guide", "Act"]) expect(view()).toContain(`role="group" aria-label="${name}"`);
   });
 
@@ -220,16 +222,6 @@ describe("the sample guide", () => {
     expect(second).not.toContain("New supports");
     expect(second).not.toContain("is temporary");
     for (const act of [1, 2]) expect(text(view({ sampleId: "spark", act }))).not.toContain("temporary");
-  });
-
-  it("shows the notice of the tree in the tab Tree, and no act buttons", () => {
-    const markup = view({ tab: "tree" });
-    expect(text(markup)).toContain("This is the full passive tree. It shows no recommended route yet.");
-    expect(text(markup)).toContain("The passive tree loads.");
-    expect(markup).not.toContain('aria-label="Act"');
-    expect(buttonsOf(markup)).toEqual([]);
-    expect(text(markup)).not.toContain("First choice");
-    expect(text(markup)).not.toContain("Checks");
   });
 
   describe("the part Campaign rewards", () => {

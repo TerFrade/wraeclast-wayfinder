@@ -40,14 +40,31 @@ export function Steps({ planner }: { planner: Planner }) {
             >
               2. Skills
             </Button>
-          ) : view === "guide" ? (
-            <Button type="button" variant="ghost" onClick={onSingleClick(planner.closeGuide)}>
-              2. Skills
-            </Button>
-          ) : (
+          ) : view === "list" ? (
             <span aria-current="step" className={current}>
               2. Skills
             </span>
+          ) : (
+            <Button type="button" variant="ghost" onClick={onSingleClick(planner.backToList)}>
+              2. Skills
+            </Button>
+          )}
+        </li>
+        <li>
+          {view === "tree" ? (
+            <span aria-current="step" className={current}>
+              3. Tree
+            </span>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onSingleClick(planner.openTree)}
+              disabled={inForm && planner.disabledReason !== undefined}
+              aria-describedby={inForm ? planner.disabledReason : undefined}
+            >
+              3. Tree
+            </Button>
           )}
         </li>
       </ol>
@@ -77,13 +94,13 @@ function BuildActions({ planner, statusId }: { planner: Planner; statusId?: stri
         >
           Preview skills
         </Button>
-      ) : planner.view === "guide" ? (
-        <Button type="button" onClick={onSingleClick(planner.closeGuide)}>
-          Back to skills
-        </Button>
-      ) : (
+      ) : planner.view === "list" ? (
         <Button type="button" onClick={onSingleClick(planner.editChoices)}>
           Edit choices
+        </Button>
+      ) : (
+        <Button type="button" onClick={onSingleClick(planner.backToList)}>
+          Back to skills
         </Button>
       )}
     </>
@@ -116,7 +133,7 @@ const WEIGHT_NAMES = new Map<string, string>(
  * and the line (20 px) of the footer, and the padding of the page (64 px). 8 px stay free. With less space, the end of the page moves the panel up.
  */
 export function BuildPanel({ planner }: { planner: Planner }) {
-  const { character, skills, preferences, neverUse, additional, mainSkill } = planner;
+  const { character, skills, preferences, neverUse, additional, mainSkill, defences, locks } = planner;
   return (
     <aside
       aria-labelledby="your-build"
@@ -146,6 +163,21 @@ export function BuildPanel({ planner }: { planner: Planner }) {
           <Part name="Equipment">
             <p>{[skills.weapon.value, skills.offHand.value].filter((name) => name.trim() !== "").join(" and ") || "Open"}</p>
           </Part>
+          {(defences.main !== null || defences.second !== null) && (
+            <Part name="Defence">
+              {defences.main !== null && <p>Main: {defences.main}</p>}
+              {defences.second !== null && <p>Second: {defences.second}</p>}
+            </Part>
+          )}
+          {locks.length > 0 && (
+            <Part name="Your locks">
+              <ul className="space-y-1">
+                {locks.map((name, index) => (
+                  <li key={index}>{name}</li>
+                ))}
+              </ul>
+            </Part>
+          )}
           {preferences.rows.length > 0 && (
             <Part name="What you like">
               <ul className="space-y-1">

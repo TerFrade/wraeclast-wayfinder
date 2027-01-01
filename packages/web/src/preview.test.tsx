@@ -118,7 +118,7 @@ describe("the steps, the panel and the bar", () => {
     expect(list).toMatch(/<span aria-current="step"[^>]*>2\. Skills<\/span>/);
     for (const page of [form, list]) {
       expect(text(page)).toContain("Your own guide is not available yet.");
-      expect(page).not.toMatch(/<button[^>]*>3\./);
+      expect(page).toMatch(/<button[^>]*>3\. Tree<\/button>/);
     }
   });
 
@@ -133,7 +133,7 @@ describe("the steps, the panel and the bar", () => {
 
   it("disables step 2 and the button only for a reason that the page shows", () => {
     const blocked = html({ ...stateWith({ ...arc, neverUse: ["Lightning"], preferences: [] }), view: "form" });
-    for (const name of ["2\\. Skills", "Preview skills"]) {
+    for (const name of ["2\\. Skills", "3\\. Tree", "Preview skills"]) {
       expect(blocked).toMatch(
         new RegExp(`<button(?=[^>]*disabled="")(?=[^>]*aria-describedby="never-use-conflict")[^>]*>${name}<`),
       );

@@ -40,6 +40,19 @@ describe.skipIf(!installed)(`with the PoB files (skipped when they are absent, g
     expect(await createAdapter(set, engine).calculate(sample)).toEqual(first);
   }, TIME);
 
+  it("adds one passive node at a time, and does not change the setup", async () => {
+    const adapter = createAdapter(set, engine);
+    const [proficiency, bruteStrength] = [58397, 50392];
+    const { before, nodes } = await adapter.comparePassives({ ...sample, modifierLines: [...sample.modifierLines, "+100 to Strength"] }, [bruteStrength, proficiency, bruteStrength]);
+    expect(nodes.map(({ name }) => name)).toEqual(["Brute Strength", "Proficiency", "Brute Strength"]);
+    expect(nodes[0]!.values.averageHit).toBeGreaterThan(before.averageHit!);
+    expect(nodes[1]!.values.averageHit).toBe(before.averageHit);
+    expect(nodes[2]).toEqual(nodes[0]);
+    expect(nodes.flatMap(({ unread }) => unread)).toEqual([]);
+    await expect(adapter.comparePassives(sample, [1])).rejects.toThrow("PoB does not know the passive node 1.");
+    expect(await adapter.calculate(sample)).toEqual(first);
+  }, TIME);
+
   // The sample is already partial. adapter.test.ts shows the change from complete to partial.
   it("names an effect as missing when its entry of the reviewed list goes away", async () => {
     const { spark_min_time_between_target_clearing_ms: _, ...stats } = REVIEWED_LIST.stats;
